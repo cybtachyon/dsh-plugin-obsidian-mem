@@ -57,7 +57,7 @@ See the Questionnaire section below for the recorded answers.
 ### Phase 3: Tests
 
  - [x] [TASK-004-service-log-ops-specs](docs/PLAN-dream-log-ops-TASK-004-service-log-ops-specs.md)
- - [ ] [TASK-005-tool-log-ops-specs](docs/PLAN-dream-log-ops-TASK-005-tool-log-ops-specs.md)
+ - [x] [TASK-005-tool-log-ops-specs](docs/PLAN-dream-log-ops-TASK-005-tool-log-ops-specs.md)
 
 ### Phase 4: Verification
 

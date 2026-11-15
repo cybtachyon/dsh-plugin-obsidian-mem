@@ -5,16 +5,24 @@
  * immediately and swallows the background outcome, closed-union schema
  * conformance for every kind, and the DoD requirement that the tool
  * description itself carries the usage timing and scheduling note (there
- * is no system-prompt injection variant for dreaming).
+ * is no system-prompt injection variant for dreaming). TASK-005 pins the
+ * dream-log operations (PLAN-dream-log-ops): the five-operation enum, the
+ * contents parameter, byte-exact contents forwarding, the
+ * contents-must-be-a-string fail that never reaches the service, the
+ * DreamLogReadRequiredError / DreamLogStaleError kind mapping, and the
+ * log_read / log_edited / log_appended schema and render shapes.
  */
 
 import { describe, expect, it } from 'vitest'
 
 import { TOOL_MEMORY_DREAM } from '../../core/lib/index.js'
-import { DreamBlockedError, DreamBusyError } from '../../service/lib/dream.js'
+import { DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError } from '../../service/lib/dream.js'
 import type { DreamEngineResult, DreamPlan } from '../../service/lib/dream.js'
-import { DREAM_TIMEOUT_MS, createDreamTool, executeDream, renderDream } from '../src/dream.ts'
+import { DREAM_OUTPUT, DREAM_PARAMETERS, DREAM_TIMEOUT_MS, createDreamTool, executeDream, renderDream } from '../src/dream.ts'
 import { createFakeService, matchesOutput } from './testkit.ts'
+
+/** The one resolved dream-log path (PLAN-dream-log-ops Q3). */
+const LOG_PATH = '/v/.obsidian-mem/metadata/DREAMS.md'
 
 function planFixture(over: Partial<DreamPlan> = {}): DreamPlan {
   return {
@@ -127,6 +135,68 @@ describe('memory_dream execute', () => {
     expect(blocked).toEqual({ kind: 'dream_blocked', message: 'no agents service' })
   })
 
+  it('maps the log guard rejections to log_read_required and log_stale kinds', async () => {
+    const readRequiredService = createFakeService({ vaults: [], dreamError: new DreamLogReadRequiredError('log_edit needs a preceding log_read of the dream log (run memory_dream with operation "log_read" first)') })
+    const staleService = createFakeService({ vaults: [], dreamError: new DreamLogStaleError('the dream log changed since the last log_read; run log_read again and rebase the log_edit on its contents') })
+    const readRequired = await executeDream(readRequiredService, { operation: 'log_edit', contents: 'whole new log\n' })
+    const stale = await executeDream(staleService, { operation: 'log_edit', contents: 'whole new log\n' })
+    expect(matchesOutput(createDreamTool(readRequiredService), readRequired)).toEqual([])
+    expect(matchesOutput(createDreamTool(staleService), stale)).toEqual([])
+    expect(readRequired).toEqual({ kind: 'log_read_required', message: 'log_edit needs a preceding log_read of the dream log (run memory_dream with operation "log_read" first)' })
+    expect(stale).toEqual({ kind: 'log_stale', message: 'the dream log changed since the last log_read; run log_read again and rebase the log_edit on its contents' })
+  })
+
+  it('answers log_read with the path and the verbatim contents', async () => {
+    const contents = '# DREAMS\n\n- 2026-11-01 dream: compacted 3 notes, merged 2  \n\n'
+    const service = createFakeService({ vaults: [], dreamResult: { operation: 'log_read', path: LOG_PATH, contents } })
+    const definition = createDreamTool(service)
+    const value = await executeDream(service, { operation: 'log_read' })
+    expect(service.dreamRequests).toEqual([{ operation: 'log_read' }])
+    expect(matchesOutput(definition, value)).toEqual([])
+    expect(value).toEqual({ kind: 'log_read', path: LOG_PATH, contents })
+  })
+
+  it('forwards log_append contents byte-exact (trailing whitespace survives) and answers log_appended', async () => {
+    const contents = '- 2026-11-15 dream: merged 2 near-duplicates  \n\n'
+    const service = createFakeService({ vaults: [], dreamResult: { operation: 'log_append', path: LOG_PATH, message: 'appended 38 chars to the dream log' } })
+    const definition = createDreamTool(service)
+    const value = await executeDream(service, { operation: 'log_append', contents })
+    expect(service.dreamRequests).toEqual([{ operation: 'log_append', contents }])
+    expect(matchesOutput(definition, value)).toEqual([])
+    expect(value).toEqual({ kind: 'log_appended', path: LOG_PATH, message: 'appended 38 chars to the dream log' })
+  })
+
+  it('forwards log_edit contents verbatim, blank string included, and answers log_edited', async () => {
+    const contents = '# DREAMS\n\n- rewritten diary  \n'
+    const service = createFakeService({ vaults: [], dreamResult: { operation: 'log_edit', path: LOG_PATH, message: 'replaced the dream log (25 chars)' } })
+    const definition = createDreamTool(service)
+    const value = await executeDream(service, { operation: 'log_edit', contents })
+    expect(service.dreamRequests[0]).toEqual({ operation: 'log_edit', contents })
+    expect(matchesOutput(definition, value)).toEqual([])
+    expect(value).toEqual({ kind: 'log_edited', path: LOG_PATH, message: 'replaced the dream log (25 chars)' })
+    // A blank contents is still a string: the raw parse forwards it and the
+    // service-side read guard decides, unlike optionalString which drops ''.
+    await executeDream(service, { operation: 'log_edit', contents: '' })
+    expect(service.dreamRequests[1]).toEqual({ operation: 'log_edit', contents: '' })
+  })
+
+  it('fails log_edit and log_append with absent or non-string contents, never reaching the service', async () => {
+    for (const args of [
+      { operation: 'log_edit' },
+      { operation: 'log_edit', contents: 7 },
+      { operation: 'log_edit', contents: null },
+      { operation: 'log_append' },
+      { operation: 'log_append', contents: false },
+    ]) {
+      const service = createFakeService({ vaults: [], dreamResult: planResult() })
+      const definition = createDreamTool(service)
+      const value = await executeDream(service, args)
+      expect(matchesOutput(definition, value)).toEqual([])
+      expect(value).toEqual({ kind: 'failed', message: `${TOOL_MEMORY_DREAM} could not complete: contents must be a string` })
+      expect(service.dreamRequests).toEqual([])
+    }
+  })
+
   it('returns the failed kind for any other service fault', async () => {
     const service = createFakeService({ vaults: [] })
     const definition = createDreamTool(service)
@@ -196,9 +266,19 @@ describe('memory_dream render', () => {
     expect(text).not.toContain('compactable least-read first')
   })
 
+  it('renders log_read as the header line over the verbatim log', () => {
+    const contents = '# DREAMS\n\n- 2026-11-01 dream: compacted 3 notes  \n'
+    expect(renderDream({ kind: 'log_read', path: LOG_PATH, contents }))
+      .toBe(`memory_dream log_read ${LOG_PATH} (${String(contents.length)} chars):\n${contents}`)
+  })
+
   it('renders every non-plan kind as its message', () => {
     expect(renderDream({ kind: 'dream_running', message: 'in flight' })).toBe('in flight')
     expect(renderDream({ kind: 'failed', message: 'boom' })).toBe('boom')
+    expect(renderDream({ kind: 'log_edited', path: LOG_PATH, message: 'replaced the dream log (25 chars)' })).toBe('replaced the dream log (25 chars)')
+    expect(renderDream({ kind: 'log_appended', path: LOG_PATH, message: 'appended 38 chars to the dream log' })).toBe('appended 38 chars to the dream log')
+    expect(renderDream({ kind: 'log_read_required', message: 'read first' })).toBe('read first')
+    expect(renderDream({ kind: 'log_stale', message: 'rebase the edit' })).toBe('rebase the edit')
   })
 })
 
@@ -214,10 +294,41 @@ describe('memory_dream definition', () => {
     expect(definition.timeoutMs).toBe(300_000)
     expect(definition.presentCall?.({ operation: 'run' })).toMatchObject({ kind: 'execute', title: `${TOOL_MEMORY_DREAM} run` })
     expect(definition.presentCall?.({})).toMatchObject({ kind: 'other', title: `${TOOL_MEMORY_DREAM} plan` })
+    expect(definition.presentCall?.({ operation: 'log_read' })).toMatchObject({ kind: 'other', title: `${TOOL_MEMORY_DREAM} log_read` })
   })
 
-  it('description names the use timing and the scheduling offer', () => {
+  it('declares the five operations and the contents parameter', () => {
+    expect(DREAM_PARAMETERS.properties?.operation?.enum).toEqual(['plan', 'run', 'log_edit', 'log_read', 'log_append'])
+    const contents = DREAM_PARAMETERS.properties?.contents
+    expect(contents?.type).toBe('string')
+    expect(contents?.description).toContain('log_edit')
+    expect(contents?.description).toContain('log_append')
+    expect(contents?.description).toContain('ignored by plan, run, and log_read')
+    const operation = DREAM_PARAMETERS.properties?.operation
+    expect(operation?.description).toContain('needs a preceding log_read')
+  })
+
+  it('carries the log kinds in the closed output oneOf', () => {
+    const kinds = DREAM_OUTPUT.oneOf?.map((branch) => branch.properties?.kind?.const)
+    expect(kinds).toEqual([
+      'plan',
+      'started',
+      'dream_running',
+      'dream_blocked',
+      'log_read',
+      'log_edited',
+      'log_appended',
+      'log_read_required',
+      'log_stale',
+      'failed',
+    ])
+    const logReadBranch = DREAM_OUTPUT.oneOf?.find((branch) => branch.properties?.kind?.const === 'log_read')
+    expect(logReadBranch?.required).toEqual(['kind', 'path', 'contents'])
+  })
+
+  it('description names the use timing, the log operations, and the scheduling offer', () => {
     expect(description).toContain('Use at the end of significant work or when memory_audit reports the global memory budget over')
+    expect(description).toContain('Operations \'log_read\', \'log_append\', and \'log_edit\' read and maintain that DREAMS.md diary directly.')
     expect(description).toContain('Automated dreaming can be scheduled: ask the user whether they want a DSH schedule or timer trigger for memory_dream (managed in the Obsidian Mem settings card)')
   })
 })

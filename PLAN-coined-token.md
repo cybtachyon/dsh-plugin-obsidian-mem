@@ -59,7 +59,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ### Phase 1 — minimal live reproduction and stage pinning
 
-- [ ] [TASK-001-scratch-repro-scaffold](docs/PLAN-coined-token-TASK-001-scratch-repro-scaffold.md)
+- [x] [TASK-001-scratch-repro-scaffold](docs/PLAN-coined-token-TASK-001-scratch-repro-scaffold.md)
 - [ ] [TASK-002-instrument-dispatch-stages](docs/PLAN-coined-token-TASK-002-instrument-dispatch-stages.md)
 - [ ] [TASK-003-pin-failure-stage](docs/PLAN-coined-token-TASK-003-pin-failure-stage.md)
 

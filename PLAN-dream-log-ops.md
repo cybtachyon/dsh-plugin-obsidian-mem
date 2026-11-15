@@ -48,7 +48,7 @@ See the Questionnaire section below for the recorded answers.
 ### Phase 1: Service layer
 
  - [x] [TASK-001-dream-log-operations](docs/PLAN-dream-log-ops-TASK-001-dream-log-operations.md)
- - [ ] [TASK-002-route-log-operations](docs/PLAN-dream-log-ops-TASK-002-route-log-operations.md)
+ - [x] [TASK-002-route-log-operations](docs/PLAN-dream-log-ops-TASK-002-route-log-operations.md)
 
 ### Phase 2: Tool layer
 

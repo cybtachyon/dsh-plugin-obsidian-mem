@@ -583,8 +583,13 @@ export declare class ObsidianMemService extends Service implements MemoryService
      * dedicated dream agent through the reflection gateway `ctx.get('agents')`
      * (never a typed agents import), and answers {id, done} immediately: the
      * CALLER attaches a swallowing logging catch to done and never awaits it
-     * inline. Busy and blocked arrive as DreamBusyError / DreamBlockedError;
-     * the tool maps them to their kind values.
+     * inline. The three log operations maintain the DREAMS.md diary in place
+     * of the file tools (PLAN-dream-log-ops): `log_read` answers
+     * {path, contents} and arms the edit guard, while `log_edit` and
+     * `log_append` write `request.contents` and answer {path, message}. Busy
+     * and blocked arrive as DreamBusyError / DreamBlockedError, and an
+     * unguarded or stale `log_edit` as DreamLogReadRequiredError /
+     * DreamLogStaleError; the tool maps them to their kind values.
      */
     dream(request?: DreamRequest): Promise<DreamEngineResult>;
     /**

@@ -61,6 +61,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 - [x] [TASK-001-scratch-repro-scaffold](docs/PLAN-coined-token-TASK-001-scratch-repro-scaffold.md)
 - [x] [TASK-002-instrument-dispatch-stages](docs/PLAN-coined-token-TASK-002-instrument-dispatch-stages.md)
+- [ ] [TASK-002b-scale-corpus-to-repro](docs/PLAN-coined-token-TASK-002b-scale-corpus-to-repro.md)
 - [ ] [TASK-003-pin-failure-stage](docs/PLAN-coined-token-TASK-003-pin-failure-stage.md)
 
 ### Phase 2 — candidate (a): wake-gate softening
@@ -84,10 +85,26 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Task dependencies
 
-- TASK-001 → TASK-002 → TASK-003
+- TASK-001 → TASK-002 → TASK-002b → TASK-003
 - TASK-003 → TASK-004 → TASK-005 (candidate (a), independent of (b))
 - TASK-003 → TASK-006 → TASK-007 (candidate (b), independent of (a))
 - {TASK-005, TASK-007} → TASK-008 → TASK-009 → TASK-010
+
+## Inserted-task log
+
+- TASK-002b (2026-11-14, from TASK-002 findings): the 2-note scratch
+  corpus does NOT reproduce the failure (token surfaces via dense rank 1
+  at 0.827; sparse dies for BOTH probes at 0.41 gated / 0.97-1.01
+  ungated vs the 4.75 floor, because a tiny corpus gives a unique term
+  no BM25 IDF mass). The token-vs-word divergence is corpus-scale
+  dependent: the gate's filtered-subset BM25 rescore can only bite once
+  the ungated leg would clear 4.75 on full-corpus IDF. The scratch vault
+  must gain distractor scale before any stage can be pinned.
+- TASK-002 also CORRECTED the brief's premise: the letter-led stamp
+  already reaches stored wake_keywords via the file-slug path
+  (core/triggers.ts fileNameWords), so the wake gate is not blind to the
+  token. Candidate (b)'s scope narrows to tokens that appear only in
+  body prose (not in title/filename).
 
 ## Results
 

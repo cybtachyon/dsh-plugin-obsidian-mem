@@ -68,8 +68,13 @@
  * --gate-variant production|prefer-gated|token-bypass|
  * prefer-gated-ungated-score (PLAN-coined-token TASK-005) picks which
  * wake-gate SHAPE the split-rrf sparse route rides; it requires
- * --wake-gate and changes nothing else. production is today's shape (the
- * same single gated search). prefer-gated dispatches the gated AND an
+ * --wake-gate and changes nothing else. production is the shipped shape
+ * AS IT NOW STANDS: the gate rides the imported sparseWakeGateExpr, and
+ * since the TASK-009 landing (2026-11-15) that function omits the clause
+ * for a fully token-shaped query, so this row MEANS post-landing
+ * production, bypass-capable (coined-token findings §8(a) "Landing");
+ * rows recorded before that landing describe the pre-landing always-
+ * gated shape. prefer-gated dispatches the gated AND an
  * ungated search (the ungated request carries NO expr key at all: the
  * TASK-002b hazard, a conditional spread cannot drop it) and merges the
  * two answers into one candidate list before the shared client floor
@@ -79,9 +84,10 @@
  * prefer-gated-ungated-score keeps that merged gated-first order but
  * floors every row on its UNGATED score (a gated row the ungated leg
  * never returned drops, fail closed). token-bypass drops the gate clause
- * entirely when every usable stripped query token is token-shaped (this
- * harness keeps its own local copy of the bench-local tokenShaped
- * predicate, the deliberate-copy precedent named at the constant). The
+ * entirely when every usable stripped query token is token-shaped (the
+ * shipped isTokenShapedWakeQuery, imported from
+ * packages/service/lib/search.js, the TASK-009 single landing home of
+ * the shape; the pre-landing local copy is deleted). The
  * bench semantics live in packages/service/tests/integration/
  * coined-token-recall.live.test.ts. Omitted, the run is byte-identical
  * to the pre-variant harness; the variant and, on a token-bypass run,
@@ -139,6 +145,7 @@ const {
   DENSE_SEARCH_EF,
   CANDIDATE_OVERSAMPLE,
   SPARSE_WAKE_GATE_ENABLED,
+  isTokenShapedWakeQuery,
   sparseQueryText,
   sparseQueryTokens,
   sparseWakeFilterTokens,
@@ -162,34 +169,23 @@ const REQUEST_TIMEOUT_MS = 60_000
 // CLI still overrides rrf-k and oversample per run.
 const MODES = ['legacy-hybrid', 'split-rrf']
 // The TASK-005 gate-shape variants (PLAN-coined-token). 'production' is
-// the shipped shape and what an omitted --gate-variant dispatches.
+// the shipped shape and what an omitted --gate-variant dispatches; since
+// the TASK-009 landing that shape is bypass-capable (the imported
+// sparseWakeGateExpr omits the clause for token-shaped queries).
 const GATE_VARIANTS = ['production', 'prefer-gated', 'token-bypass', 'prefer-gated-ungated-score']
 
-// TOKEN_SHAPE_MIN_LENGTH and TokenShaped are this harness's own copy of
-// the bench-local token-shape predicate in
-// packages/service/tests/integration/coined-token-recall.live.test.ts
-// (TASK-004): the deliberate-copy precedent (scripts/eval README,
-// d2b43d9), because the predicate's landing home is TASK-009's decision
-// and nothing is shipped to import yet. The two copies must move
-// together until one home wins: letter-led alphanumeric, at least
-// TOKEN_SHAPE_MIN_LENGTH characters, carrying a digit.
-const TOKEN_SHAPE_MIN_LENGTH = 16
-
-function tokenShaped(token) {
-  return token.length >= TOKEN_SHAPE_MIN_LENGTH
-    && /^[a-z][a-z0-9]*$/u.test(token)
-    && /[0-9]/u.test(token)
-}
-
-// TokenShapeBypass decides the token-bypass variant from a query, the
-// bench's rule: the judged set is the usable stripped tokens (the
-// imported sparseQueryTokens through the imported wake-gate legality
-// filter), and the bypass fires only when that set is non-empty and
-// every member is token-shaped. Pure.
+// TokenShapeBypass decides the token-bypass variant from a query: the
+// judged set is the usable stripped tokens (the imported sparseQueryTokens
+// through the imported wake-gate legality filter), and the bypass fires
+// only when that set is non-empty and every member is token-shaped. The
+// shape predicate is the IMPORTED shipped isTokenShapedWakeQuery (the
+// TASK-009 landing home in packages/service/src/search.ts; the pre-landing
+// local copy is deleted, per the TASK-008 DEFER-TO-TASK-009 adjudication),
+// so this harness rides exactly the production gate shape. Pure.
 function tokenShapeBypass(query) {
   const usableTokens = sparseWakeFilterTokens(sparseQueryTokens(query))
   return {
-    bypass: usableTokens.length > 0 && usableTokens.every((token) => tokenShaped(token)),
+    bypass: isTokenShapedWakeQuery(usableTokens),
     usableTokens,
   }
 }
@@ -205,7 +201,7 @@ Usage:
   --sparse-radius N    client-side BM25 floor: keep hits with -score >= N (split-rrf only)
   --keep-stopwords     send the RAW query to the BM25 route, skipping the production sparseQueryText stop-word strip (A/B baseline)
   --wake-gate          gate the BM25 route on stored wake_keywords intersecting the stripped query tokens (production SPARSE_WAKE_GATE parity); split-rrf sparse route only
-  --gate-variant NAME  wake-gate dispatch shape (requires --wake-gate; split-rrf only): ${GATE_VARIANTS.join(' | ')}; omitted = production, byte-identical to the pre-variant harness
+  --gate-variant NAME  wake-gate dispatch shape (requires --wake-gate; split-rrf only): ${GATE_VARIANTS.join(' | ')}; omitted = production, the shipped shape as it now stands (post-TASK-009: bypass-capable for token-shaped queries)
   --probe SPEC         SYNTHETIC probe row, repeatable, SPEC = id::query::expected-vault-relative-path; dispatched under the run's variant, reported in the artifact's probes array outside the labeled aggregates (never added to queries-labels.mjs)
   --rrf-k N            RRF fusion k (default ${RRF_RANKER_K}, imported from search.ts); RRFRanker(k) in legacy-hybrid
   --min-score N        floor on FUSED scores before the top-k cut (default: none)
@@ -465,8 +461,9 @@ async function sparseLeg(client, query, opts, expr, candidateLimit) {
 // (radius-tuning-findings.md §4 option 1).
 //
 // The sparse leg takes its SHAPE from --gate-variant (TASK-005): an
-// omitted flag or 'production' dispatches exactly the pre-variant single
-// gated search floored on each row's own score; 'prefer-gated' adds the
+// omitted flag or 'production' dispatches the shipped single gated
+// search (post-TASK-009: through the bypass-capable sparseWakeGateExpr)
+// floored on each row's own score; 'prefer-gated' adds the
 // ungated search and merges it behind the gated block (ranks, never
 // rescores: lite rescores BM25 per scalar-filtered subset, so gated and
 // ungated scores of one row are not on one scale);

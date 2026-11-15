@@ -34,8 +34,10 @@ export interface TriggerInput {
      * token-shaped high-entropy alphanumerics (see
      * harvestTokenCandidates) from the section text into wake_keywords.
      * Default OFF: the shipped extraction is byte-identical unless a caller
-     * opts in, and the service indexer never sets it. Its verdict is
-     * findings doc §8(b) and TASK-009 decides whether it ships.
+     * opts in, and no shipped configuration path sets it. MEASURED NULL
+     * (findings doc §8(b), TASK-009 verdict): kept ONLY as the measurement
+     * fixture for the §8(b) reproducers; never wire it into shipped
+     * configuration without re-measuring.
      */
     harvestTokenKeywords?: boolean;
 }
@@ -87,12 +89,15 @@ export declare function extractTriggers(input: TriggerInput): Triggers;
  *
  * The stricter-than-legality shape (the digit requirement and the 16
  * floor) lives HERE, never in isUsableKeyword, which every candidate
- * still passes at the wake-assembly site. Three deliberate copies of this
- * shape exist until TASK-009 decides their single landing home: this
- * production-tier one, the bench-local tokenShaped in
- * packages/service/tests/integration/coined-token-recall.live.test.ts,
- * and the scripts/eval/recall-eval.mjs copy; core imports nothing from
- * either test tier.
+ * still passes at the wake-assembly site. TASK-009 resolved the copies
+ * question: the shipped single home of the query-side shape is
+ * isTokenShapedWakeQuery plus SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH in
+ * packages/service/src/search.ts (imported by the live bench and
+ * scripts/eval), and this harvest stays the core index-side copy of the
+ * EXPERIMENT (core imports nothing from service). The harvest measured
+ * NULL (findings doc §8(b)): kept ONLY as the measurement fixture for
+ * the §8(b) reproducers, never wire it into shipped configuration without
+ * re-measuring.
  */
 export declare function harvestTokenCandidates(text: string): string[];
 /**

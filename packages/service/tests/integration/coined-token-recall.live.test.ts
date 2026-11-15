@@ -142,9 +142,9 @@
  * gated-first order but floors each row on its UNGATED score (ordering
  * provenance gated, score provenance ungated); `token-bypass` drops the gate
  * clause (the withExpr key-delete shape) when every usable stripped query token
- * is token-shaped (letter-led alphanumeric, at least TOKEN_SHAPE_MIN_LENGTH
- * characters, carrying a digit: a bench-local predicate whose landing home is
- * TASK-009's decision). The merge works on ranks because lite rescores BM25
+ * is token-shaped (letter-led alphanumeric, at least 16 characters, carrying a
+ * digit: the shipped isTokenShapedWakeQuery predicate in src/search.ts,
+ * imported since the TASK-009 landing; the bench's local copy is deleted). The merge works on ranks because lite rescores BM25
  * over each scalar-filtered subset, so gated and ungated scores of one row are
  * not on one scale. The fused page comes from fuseRrfMirror, a deliberate
  * measurement mirror of search.ts's module-private fuseRrf (the scripts/eval
@@ -226,6 +226,19 @@
  * treatment twins and dbs are torn down with the run; the baseline venue
  * dirs survive for TASK-010.
  *
+ * TASK-009 LANDING NOTE (2026-11-15, docs/research/coined-token-recall-
+ * findings.md §8(a) "Landing"): production search.ts now SHIPS the
+ * token-bypass gate shape (isTokenShapedWakeQuery, wired at the one gate
+ * merge point sparseWakeGateExpr). The bench's `production` mode therefore
+ * captures the NEW shipped shape, bypass-capable: every production-mode
+ * table recorded above (the TASK-004/TASK-005-era stamps, and the
+ * production rows of TASK-007) describes PRE-landing production. The
+ * `token-bypass` mode stays as the explicit prototype mirror of the shape,
+ * and the bench now imports the shipped predicate (plus
+ * SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH) instead of keeping a local copy;
+ * the dispatch-mechanics pins on token-shaped production captures state
+ * the new shipped behavior (clause omitted), word/prose pins unchanged.
+ *
  * Collection gating lives in vitest.config.ts: `*.live.test.ts` files are
  * only collected with RUN_LIVE=1, so `pnpm test` stays green offline. The
  * describeLive mirror below is the guard for direct `vitest run <this
@@ -284,8 +297,11 @@ import {
   FUSED_SCORE_FLOOR,
   RRF_RANKER_K,
   SPARSE_SEARCH_RADIUS,
+  SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH,
   SPARSE_WAKE_GATE_ENABLED,
+  buildFilterExpr,
   hybridSearch,
+  isTokenShapedWakeQuery,
   sparseQueryTokens,
   sparseWakeFilterTokens,
   sparseWakeGateExpr,
@@ -1716,26 +1732,11 @@ async function instrumentProbe(options: {
 /** GateVariantMode is one sparse-leg dispatch shape the bench measures. */
 type GateVariantMode = 'production' | 'prefer-gated' | 'prefer-gated-ungated-score' | 'token-bypass'
 
-/**
- * TOKEN_SHAPE_MIN_LENGTH is the token-shape predicate's length bound: measured
- * probe tokens run 26 characters and up while no ordinary English word comes
- * near 16. A bench-local predicate parameter and not a shipped tuning knob
- * (nothing to import); the predicate's landing home is TASK-009's decision.
- */
-const TOKEN_SHAPE_MIN_LENGTH = 16
-
-/** TokenShaped answers whether one stripped query token carries the machine-token shape: letter-led alphanumeric, at least TOKEN_SHAPE_MIN_LENGTH characters, and at least one digit. */
-function tokenShaped(token: string): boolean {
-  return token.length >= TOKEN_SHAPE_MIN_LENGTH
-    && /^[a-z][a-z0-9]*$/u.test(token)
-    && /[0-9]/u.test(token)
-}
-
-/** TokenShapeBypass decides the token-bypass mode from a query: the judged set is the usable stripped tokens (sparseQueryTokens through the shipped wake-gate legality filter), and the mode fires only when that set is non-empty and every member is token-shaped. Returns the tokens it judged so the pass prints its own input. Pure. */
+/** TokenShapeBypass decides the token-bypass mode from a query: the judged set is the usable stripped tokens (sparseQueryTokens through the shipped wake-gate legality filter), and the mode fires only when the shipped predicate isTokenShapedWakeQuery (imported from src/search.ts at the TASK-009 landing) accepts the whole set. Returns the tokens it judged so the pass prints its own input. Pure. */
 function tokenShapeBypass(query: string): { bypass: boolean, usableTokens: string[] } {
   const usableTokens = sparseWakeFilterTokens(sparseQueryTokens(query))
   return {
-    bypass: usableTokens.length > 0 && usableTokens.every((token) => tokenShaped(token)),
+    bypass: isTokenShapedWakeQuery(usableTokens),
     usableTokens,
   }
 }
@@ -2416,15 +2417,28 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         const label = report.spec.label
         const gateClause = `ARRAY_CONTAINS_ANY(${MILVUS_FIELDS.wakeKeywords}`
         const gatedExpr = report.gatedExpr ?? ''
+        // PIN updated at the TASK-009 landing (2026-11-15, findings §8(a)
+        // "Landing"): the shipped sparseWakeGateExpr OMITS the gate clause
+        // for a query whose usable gate tokens are all token-shaped and
+        // keeps it otherwise. Pre-landing this pinned the clause present for
+        // BOTH labels. The expectation is computed from the shipped
+        // predicate; the captured request is the observation.
+        const bypassFires = isTokenShapedWakeQuery(sparseWakeFilterTokens(sparseQueryTokens(report.spec.query)))
         if (SPARSE_WAKE_GATE_ENABLED) {
-          expect(gatedExpr, `${label}: the sparse route rode the wake gate`).toContain(gateClause)
-          expect(gatedExpr, `${label}: the gate list carries the probe term`).toContain(`"${report.spec.query}"`)
+          expect(
+            gatedExpr.includes(gateClause),
+            `${label}: the sparse route ${bypassFires ? 'bypassed (the shipped TASK-009 shape)' : 'rode'} the wake gate`,
+          ).toBe(!bypassFires)
+          if (!bypassFires) {
+            expect(gatedExpr, `${label}: the gate list carries the probe term`).toContain(`"${report.spec.query}"`)
+          }
         } else {
           expect(gatedExpr, `${label}: gate off, sparse expr is the base expr`).not.toContain(gateClause)
         }
         // sparseWakeGateExpr(baseExpr, query, false) is the fail-open shape,
         // so the pre-gate view differs from the production one by the gate
-        // clause and nothing else.
+        // clause and the widened window only; on a token-bypass capture the
+        // clause is already absent and the two views carry the same expr.
         expect(report.preGateExpr ?? '', `${label}: the pre-gate expr carries no wake clause`)
           .not.toContain(MILVUS_FIELDS.wakeKeywords)
         // The note is indexed and reachable at all: the unbanded dense view
@@ -2485,7 +2499,7 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         + ` | sparse floor -score >= ${SPARSE_SEARCH_RADIUS}, wake gate ${SPARSE_WAKE_GATE_ENABLED}`
         + ` | fused floor ${FUSED_SCORE_FLOOR.toFixed(6)} | RRF k ${RRF_RANKER_K}`
         + ` | topK ${topK} oversample ${CANDIDATE_OVERSAMPLE} (candidate limit ${topK * CANDIDATE_OVERSAMPLE})`
-        + ` | token-shape predicate: letter-led alphanumeric >= ${TOKEN_SHAPE_MIN_LENGTH} chars carrying a digit`,
+        + ` | token-shape predicate: shipped isTokenShapedWakeQuery, letter-led alphanumeric >= ${SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH} chars carrying a digit`,
       )
 
       const reports = await runGateVariants({
@@ -2589,7 +2603,7 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
           ).toBe(!report.bypass)
         }
       }
-      expect(tokenShaped(RUN_TOKEN), `the probe token is token-shaped: ${RUN_TOKEN}`).toBe(true)
+      expect(isTokenShapedWakeQuery([RUN_TOKEN]), `the probe token is token-shaped: ${RUN_TOKEN}`).toBe(true)
       expect((byLabel(reports, 'token')).bypass, 'the token case dispatches the gate-dropped shape').toBe(true)
       expect((byLabel(reports, 'word')).bypass, 'the coined word keeps the production gate').toBe(false)
       expect((byLabel(reports, 'prose')).bypass, 'the plain prose query keeps the production gate').toBe(false)
@@ -2811,24 +2825,48 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
 
         const gateClause = `ARRAY_CONTAINS_ANY(${MILVUS_FIELDS.wakeKeywords}`
         if (SPARSE_WAKE_GATE_ENABLED) {
-          // OFF control's gate clause EXISTS (the token is a legal query
-          // token) and the note simply has no membership in it.
-          expect(bodyOff.gatedExpr ?? '', 'OFF: the gate clause is present for the token query').toContain(gateClause)
-          expect(bodyOff.gatedExpr ?? '', 'OFF: the gate list quotes the token').toContain(`"${RUN_TOKEN}"`)
-          expect(bodyOn.gatedExpr ?? '', 'ON: the same gate clause rides the twin').toContain(gateClause)
+          // Pins updated at the TASK-009 landing (2026-11-15, findings §8(a)
+          // "Landing"): the shipped sparseWakeGateExpr OMITS the gate clause
+          // for this token-shaped query on BOTH collections, so the
+          // production captures answer with the base expr. Pre-landing these
+          // pinned the clause present (with the OFF note simply lacking
+          // membership in it).
+          expect(
+            bodyOff.gatedExpr ?? '',
+            'OFF: the shipped dispatch bypasses the gate clause for the token-shaped query',
+          ).not.toContain(gateClause)
+          expect(
+            bodyOn.gatedExpr ?? '',
+            'ON: the shipped dispatch bypasses the gate clause on the twin too',
+          ).not.toContain(gateClause)
         }
+        // The §8(b) gate-admission evidence (harvest membership is what
+        // places the row in the GATED row set) now rides an EXPLICITLY
+        // gated measurement search: the shipped dispatch of a token-shaped
+        // query never gates after the TASK-009 landing, so the captures
+        // above cannot show admission any more. buildFilterExpr over the
+        // shipped legality filter builds the clause the pre-landing
+        // dispatch merged.
+        const measuredGateExpr = buildFilterExpr({
+          wakeKeywords: sparseWakeFilterTokens(sparseQueryTokens(RUN_TOKEN)),
+        })
+        expect(measuredGateExpr, 'the explicit gate expr quotes the token').toContain(`"${RUN_TOKEN}"`)
+        const offGatedRows = await searchWith(mainClient, withExpr(bodyOff.sparseRequest, measuredGateExpr))
+        const onGatedRows = await searchWith(treatClient, withExpr(bodyOn.sparseRequest, measuredGateExpr))
         expect(
-          locateRow(bodyOff.gatedSparseRows, offSpec).rank,
-          'OFF: the body-only note is NOT in the production gated row set',
+          locateRow(offGatedRows, offSpec).rank,
+          'OFF: the body-only note has no wake membership, so the explicit gate excludes it',
         ).toBeNull()
-        const onGated = locateRow(bodyOn.gatedSparseRows, onSpec)
+        const onGated = locateRow(onGatedRows, onSpec)
         expect(onGated.rank, 'ON: harvest membership puts the note in the gated row set').not.toBeNull()
         console.log(
-          `[coined-token] TASK-007 gate + floor read for the body-only note:`
-          + ` OFF gated rank ${locateRow(bodyOff.gatedSparseRows, offSpec).rank ?? '-'} (no membership)`
+          `[coined-token] TASK-007 gate + floor read for the body-only note`
+          + ` (EXPLICIT gated measurement search; the shipped dispatch bypasses the gate for this query shape post-TASK-009):`
+          + ` OFF gated rank ${locateRow(offGatedRows, offSpec).rank ?? '-'} (no membership)`
           + ` vs ON gated rank ${onGated.rank ?? '-'} raw ${formatOptionalScore(onGated.score)}`
           + ` (client floor -score >= ${SPARSE_SEARCH_RADIUS})`
-          + ` | OFF gated raw ${formatOptionalScore(locateRow(bodyOff.gatedSparseRows, offSpec).score)}`,
+          + ` | OFF shipped-dispatch rank ${locateRow(bodyOff.gatedSparseRows, offSpec).rank ?? '-'}`
+          + ` raw ${formatOptionalScore(locateRow(bodyOff.gatedSparseRows, offSpec).score)}`,
         )
 
         const offSurfaced = bodyOff.productionPage.some((row) => row.source_path === offSpec.absolute)
@@ -2929,13 +2967,19 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         }
 
         // --- collision cost: does harvest membership widen gate reach? ---
-        // Per planted query, the ON collection's production gated row set
-        // minus the OFF collection's, by source_path. The battery's shape
-        // contract says the gain may only ever be the body-only note.
+        // Per planted query, the ON collection's gated row set minus the
+        // OFF collection's, by source_path. The battery's shape contract
+        // says the gain may only ever be the body-only note. Updated at
+        // the TASK-009 landing (2026-11-15, findings §8(a) "Landing"): the
+        // shipped dispatch BYPASSES the gate for the token-shaped query,
+        // so its admission delta rides the EXPLICIT gated measurement
+        // searches (offGatedRows/onGatedRows above); the word and
+        // collision queries keep the gate in production unchanged and
+        // stay on their captures.
         const offCollision = scratchCollisionReport as ProbeReport
         const admissionDeltas = new Map<string, string[]>()
         admissionDeltas.set('token-query', setDelta(
-          gatedPathSet(tokenOn.gatedSparseRows), gatedPathSet((scratchReports.find((r) => r.spec.label === 'token') as ProbeReport).gatedSparseRows),
+          gatedPathSet(onGatedRows), gatedPathSet(offGatedRows),
         ))
         admissionDeltas.set('word-query', setDelta(
           gatedPathSet(wordOn.gatedSparseRows), gatedPathSet((scratchReports.find((r) => r.spec.label === 'word') as ProbeReport).gatedSparseRows),
@@ -2943,7 +2987,8 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         admissionDeltas.set('collision-query', setDelta(
           gatedPathSet(collisionOn.gatedSparseRows), gatedPathSet(offCollision.gatedSparseRows),
         ))
-        console.log('\n[coined-token] TASK-007 gate admission deltas (harvest ON minus harvest OFF, production gated leg):')
+        console.log('\n[coined-token] TASK-007 gate admission deltas (harvest ON minus harvest OFF;'
+          + ' token-query from the explicit gated measurement searches, word and collision from the production gated leg):')
         for (const [query, delta] of admissionDeltas) {
           console.log(`    ${query.padEnd(17)} +${delta.length} path(s) [${delta.join(', ') || 'none'}]`)
         }
@@ -3620,14 +3665,24 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
       replayProbeReports = reports
 
       // The same dispatch-mechanics pins as the scratch pass, never outcome
-      // pins: which stage kills the token is what this pass prints.
+      // pins: which stage kills the token is what this pass prints. The
+      // TASK-009 landing (2026-11-15, findings §8(a) "Landing") updated the
+      // clause pin to the shipped bypass-capable shape: a token-shaped query
+      // answers with the base expr (clause omitted), every other query rides
+      // the gate unchanged.
       for (const report of reports) {
         const label = report.spec.label
         const gateClause = `ARRAY_CONTAINS_ANY(${MILVUS_FIELDS.wakeKeywords}`
         const gatedExpr = report.gatedExpr ?? ''
+        const bypassFires = isTokenShapedWakeQuery(sparseWakeFilterTokens(sparseQueryTokens(report.spec.query)))
         if (SPARSE_WAKE_GATE_ENABLED) {
-          expect(gatedExpr, `${label}: the sparse route rode the wake gate`).toContain(gateClause)
-          expect(gatedExpr, `${label}: the gate list carries the probe term`).toContain(`"${report.spec.query}"`)
+          expect(
+            gatedExpr.includes(gateClause),
+            `${label}: the sparse route ${bypassFires ? 'bypassed (the shipped TASK-009 shape)' : 'rode'} the wake gate`,
+          ).toBe(!bypassFires)
+          if (!bypassFires) {
+            expect(gatedExpr, `${label}: the gate list carries the probe term`).toContain(`"${report.spec.query}"`)
+          }
         }
         expect(report.preGateExpr ?? '', `${label}: the pre-gate expr carries no wake clause`)
           .not.toContain(MILVUS_FIELDS.wakeKeywords)
@@ -3781,7 +3836,8 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     ).toEqual(partC.aggregates)
 
     // token-bypass COVERAGE on the labeled set: measured by the harness
-    // (its own local tokenShaped copy) and echoed in the artifact config.
+    // (its import of the shipped isTokenShapedWakeQuery since the TASK-009
+    // landing) and echoed in the artifact config.
     const bypassArtifact = artifacts.get('token-bypass') as EvalArtifact
     const coverage = bypassArtifact.config?.tokenBypassCoverage
     expect(coverage, 'the token-bypass run echoed its labeled-query coverage').toBeDefined()

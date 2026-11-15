@@ -5,11 +5,13 @@ import { fakeEmbedder } from '../src/embedder.ts'
 import {
   IndexOfflineError,
   SPARSE_SEARCH_RADIUS,
+  SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH,
   SPARSE_WAKE_GATE_ENABLED,
   SPARSE_WAKE_GATE_MAX_TOKENS,
   SEARCH_OUTPUT_FIELDS,
   buildFilterExpr,
   hybridSearch,
+  isTokenShapedWakeQuery,
   searchExactSections,
   sparseQueryText,
   sparseQueryTokens,
@@ -34,7 +36,10 @@ import type { SearchDependencies } from '../src/search.ts'
  * goldens plus the stripped BM25 `data` on both dispatch seams with the
  * dense legs proven to carry the FULL query's vector (TASK-003), and the
  * sparse-leg wake gate (TASK-004, docs/research/sparse-wake-gate-spec.md:
- * filter-token legality, clause merge shape, fail-open, disabled seam).
+ * filter-token legality, clause merge shape, fail-open, disabled seam)
+ * plus the TASK-009 token-bypass shape (coined-token findings §8(a)
+ * "Landing": predicate bounds, clause omission for fully token-shaped
+ * queries, mixed-query retention).
  */
 
 interface Recorded {
@@ -344,6 +349,39 @@ describe('sparse-leg wake gate (TASK-004, docs/research/sparse-wake-gate-spec.md
     })
   })
 
+  describe('isTokenShapedWakeQuery (TASK-009 token-bypass predicate, coined-token findings §8(a))', () => {
+    // One measured machine stamp of the §8(a) evidence set drives the
+    // accepts side: 28 chars, letter-led lowercase alphanumeric, digitful.
+    const stamp = 'cbtokmwhk0vdf1a1de4196d3fdv0khwm'
+
+    it('exports the shape floor 16, the value the §8(a) measurement landed on', () => {
+      expect(SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH).toBe(16)
+    })
+
+    it('accepts a single measured-style stamp and rejects its 15-char truncation', () => {
+      expect(isTokenShapedWakeQuery([stamp])).toBe(true)
+      expect(isTokenShapedWakeQuery([stamp.slice(0, 15)])).toBe(false)
+      expect(isTokenShapedWakeQuery([stamp.slice(0, 16)])).toBe(true)
+    })
+
+    it('rejects a digitless 16+ char word shape and a digit-led run', () => {
+      expect(isTokenShapedWakeQuery(['counterrevolutionary'])).toBe(false)
+      expect(isTokenShapedWakeQuery(['1bcdefg1hijklmno'])).toBe(false)
+    })
+
+    it('rejects a mixed list where one token is prose, and the empty list', () => {
+      expect(isTokenShapedWakeQuery([stamp, 'rate'])).toBe(false)
+      expect(isTokenShapedWakeQuery([])).toBe(false)
+    })
+
+    it('judges canonical gate tokens: legality lower-cases first, mixed case is not the shape', () => {
+      // sparseWakeFilterTokens is the ONE input path, so the predicate
+      // reads lowercase tokens; an uppercase run never carries the shape.
+      expect(isTokenShapedWakeQuery(sparseWakeFilterTokens([stamp]))).toBe(true)
+      expect(isTokenShapedWakeQuery([stamp.toUpperCase()])).toBe(false)
+    })
+  })
+
   describe('sparseWakeGateExpr pure seam (the dispatchRoutes wiring, driven by parameter)', () => {
     it('takes gate tokens from sparseQueryTokens, so BM25 data and gate read the SAME list', () => {
       // 'how do i' strips before legality; the tokens below are exactly
@@ -375,6 +413,33 @@ describe('sparse-leg wake gate (TASK-004, docs/research/sparse-wake-gate-spec.md
         .toBe('source_path == "notes/a.md"')
       expect(sparseWakeGateExpr(undefined, 'rate limit', false)).toBeUndefined()
     })
+
+    it('token-bypass (TASK-009): OMITS the clause for a fully token-shaped query, base expr rides', () => {
+      const stamp = 'cbtokmwhk0vdf1a1de4196d3fdv0khwm'
+      expect(sparseWakeGateExpr(undefined, stamp, true)).toBeUndefined()
+      expect(sparseWakeGateExpr('scope IN ["global"]', stamp, true)).toBe('scope IN ["global"]')
+    })
+
+    it('token-bypass: KEEPS the clause when a token-shaped token rides with prose tokens', () => {
+      const stamp = 'cbtokmwhk0vdf1a1de4196d3fdv0khwm'
+      expect(sparseWakeGateExpr(undefined, `${stamp} rate`, true))
+        .toBe(`ARRAY_CONTAINS_ANY(wake_keywords, ["${stamp}", "rate"])`)
+    })
+
+    it('token-bypass: a long digitless word query and a prose query keep the gate unchanged', () => {
+      expect(sparseWakeGateExpr(undefined, 'counterrevolutionary', true))
+        .toBe('ARRAY_CONTAINS_ANY(wake_keywords, ["counterrevolutionary"])')
+      expect(sparseWakeGateExpr(undefined, 'rate limit', true))
+        .toBe('ARRAY_CONTAINS_ANY(wake_keywords, ["rate", "limit"])')
+    })
+
+    it('token-bypass leaves the fail-open and disabled shapes unchanged', () => {
+      // No usable token: bypass cannot fire on the empty list; disabled:
+      // the gate never speaks. Both answer exactly the pre-landing shape.
+      expect(sparseWakeGateExpr('scope IN ["global"]', 'a b c x', true)).toBe('scope IN ["global"]')
+      expect(sparseWakeGateExpr('scope IN ["global"]', 'cbtokmwhk0vdf1a1de4196d3fdv0khwm', false))
+        .toBe('scope IN ["global"]')
+    })
   })
 
   describe('wake gate on the SPARSE route through dispatchRoutes (kill switch ON)', () => {
@@ -387,6 +452,34 @@ describe('sparse-leg wake gate (TASK-004, docs/research/sparse-wake-gate-spec.md
       expect(dense!.expr).toBe('ARRAY_CONTAINS(trigger_extensions, ".ts")')
       expect(sparse!.expr)
         .toBe('ARRAY_CONTAINS(trigger_extensions, ".ts") and ARRAY_CONTAINS_ANY(wake_keywords, ["rate", "limit"])')
+    })
+
+    it('token-bypass (TASK-009): a fully token-shaped query dispatches the sparse route with the clause omitted', async () => {
+      const stamp = 'cbtokmwhk0vdf1a1de4196d3fdv0khwm'
+      const { client, calls } = stubMilvus({ results: [row()] })
+
+      await hybridSearch(deps(client), { query: stamp, ext: '.ts', topK: 4 })
+
+      const [dense, sparse] = searchDispatches(calls)
+      // Dense carries the base expr as always; sparse carries the base
+      // expr TOO: the one gate merge point omitted the clause.
+      expect(dense!.expr).toBe('ARRAY_CONTAINS(trigger_extensions, ".ts")')
+      expect(sparse!.expr).toBe('ARRAY_CONTAINS(trigger_extensions, ".ts")')
+    })
+
+    it('token-bypass reaches every dispatchRoutes leg: the exact-file sparse route omits the clause too', async () => {
+      const stamp = 'cbtokmwhk0vdf1a1de4196d3fdv0khwm'
+      const { client, calls } = stubMilvus({ results: [row({ [MILVUS_FIELDS.sourcePath]: 'src/app.tsx' })] })
+
+      await searchExactSections(deps(client), {
+        filePath: 'src/app.tsx',
+        ext: '.tsx',
+        snippet: stamp,
+      })
+
+      const [dense, sparse] = searchDispatches(calls)
+      expect(dense!.expr).toBe('source_path == "src/app.tsx"')
+      expect(sparse!.expr).toBe('source_path == "src/app.tsx"')
     })
 
     it('carries ONLY the gate clause on sparse when no base filter applies; dense carries none', async () => {

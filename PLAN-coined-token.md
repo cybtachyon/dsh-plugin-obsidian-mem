@@ -80,7 +80,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ### Phase 4 — verdict and whole-repo verification
 
-- [ ] [TASK-009-verdict-and-landing](docs/PLAN-coined-token-TASK-009-verdict-and-landing.md)
+- [x] [TASK-009-verdict-and-landing](docs/PLAN-coined-token-TASK-009-verdict-and-landing.md)
 - [ ] [TASK-010-verification](docs/PLAN-coined-token-TASK-010-verification.md)
 
 ## Task dependencies
@@ -95,6 +95,40 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Inserted-task log
 
+- TASK-009 COMPLETE (2026-11-15, no live tier: offline gates only,
+  TASK-010 owns post-landing live verification): the A1 verdict executed.
+  LANDED token-bypass in `packages/service/src/search.ts`:
+  `SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH` 16 + `isTokenShapedWakeQuery`
+  (non-empty usable gate-token list, every token letter-led lowercase
+  alphanumeric >= 16 carrying a digit), wired at the ONE gate merge point
+  `sparseWakeGateExpr` (clause OMITTED for fully token-shaped queries,
+  mixed queries keep the gate, dense route untouched, zero knob changes);
+  module header gained the omission line; dated evidence note on the
+  constant cites §8(a) + §4 and restates the dispatch-parity re-sweep
+  rule. Copy convergence (the TASK-008 DEFER-TO-TASK-009 item): the
+  shipped predicate is now imported by `scripts/eval/recall-eval.mjs`
+  (lib/search.js seam, local `TOKEN_SHAPE_MIN_LENGTH`/`tokenShaped`
+  deleted; `--gate-variant production` MEANS post-landing production,
+  noted in the module docblock, USAGE, and README) and by the live bench
+  (local copy deleted, mode names kept, dated header landing note:
+  recorded `production`-mode tables describe pre-landing production).
+  Live pins updated to the new shipped behavior for token-shaped
+  production captures (scratch + replay instrumented clause pins, the
+  TASK-007 scratch clause pins, and the §8(b) admission evidence moved
+  onto explicit gated measurement searches via exported
+  `buildFilterExpr`); word/prose pins untouched. Candidate (b) STAYS
+  findings-only: core harvest + TriggerInput flag + indexer forwarding
+  kept as the pinned default-OFF §8(b) fixture, doc comments state the
+  measured null and the never-wire-without-re-measuring rule. Unit tests:
+  search.spec.ts +11 (predicate 15/16/no-digit/digit-led/mixed/empty/
+  canonical-lowercase bounds; gate-expr bypass omission, mixed retention,
+  fail-open/disabled unchanged; dispatchRoutes sparse and exact-file
+  legs omit the clause). Findings §8(a) carries the Landing / Not landed
+  (b, prefer-gated, ungated-score with reasons) / Follow-ups (i-iii)
+  block. Gates: build 264 artifacts tree clean (service + core lib
+  carriers same-commit), offline 1133 passed 2 skipped, lint green,
+  testscheck tsc clean on the live file + spec (deleted after), prek
+  green.
 - TASK-007 RESULT (2026-11-15, one RUN_LIVE invocation, 14 passed, in-file
   VITEST_EXIT=0, stamp 1794732460021): candidate (b) measured live, both
   corpora, tables and verdict in findings §8(b). THE DECISION PROBE:
@@ -303,6 +337,17 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
   body prose (not in title/filename).
 
 ## Results
+
+### TASK-009 verdict and landing (2026-11-15, parent-adjudicated landing decisions)
+
+A1 answered "land the winner if it clears current floors"; §8(a) says token-bypass clears them (0/17 labeled coverage, byte-identical natural-language pages, token knife-edge rescued on both routes). Executed decisions:
+
+- **A, landed:** candidate (a) token-bypass in `packages/service/src/search.ts`. Shipped shape exactly as measured: while the gate is enabled, `sparseWakeGateExpr` omits the clause for a query whose usable gate tokens are non-empty and every one token-shaped; mixed queries keep the gate; dense route untouched; NO tuning knob changed (radii/floors/topK/oversample byte-identical). Single landing home: exported `isTokenShapedWakeQuery` + `SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH` (16) with a dated evidence note citing §8(a)/§4 and the standing rule that any future gate-SHAPE or knob change owes its own production dispatch-parity re-sweep. Wired at the ONE merge point so `dispatchRoutes` gets it by construction; the `enabled` parameter test-driving pattern kept.
+- **A, copy convergence (the DEFER-TO-TASK-009 item):** `scripts/eval/recall-eval.mjs` imports the predicate from `packages/service/lib/search.js` (local copy deleted; `--gate-variant production` now MEANS post-landing production, per the "the eval harness replays the production page" rule; README row + module docblock + USAGE updated). The live bench imports it from `../../src/search.ts` (local `tokenShaped` deleted; bench mode names kept). The core harvest keeps its own index-side copy by design (core imports nothing from service); its docblock records the resolution.
+- **B, held:** candidate (b) STAYS findings-only; core `harvestTokenCandidates` + `TriggerInput.harvestTokenKeywords` + the indexer forwarding remain as the pinned default-OFF §8(b) measurement fixture (grep proof unchanged: no shipped config path sets it), doc comments state the measured null and the never-wire-without-re-measuring rule.
+- **C, bench honesty:** dated header landing note added (post-landing `production` mode captures the new shipped shape; TASK-004/005-era tables describe pre-landing production; `token-bypass` mode stays as the prototype mirror). Historical tables not rewritten. Live pins that asserted the old production behavior for token-shaped queries updated to the new shipped behavior (scratch + replay instrumented clause pins; TASK-007 scratch clause pins; the §8(b) admission evidence re-based on explicit gated measurement searches); word/prose pins untouched in behavior.
+- **D, tests:** search.spec.ts predicate bounds (15/16, digitless, digit-led, mixed list, empty list, canonical-lowercase) + gate-expr shapes (prose/word keep; single token-shaped query drops the clause; mixed keeps; fail-open and disabled shapes unchanged; dispatchRoutes sparse + exact-file legs omit the clause). Core triggers.spec.ts untouched.
+- **E, prose:** findings §8(a) gained the dated Landing line ("this commit"; the sha lands via TASK-010), the Not-landed list (b; prefer-gated; prefer-gated-ungated-score, each with its one-line reason), and follow-ups (i) the dispatch-parity re-sweep prerequisite, (ii) the stale renamed label paths + aging 2026-11-13 Part C baseline, (iii) the README knob-default prose freshness debt.
 
 ### TASK-008 refactor adjudications (2026-11-15)
 

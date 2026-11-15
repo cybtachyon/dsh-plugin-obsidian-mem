@@ -21,7 +21,10 @@
  * repeats in both searches' `expr` (the §4.2 per-route filter shape), the
  * sparse `expr` additionally carrying the wake-gate clause while
  * SPARSE_WAKE_GATE_ENABLED (docs/research/sparse-wake-gate-spec.md
- * §"Gate definition"); COSINE survivors satisfy `radius < score <=
+ * §"Gate definition"), the clause OMITTED for a fully token-shaped query
+ * while the gate is enabled (isTokenShapedWakeQuery,
+ * docs/research/coined-token-recall-findings.md §8(a) "Landing"); COSINE
+ * survivors satisfy `radius < score <=
  * range_filter` with the radius EXCLUSIVE, so the 0.78 floor keeps
  * scores strictly above 0.78
  * (radius-tuning-findings §2); BM25 returns NEGATED relevance scores
@@ -180,6 +183,45 @@ export const SPARSE_WAKE_GATE_ENABLED = true;
  * pathological inputs.
  */
 export const SPARSE_WAKE_GATE_MAX_TOKENS = 64;
+/**
+ * SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH is the token-shape length floor of
+ * the wake gate's token-bypass (isTokenShapedWakeQuery): measured
+ * machine-coined stamps run 26 characters and up, and no ordinary English
+ * word comes near 16, so the floor admits the stamp population and no
+ * prose.
+ *
+ * Evidence (2026-11-15, docs/research/coined-token-recall-findings.md
+ * §8(a), landed by PLAN-coined-token TASK-009 at the A1 answer "land the
+ * winner if it clears current floors"): token-bypass measured ZERO cost
+ * on natural-language traffic (the predicate fired on 0 of 17 labeled
+ * queries, byte-identical pages and forbidden sets), and on the one
+ * query shape it does fire on it rescues the token note off the §4
+ * mechanism pair: the gated sparse leg pins a unique term's relevancy
+ * near 0.19 against the 4.75 floor while the ungated leg scores 8.2 to
+ * 9.8, so bypass hands the note BOTH routes and lifts the replay probe
+ * from the fused rank-2 knife-edge (exactly 1/62 = 0.016129, surfaced
+ * only while the per-run HNSW draw kept its dense rank at 1 or 2) to a
+ * both-routes fused rank 1 (0.032258) in both venues. No knob moved with
+ * this constant: any future gate-SHAPE or knob change owes its own
+ * production dispatch-parity re-sweep (the standing rule, §8(a)).
+ */
+export const SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH = 16;
+/**
+ * IsTokenShapedWakeQuery answers whether a query's usable wake-gate tokens
+ * are ALL machine-token-shaped: the list is non-empty and every token is
+ * letter-led lowercase alphanumeric of at least
+ * {@link SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH} characters carrying at least
+ * one digit. Feed it sparseWakeFilterTokens(sparseQueryTokens(queryText)),
+ * the exact list the gate clause would quote: legality (trim, lower-case,
+ * length bounds, dedupe, cap) is already applied there, so the lowercase
+ * match is on canonical tokens. Pure. Returns false for the empty list
+ * (fail-open: the gate keeps whatever shape the caller would dispatch).
+ */
+export function isTokenShapedWakeQuery(tokens) {
+    return tokens.length > 0 && tokens.every((token) => (token.length >= SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH
+        && /^[a-z][a-z0-9]*$/u.test(token)
+        && /\d/.test(token)));
+}
 /**
  * FUSED_SCORE_FLOOR is the default FUSED-score floor hybridSearch applies
  * when the request carries no minScore (TASK-009 rule, TASK-014 reach,
@@ -356,7 +398,11 @@ export function sparseWakeFilterTokens(tokens) {
  * filter: ARRAY_CONTAINS_ANY(wake_keywords, [...]) over
  * sparseWakeFilterTokens(sparseQueryTokens(queryText)), joined after the
  * base expr with ` and ` exactly like buildFilterExpr joins its
- * wake_keywords clause (the listLiteral/quoteExpr escaping). Fail-open:
+ * wake_keywords clause (the listLiteral/quoteExpr escaping). Token-
+ * bypass (TASK-009 landing, the constant's note plus findings §8(a)):
+ * while `enabled`, a query whose usable gate tokens are non-empty and
+ * every one token-shaped (isTokenShapedWakeQuery) gets the base expr
+ * back, clause omitted; mixed queries keep the gate. Fail-open:
  * `enabled` false, or no usable token after legality, returns the base
  * expr unchanged, clause absent. `enabled` is a parameter so the unit
  * spec drives the disabled shape without mutating a module constant;
@@ -367,7 +413,11 @@ export function sparseWakeGateExpr(baseExpr, queryText, enabled) {
     if (!enabled) {
         return baseExpr;
     }
-    const gate = buildFilterExpr({ wakeKeywords: sparseWakeFilterTokens(sparseQueryTokens(queryText)) });
+    const gateTokens = sparseWakeFilterTokens(sparseQueryTokens(queryText));
+    if (isTokenShapedWakeQuery(gateTokens)) {
+        return baseExpr;
+    }
+    const gate = buildFilterExpr({ wakeKeywords: gateTokens });
     if (gate === undefined) {
         return baseExpr;
     }

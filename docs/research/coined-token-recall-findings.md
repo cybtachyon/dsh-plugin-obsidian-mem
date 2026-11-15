@@ -448,6 +448,48 @@ kept moving after the baseline snapshot. This does not touch the A/B above
 (all comparisons are same-session same-server), but the committed baseline is
 aging: a label refresh belongs to the parent, not to this task.
 
+#### Landing (2026-11-15, TASK-009, Questionnaire A1: "land the winner if it clears current floors")
+
+**token-bypass LANDED in production** (`packages/service/src/search.ts`,
+this commit; the sha is recorded by TASK-010's Results): while
+`SPARSE_WAKE_GATE_ENABLED`, `sparseWakeGateExpr` OMITS the gate clause for
+a query whose usable gate tokens
+(`sparseWakeFilterTokens(sparseQueryTokens(query))`) are non-empty and
+EVERY one token-shaped (`isTokenShapedWakeQuery`, length floor
+`SPARSE_WAKE_BYPASS_MIN_TOKEN_LENGTH` 16; mixed queries keep the gate, the
+dense route is untouched). This is the measured shape exactly: 0 of 17
+labeled queries fire the predicate (zero natural-language cost), and the
+fire shape rescues the token off the §4 mechanism pair, replay fused rank
+2 at the 0.016129 knife-edge to both-routes rank 1 at 0.032258 with the
+ungated sparse leg scoring 8.2 to 9.8 against the 4.75 floor where the
+gated leg sits near 0.19. NO knob moved: 0.78 / 4.75 / 1/62 / topK 6 /
+oversample 2 are byte-identical, and the standing rule stands untouched:
+any future gate-SHAPE or knob change owes its own production
+dispatch-parity re-sweep. Single landing home for the shape: the live
+bench and `scripts/eval/recall-eval.mjs` import `isTokenShapedWakeQuery`
+(the TASK-008 DEFER-TO-TASK-009 copies converged; the eval's
+`--gate-variant production` row now means post-landing production).
+
+**Not landed:** candidate **(b)** token-shape wake harvest, measured null
+(§8(b) verdict): the default-OFF seam (core `harvestTokenKeywords` + the
+service `VaultIndexerOptions` forwarding) stays as the §8(b) measurement
+fixture only, never wired into shipped configuration without
+re-measuring. **prefer-gated**, the spec'd shape: no end-to-end win
+measurable, a real cost (+18 replay rows of dilution, P@k 0.296 to 0.236,
+one more scratch collision row). **prefer-gated-ungated-score**: the
+strongest rescue, and the only variant that LOSES a relevant labeled row
+(21 to 20) at P@k 0.217; changing score provenance for every gated
+dispatch is a measured labeled cost.
+
+**Follow-ups:** (i) any future gate-SHAPE or knob change owes its own
+production dispatch-parity knob re-sweep before merge (the standing rule;
+this landing changed the gate shape only, no knob); (ii) the two stale
+renamed label paths in `scripts/eval/queries-labels.mjs` (section 7) and
+the aging 2026-11-13 Part C baseline (the section-8(a) Part C note; a
+label refresh is parent work); (iii) `scripts/eval/README.md` knob-default
+prose freshness debt (its tables restate the shipped values in prose and
+must be re-checked whenever search.ts moves a constant).
+
 ### (b) token-shape wake harvest — prototype landed, offline replay measured (TASK-006, 2026-11-15); TASK-007 adds the live measurement under this block
 
 Prototype (this commit, `feat(core):` EXPERIMENT): `packages/core/src/triggers.ts`

@@ -163,8 +163,12 @@ export interface VaultIndexerOptions {
      * seam): forwards core's `harvestTokenKeywords` opt-in (core triggers,
      * findings doc §8(b)) to `extractTriggers`, so a test collection can
      * also harvest token-shaped alphanumerics into wake_keywords. Default
-     * OFF: `buildIndexer` (service.ts) never sets it, so the shipped
-     * extraction is unchanged and only measurement runs opt in.
+     * OFF: `buildIndexer` (service.ts) never sets it and no shipped
+     * configuration path does, so the shipped extraction is unchanged and
+     * only measurement runs opt in. MEASURED NULL (findings doc §8(b),
+     * TASK-009 verdict): kept ONLY as the measurement fixture for the §8(b)
+     * reproducers; never wire it into shipped configuration without
+     * re-measuring.
      */
     harvestTokenKeywords?: boolean;
     collectionName?: string;

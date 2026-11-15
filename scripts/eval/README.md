@@ -73,6 +73,7 @@ FUSED scores only, both modes — never raw BM25 (G7).
 | `--min-score` | none | both | floor on fused scores before the top-k cut |
 | `--top-k` | 6 | both | page size (`SEARCH_DEFAULT_TOP_K`) |
 | `--oversample` | 2 | both | each route fetches `topK * N` candidates |
+| `--vault-path` | the production vault | both | names the vault the queried collection mirrors (the TASK-003 replay venue); labels stay vault-relative, the value is recorded in the artifact config block for provenance |
 | `--label` | the mode | both | artifact stem → `scripts/eval/results/NAME.json` |
 | `--out` | — | both | explicit artifact path (overrides the `--label` placement) |
 

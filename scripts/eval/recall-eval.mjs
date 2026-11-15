@@ -13,7 +13,16 @@
  *
  * Server discovery: reads {port, pid} from
  * /home/derek/.dsh/obsidian-mem-db/.memlite.json (override with
- * MEMLITE_JSON=/path). The gRPC client mirrors
+ * MEMLITE_JSON=/path). --vault-path names the vault the queried collection
+ * was built from when it is not the production vault: the TASK-003 replay
+ * venue (PLAN-coined-token) copies the production notes into a scratch
+ * vault preserving relative paths, so the vault-RELATIVE labels in
+ * queries-labels.mjs resolve against that copy unchanged, and the flag is
+ * the provenance record (echoed into the artifact config block only when
+ * set, so a default run's artifact stays byte-identical). Unset = the
+ * production vault.
+ *
+ * The gRPC client mirrors
  * packages/service/src/milvus/client.ts: lite's Python server GOAWAYs the
  * SDK's default keepalive pings, so channelOptions pin
  * grpc.keepalive_time_ms huge and grpc.keepalive_permit_without_calls 0.
@@ -140,6 +149,7 @@ Usage:
   --min-score N        floor on FUSED scores before the top-k cut (default: none)
   --top-k N            page size (default ${SEARCH_DEFAULT_TOP_K})
   --oversample N       each route fetches topK * N candidates (default ${CANDIDATE_OVERSAMPLE}, imported from search.ts)
+  --vault-path DIR     vault the queried collection mirrors (default: the production vault); labels stay vault-relative, the value is recorded in the artifact config block for provenance
   --label NAME         results file stem (default: the mode) -> scripts/eval/results/NAME.json
   --out PATH           explicit artifact path (overrides --label placement)
   --help               this text
@@ -157,6 +167,7 @@ function parseArgs(argv) {
     minScore: undefined,
     topK: SEARCH_DEFAULT_TOP_K,
     oversample: CANDIDATE_OVERSAMPLE,
+    vaultPath: null,
     label: null,
     out: null,
   }
@@ -203,6 +214,9 @@ function parseArgs(argv) {
         break
       case '--oversample':
         opts.oversample = number(arg, argv[++i])
+        break
+      case '--vault-path':
+        opts.vaultPath = resolve(argv[++i])
         break
       case '--label':
         opts.label = argv[++i]
@@ -514,6 +528,9 @@ async function main() {
   if (opts.wakeGate && !SPARSE_WAKE_GATE_ENABLED) {
     progress('note: SPARSE_WAKE_GATE_ENABLED is false in the shipped lib; --wake-gate is a no-op, mirroring the production kill switch')
   }
+  if (opts.vaultPath !== null) {
+    progress(`measuring a collection mirrored from ${opts.vaultPath} (labels stay vault-relative)`)
+  }
 
   const { port, pid } = JSON.parse(readFileSync(PORT_FILE, 'utf8'))
   progress(`attaching to live milvus-lite pid ${pid} port ${port} (read-only)`)
@@ -647,6 +664,9 @@ async function main() {
       sparseRadius: opts.sparseRadius ?? null,
       keepStopwords: opts.keepStopwords,
       wakeGate: opts.wakeGate,
+      // Provenance only, and only when overridden: a default (production)
+      // run's artifact stays byte-identical to the committed ones.
+      ...(opts.vaultPath === null ? {} : { vaultPath: opts.vaultPath }),
       denseEf: DENSE_SEARCH_EF,
       embedder: embedder.modelId,
       embedCalls: denseEmbedCalls,

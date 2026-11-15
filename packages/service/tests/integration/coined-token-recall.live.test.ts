@@ -108,6 +108,26 @@
  *   token lose its DENSE leg, which is the only route left once the sparse
  *   leg is floored.
  *
+ * TASK-003 (production-parity replay venue, implemented below as a second
+ * describe): the scratch corpus cannot reproduce the reported failure at any
+ * synthetic scale, so the second venue replays the REAL corpus. The live
+ * production vault is copied with plain fs into the plan-owned scratch root
+ * under /tmp/plan-coined-token/ (hard read-only source: never registered,
+ * never written; relative paths preserved so the scripts/eval labels resolve;
+ * dot segments and reserved non-indexed names stay out because the indexer's
+ * walk never indexes them), the two bench-house probe notes (this run's token
+ * and a fresh coined word, REPLAY_WORD, chosen corpus-unique where the scratch
+ * RUN_WORD is not) are planted in the copy BEFORE the service exists, and a
+ * second scratch service (tmp home, fresh dbPath, git disabled) indexes the
+ * copy through the same startup full scan. The instrumented six-view battery
+ * reruns against that collection (Part B, with the off-production views'
+ * widened limit and ef explicitly capped), and a spawned `scripts/eval/
+ * recall-eval.mjs` run (split-rrf, wake gate, the shipped radii and floor,
+ * every value imported) replays the 17 labeled queries through the
+ * MEMLITE_JSON seam and is compared against the committed 2026-11-13
+ * production-parity winner (Part C). The venue dirs survive teardown for
+ * TASK-005/007; only TASK-010 deletes them. `CBTOK_REPLAY=0` skips this pass.
+ *
  * Collection gating lives in vitest.config.ts: `*.live.test.ts` files are
  * only collected with RUN_LIVE=1, so `pnpm test` stays green offline. The
  * describeLive mirror below is the guard for direct `vitest run <this
@@ -116,9 +136,20 @@
  * @module dsh-plugin-obsidian-mem/service/tests/integration/coined-token-recall
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir as osHomedir, tmpdir } from 'node:os'
-import { basename, dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { MilvusClient } from '@zilliz/milvus2-sdk-node'
@@ -130,6 +161,7 @@ import {
   MILVUS_FIELDS,
   SEARCH_DEFAULT_TOP_K,
   VECTOR_DIM_DEFAULT,
+  isReservedNonIndexed,
   modelCacheDir,
 } from '../../../core/lib/index.js'
 import { executeWrite } from '../../../tools/lib/write.js'
@@ -137,7 +169,7 @@ import type { WriteValue } from '../../../tools/lib/write.js'
 import { createEmbedder } from '../../src/embedder.ts'
 import { indexStatePath } from '../../src/indexer.ts'
 import { readyMilvusClient } from '../../src/milvus/client.ts'
-import { MilvusLauncher } from '../../src/milvus/launcher.ts'
+import { MilvusLauncher, PORT_FILE_NAME } from '../../src/milvus/launcher.ts'
 import { assertOk } from '../../src/milvus/ok.ts'
 import { ObsidianMemService } from '../../src/service.ts'
 import type { MilvusLauncherLike } from '../../src/service.ts'
@@ -246,6 +278,123 @@ function childAlive(pid: number): boolean {
   }
 }
 
+/** CORPUS_LINES_SCRATCH and CORPUS_LINES_REPLAY are the one venue-specific paragraph inside the shared probe bodies: what sits beside the probe. Keeping the rest byte-identical is what lets a stage divergence read as a corpus finding. */
+const CORPUS_LINES_SCRATCH: readonly string[] = [
+  'The corpus beside it is a seeded set of synthetic project',
+  'notes. Their purpose is to hand the BM25 route a corpus with',
+  'IDF mass: a two-note corpus gives a term that appears in one',
+  'row no inverse-document-frequency at all, so the sparse leg',
+  'cannot show the reported failure there.',
+]
+
+const CORPUS_LINES_REPLAY: readonly string[] = [
+  'The corpus beside it is a production-parity copy of the',
+  'developer vault. Its purpose is the venue the synthetic scratch',
+  'corpus cannot be: real topic density and real IDF mass, where',
+  'the reported failure was said to live, so a stage finding here',
+  'is a finding about the shipped dispatch at production scale.',
+]
+
+/** TokenProbeBody renders the token probe's house-shape body (TASK-002b shape: heading, several prose sections, the mandated Why / How to apply lines) carrying `term` in the title line and body prose. Shared by the scratch executeWrite args and the TASK-003 replay planting so both venues index the same bytes. */
+function tokenProbeBody(term: string, corpusLines: readonly string[]): string {
+  return [
+    `# Coined token recall probe ${term}`,
+    '',
+    'Probe artifact for the coined-token recall investigation',
+    '(PLAN-coined-token). The machine token',
+    `${term} is carried in this note's title, its filename`,
+    '(the note is named for the slug of this title), its',
+    'index_description, and this body prose, where',
+    `${term} sits as an ordinary alphanumeric term inside`,
+    'a paragraph of project-shaped prose.',
+    '',
+    '## What the probe stands for',
+    '',
+    'The investigation measures why a long machine-coined',
+    'alphanumeric such as',
+    `${term} never surfaces through hybridSearch on a corpus`,
+    'shaped like the one the failure was reported against, while',
+    'a rare coined word does. This note is the token probe. It',
+    'carries no coined word anywhere, so a stage finding that',
+    'kills it cannot be explained away by a missing wake keyword',
+    'or by a vocabulary artifact.',
+    '',
+    ...corpusLines,
+    '',
+    '## Why this note exists',
+    '',
+    'Why: the plan needs a per-stage table measured on a corpus',
+    'with real BM25 statistics, from a probe note shaped like the',
+    'house notes the failure was reported against. Body length is',
+    'one live hypothesis about the dense route: the short',
+    'two-note chunk scored above the shipped radius, and this',
+    'house-length body is what tests whether a longer chunk',
+    'dilutes the query-to-chunk cosine under it.',
+    '',
+    '## How the battery reads this note',
+    '',
+    'The instrumented pass queries this note with the bare token',
+    `${term} and prints six views: the production banded dense`,
+    'route, the same route with the radius band dropped, the gated',
+    'sparse route, the same route with the wake gate dropped, the',
+    'fused page under a zero floor, and the production-default',
+    'page. The SUMMARY table under those views is what the',
+    'stage-pinning task quotes.',
+    '',
+    'How to apply: nothing; this note is a test artifact, delete it.',
+    '',
+  ].join('\n')
+}
+
+/** WordProbeBody renders the coined-WORD positive-control body, section for section the same shape as TokenProbeBody, so the two probes differ in their term and nothing else (TASK-002b: shape parity is what makes a stage divergence a term finding). */
+function wordProbeBody(term: string, corpusLines: readonly string[]): string {
+  return [
+    `# Coined word recall probe ${term}`,
+    '',
+    'Control artifact for the coined-token recall investigation',
+    '(PLAN-coined-token). The coined word',
+    `${term} is carried in this note's title, its filename`,
+    '(the note is named for the slug of this title), its',
+    'index_description, and this body prose, where',
+    `${term} sits as an ordinary term inside a paragraph of`,
+    'project-shaped prose.',
+    '',
+    '## What the control stands for',
+    '',
+    'The investigation measures why a long machine-coined',
+    'alphanumeric never surfaces through hybridSearch on a corpus',
+    'shaped like the one the failure was reported against, while',
+    `a rare coined word such as ${term} does. This note is the`,
+    'positive control: it carries no token anywhere, so a stage',
+    'that lets it through while the token dies there is a stage',
+    'finding about term shape and not an artifact of this corpus.',
+    '',
+    ...corpusLines,
+    '',
+    '## Why this note exists',
+    '',
+    'Why: the per-stage measurement needs a rare coined word that',
+    'is expected to clear the dense radius, the wake gate, and the',
+    'fused floor on a corpus with real BM25 statistics, so a token',
+    'that dies at a stage is a stage finding and not a corpus',
+    'artifact. This control carries the same house-shaped body as',
+    'the token probe so body length is not the variable.',
+    '',
+    '## How the battery reads this note',
+    '',
+    'The instrumented pass queries this note with the bare word',
+    `${term} and prints the same six views as the token probe:`,
+    'the production banded dense route, the same route without the',
+    'radius band, the gated sparse route, the same route without',
+    'the wake gate, the fused page under a zero floor, and the',
+    'production-default page. The SUMMARY table under those views',
+    'is what the stage-pinning task quotes.',
+    '',
+    'How to apply: nothing; this note is a test artifact, delete it.',
+    '',
+  ].join('\n')
+}
+
 /** Tool args: one token-carrying note at the scratch vault root. */
 function coinedArgs(vaultPath: string): Record<string, unknown> {
   return {
@@ -256,62 +405,11 @@ function coinedArgs(vaultPath: string): Record<string, unknown> {
     index_title: `Coined token recall probe: ${RUN_TOKEN}`,
     index_description: `Scratch-vault probe note carrying the run token ${RUN_TOKEN}; delete-safe.`,
     type: 'reference',
-    // TASK-002b probe shape: the bench-note house shape (heading, several
-    // prose sections, the mandated Why / How to apply lines) instead of the
-    // short TASK-001 body. The 2-note run measured the dense route on a
-    // short chunk (0.827); a house-length body is what the reported failure
-    // was seen against, and the battery reads the resulting dense score.
-    contents: [
-      `# Coined token recall probe ${RUN_TOKEN}`,
-      '',
-      'Probe artifact for the coined-token recall investigation',
-      '(PLAN-coined-token TASK-002b). The machine token',
-      `${RUN_TOKEN} is carried in this note's title, its filename`,
-      '(memory_write slugs the title into the name), its',
-      'index_description, and this body prose, where',
-      `${RUN_TOKEN} sits as an ordinary alphanumeric term inside`,
-      'a paragraph of project-shaped prose.',
-      '',
-      '## What the probe stands for',
-      '',
-      'The investigation measures why a long machine-coined',
-      'alphanumeric such as',
-      `${RUN_TOKEN} never surfaces through hybridSearch on a corpus`,
-      'shaped like the one the failure was reported against, while',
-      'a rare coined word does. This note is the token probe. It',
-      'carries no coined word anywhere, so a stage finding that',
-      'kills it cannot be explained away by a missing wake keyword',
-      'or by a vocabulary artifact.',
-      '',
-      'The corpus beside it is a seeded set of synthetic project',
-      'notes. Their purpose is to hand the BM25 route a corpus with',
-      'IDF mass: a two-note corpus gives a term that appears in one',
-      'row no inverse-document-frequency at all, so the sparse leg',
-      'cannot show the reported failure there.',
-      '',
-      '## Why this note exists',
-      '',
-      'Why: the plan needs a per-stage table measured on a corpus',
-      'with real BM25 statistics, from a probe note shaped like the',
-      'house notes the failure was reported against. Body length is',
-      'one live hypothesis about the dense route: the short',
-      'two-note chunk scored above the shipped radius, and this',
-      'house-length body is what tests whether a longer chunk',
-      'dilutes the query-to-chunk cosine under it.',
-      '',
-      '## How the battery reads this note',
-      '',
-      'The instrumented pass queries this note with the bare token',
-      `${RUN_TOKEN} and prints six views: the production banded dense`,
-      'route, the same route with the radius band dropped, the gated',
-      'sparse route, the same route with the wake gate dropped, the',
-      'fused page under a zero floor, and the production-default',
-      'page. The SUMMARY table under those views is what the',
-      'stage-pinning task quotes.',
-      '',
-      'How to apply: nothing; this note is a test artifact, delete it.',
-      '',
-    ].join('\n'),
+    // TASK-002b probe shape: the bench-note house shape (multi-section
+    // body, Why / How to apply, probe term in title, description,
+    // filename, and body prose) so the battery measures the long-chunk
+    // dense score instead of assuming it.
+    contents: tokenProbeBody(RUN_TOKEN, CORPUS_LINES_SCRATCH),
   }
 }
 
@@ -325,58 +423,7 @@ function coinedWordArgs(vaultPath: string): Record<string, unknown> {
     index_title: `Coined word recall probe: ${RUN_WORD}`,
     index_description: `Scratch-vault control note carrying the coined word ${RUN_WORD}; delete-safe.`,
     type: 'reference',
-    // The same house shape as the token probe, section for section, so the
-    // two probes differ in their term and nothing else (TASK-002b: shape
-    // parity is what makes a stage divergence a term finding).
-    contents: [
-      `# Coined word recall probe ${RUN_WORD}`,
-      '',
-      `Control artifact for the coined-token recall investigation`,
-      '(PLAN-coined-token TASK-002b). The coined word',
-      `${RUN_WORD} is carried in this note's title, its filename`,
-      '(memory_write slugs the title into the name), its',
-      'index_description, and this body prose, where',
-      `${RUN_WORD} sits as an ordinary term inside a paragraph of`,
-      'project-shaped prose.',
-      '',
-      '## What the control stands for',
-      '',
-      'The investigation measures why a long machine-coined',
-      'alphanumeric never surfaces through hybridSearch on a corpus',
-      'shaped like the one the failure was reported against, while',
-      `a rare coined word such as ${RUN_WORD} does. This note is the`,
-      'positive control: it carries no token anywhere, so a stage',
-      'that lets it through while the token dies there is a stage',
-      'finding about term shape and not an artifact of this corpus.',
-      '',
-      'The corpus beside it is a seeded set of synthetic project',
-      'notes. Their purpose is to hand the BM25 route a corpus with',
-      'IDF mass: a two-note corpus gives a term that appears in one',
-      'row no inverse-document-frequency at all, so the sparse leg',
-      'cannot show the reported failure there.',
-      '',
-      '## Why this note exists',
-      '',
-      'Why: the per-stage measurement needs a rare coined word that',
-      'is expected to clear the dense radius, the wake gate, and the',
-      'fused floor on a corpus with real BM25 statistics, so a token',
-      'that dies at a stage is a stage finding and not a corpus',
-      'artifact. This control carries the same house-shaped body as',
-      'the token probe so body length is not the variable.',
-      '',
-      '## How the battery reads this note',
-      '',
-      'The instrumented pass queries this note with the bare word',
-      `${RUN_WORD} and prints the same six views as the token probe:`,
-      'the production banded dense route, the same route without the',
-      'radius band, the gated sparse route, the same route without',
-      'the wake gate, the fused page under a zero floor, and the',
-      'production-default page. The SUMMARY table under those views',
-      'is what the stage-pinning task quotes.',
-      '',
-      'How to apply: nothing; this note is a test artifact, delete it.',
-      '',
-    ].join('\n'),
+    contents: wordProbeBody(RUN_WORD, CORPUS_LINES_SCRATCH),
   }
 }
 
@@ -695,6 +742,36 @@ interface ProbeSpec {
   absolute: string
 }
 
+/** ProbeRun is the settled corpus one instrumented pass runs: the collection row count plus the two probe specs and an optional unbanded-view width cap (TASK-003 Part B caps it at production scale). */
+interface ProbeRun {
+  rowCount: number
+  specs: readonly [ProbeSpec, ProbeSpec]
+  unbandedWidthCap?: number
+}
+
+/** InstrumentRun prints the pass header, runs both probes, prints the SUMMARY, and returns the reports. Shared by the scratch pass and the TASK-003 replay pass so the two venues produce identical tables. */
+async function instrumentRun(options: {
+  client: MilvusClient
+  run: ProbeRun
+  topK: number
+  header: string
+}): Promise<ProbeReport[]> {
+  const { client, run, topK, header } = options
+  console.log(header)
+  const reports: ProbeReport[] = []
+  for (const spec of run.specs) {
+    reports.push(await instrumentProbe({
+      client,
+      spec,
+      topK,
+      corpusRows: run.rowCount,
+      ...(run.unbandedWidthCap === undefined ? {} : { unbandedWidthCap: run.unbandedWidthCap }),
+    }))
+  }
+  printSummary(reports.flatMap((report) => report.summary))
+  return reports
+}
+
 /** DispatchRecord is one production route search exactly as the recording proxy saw it. */
 interface DispatchRecord {
   request: SearchRouteDispatch
@@ -896,12 +973,12 @@ function withExpr(request: SearchRouteDispatch, expr: string | undefined): Searc
   return copy
 }
 
-/** UnbandedDense returns a copy of the captured dense request with the radius band dropped and the search made exhaustive: ef and limit widen to the whole corpus. The shipped candidate window (topK times CANDIDATE_OVERSAMPLE) and an ef below the requested limit both truncate the HNSW walk, so on a distractor corpus either one would hide the probe's cosine entirely. Metric and score stay production, so what this view prints is the row's true similarity. */
-function unbandedDense(request: SearchRouteDispatch, corpusRows: number): SearchRouteDispatch {
+/** UnbandedDense returns a copy of the captured dense request with the radius band dropped and the search made exhaustive: ef and limit widen to `width`, which the caller derives as min(collection rows, view width cap) so the widening is an explicit bounded instrument, never an unbounded full-corpus request. The shipped candidate window (topK times CANDIDATE_OVERSAMPLE) and an ef below the requested limit both truncate the HNSW walk, so on a distractor corpus either one would hide the probe's cosine entirely. Metric and score stay production, so what this view prints is the row's true similarity. */
+function unbandedDense(request: SearchRouteDispatch, width: number): SearchRouteDispatch {
   return {
     ...request,
-    limit: Math.max(request.limit, corpusRows),
-    params: { ef: Math.max(DENSE_SEARCH_EF, corpusRows) },
+    limit: Math.max(request.limit, width),
+    params: { ef: Math.max(DENSE_SEARCH_EF, width) },
   }
 }
 
@@ -996,8 +1073,11 @@ async function instrumentProbe(options: {
   spec: ProbeSpec
   topK: number
   corpusRows: number
+  /** unbandedWidthCap (TASK-003 Part B) bounds the two OFF-production views' widened limit and ef instead of the raw collection size. */
+  unbandedWidthCap?: number
 }): Promise<ProbeReport> {
   const { client, spec, topK, corpusRows } = options
+  const width = options.unbandedWidthCap === undefined ? corpusRows : Math.min(corpusRows, options.unbandedWidthCap)
   const { proxy, records } = recordingProxy(client)
   const deps: SearchDependencies = {
     client: proxy,
@@ -1024,8 +1104,8 @@ async function instrumentProbe(options: {
   // gate clause, the dense route without the radius band. Both widen their
   // candidate window to the corpus (see the header note) so the probe's raw
   // score is reportable at corpus scale.
-  const preGateRequest = corpusWide(withExpr(sparseRecord.request, preGateExpr), corpusRows)
-  const unbandedRequest = unbandedDense(denseRecord.request, corpusRows)
+  const preGateRequest = corpusWide(withExpr(sparseRecord.request, preGateExpr), width)
+  const unbandedRequest = unbandedDense(denseRecord.request, width)
 
   const preGateSparseRows = await searchWith(client, preGateRequest)
   const denseUnbandedRows = await searchWith(client, unbandedRequest)
@@ -1373,4 +1453,451 @@ describeLive('live coined-token scratch repro: corpus, probes, and instrumented 
       await client.closeConnection().catch(() => undefined)
     }
   }, READY_WAIT_MS)
+})
+
+// ---------------------------------------------------------------------------
+// TASK-003 replay venue: the production-parity corpus (PLAN Questionnaire A2).
+// The scratch corpus cannot stress what the reported failure needs (TASK-002b:
+// no token-versus-word divergence at 150 or 300 synthetic distractors), so this
+// venue replays the REAL corpus: the developer's live vault is copied with plain
+// fs (READ-ONLY source: never registered, never written, never re-indexed), the
+// two probe notes are planted in the copy BEFORE the service exists so the
+// indexer's startup full scan indexes them, and a scratch service (tmp home,
+// fresh milvus-lite dbPath, git.enabled false) indexes the copy into its own
+// collection. Relative paths are preserved so the vault-RELATIVE labels of
+// scripts/eval/queries-labels.mjs resolve against the copy unchanged.
+//
+// The build recipe lives here (copy + plant + settle + battery + eval fidelity)
+// and is env-gated like the rest of the live tier; `CBTOK_REPLAY=0` skips just
+// this pass when a rerun only needs the scratch corpus. The scratch dirs live
+// under the plan-owned /tmp/plan-coined-token/ root (PLAN-coined-token Task
+// dependencies): afterAll tears the SERVICES down but never deletes them,
+// because TASK-005/007 reuse this venue, and only TASK-010 removes the root.
+// Reruns rebuild the stamped dirs in place. The live vault is concurrently
+// edited by other host sessions: the copy is a snapshot at one moment, the
+// `find ... | wc -l` count is recorded at copy time, and the indexer settles on
+// that snapshot.
+
+/** ReplaySourceVault is the developer's LIVE production vault, a hard read-only source for this venue. */
+const REPLAY_SOURCE_VAULT = '/home/derek/.dsh/obsidian-mem'
+/** ReplayPlanRoot is the plan-owned scratch root named in PLAN-coined-token (torn down only at TASK-010). */
+const REPLAY_PLAN_ROOT = '/tmp/plan-coined-token'
+/** ReplayStamp keys one venue build; the dirs survive the run and TASK-005/007 pick the newest stamp. */
+const REPLAY_STAMP = String(RUN_MS)
+const REPLAY_VAULT_DIR = join(REPLAY_PLAN_ROOT, `replay-vault-${REPLAY_STAMP}`)
+const REPLAY_HOME_DIR = join(REPLAY_PLAN_ROOT, `replay-home-${REPLAY_STAMP}`)
+const REPLAY_DB_DIR = join(REPLAY_PLAN_ROOT, `replay-db-${REPLAY_STAMP}`)
+/** RepoRoot anchors the eval-harness spawn and the committed artifact paths; the test file lives at packages/service/tests/integration/. */
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
+/** ReplayEvalOut is where the in-test recall-eval spawn writes this run's replay artifact (docs/research copies are deliberate, made from here). */
+const REPLAY_EVAL_OUT = join(REPLAY_PLAN_ROOT, `replay-eval-${REPLAY_STAMP}.json`)
+/** ReplayBaselineArtifact is the committed 2026-11-13 production-parity winner the fidelity check compares against. */
+const REPLAY_BASELINE_ARTIFACT = join(
+  REPO_ROOT, 'docs', 'research', 'eval-split-strip-on-d078-s475-k60-m016129-wakegate.json',
+)
+
+/**
+ * REPLAY_WORD is the fresh coined WORD for the replay corpus. The scratch
+ * RUN_WORD (zomblethorn) is NOT usable here: a production note
+ * (obsidian-mem-choosing-searchable-probe-tokens-when-asserting-notes-are-found.md)
+ * carries it in prose, so on the copied corpus it is no longer a unique term and
+ * could not serve as the control. The replay word must exist nowhere in the
+ * source vault; the corpus test asserts the contamination check.
+ */
+const REPLAY_WORD = 'quibblesnort'
+
+/** ReplayRouteWidthCap bounds the two OFF-production views (their widened limit and ef) at production scale instead of requesting the whole collection: an explicit ceiling. It exceeds the current collection row count, so at this corpus the views stay exhaustive and the probe's raw scores are fully reportable (the row DUMPS are already capped at PRINT_ROW_LIMIT). */
+const REPLAY_ROUTE_WIDTH_CAP = 1_000
+
+/** IsReplayEligible answers whether one source-relative path is a note the indexer's own walk could ever index: a .md file with no dot segment and a name isReservedNonIndexed does not reserve. The copy filter rides this rule so copied file count == expected settle count. */
+function isReplayEligible(rel: string): boolean {
+  if (!rel.endsWith('.md')) {
+    return false
+  }
+  const parts = rel.split('/')
+  return !parts.some((part) => part.startsWith('.')) && !isReservedNonIndexed(parts[parts.length - 1] as string)
+}
+
+/** SourceFindCount is the shell-shaped `find ... | wc -l` snapshot of the read-only source at copy time: the live vault is concurrently edited by other host sessions, so the run records its snapshot moment instead of pretending the source is static. */
+function sourceFindCount(): number {
+  return execFileSync('find', [
+    REPLAY_SOURCE_VAULT,
+    '-name', '*.md',
+    '-not', '-path', '*/.obsidian-mem/*',
+    '-not', '-path', '*/.git/*',
+  ], { encoding: 'utf8' }).trim().split('\n').length
+}
+
+/** CopyReplayNotes fs-copies the eligible notes from the READ-ONLY source into dest, preserving relative paths (the labels resolve vault-relative, so the copy must keep the layout); dest is rebuilt, so a rerun replaces the previous snapshot. Returns the copied vault-relative list. */
+function copyReplayNotes(source: string, dest: string): string[] {
+  rmSync(dest, { recursive: true, force: true })
+  mkdirSync(dest, { recursive: true })
+  const walked = readdirSync(source, { recursive: true }) as string[]
+  const rels = walked.filter(isReplayEligible).sort()
+  for (const rel of rels) {
+    const absolute = join(dest, rel)
+    mkdirSync(dirname(absolute), { recursive: true })
+    copyFileSync(join(source, rel), absolute)
+  }
+  return rels
+}
+
+/** ReplayProbeNote renders one planted probe note: the distractor generator's frontmatter shape (the one the indexer is proven to settle) plus a shared bench-house body. */
+function replayProbeNote(title: string, description: string, body: string): string {
+  const day = new Date(RUN_MS).toISOString().slice(0, 10)
+  return [
+    '---',
+    `index_title: ${JSON.stringify(title)}`,
+    `index_description: ${JSON.stringify(description)}`,
+    'type: reference',
+    'archive: false',
+    `created: '${day}'`,
+    `updated: '${day}'`,
+    'read_count: 0',
+    '---',
+    '',
+    body,
+  ].join('\n')
+}
+
+/** EvalArtifactRow is one returned row of an eval artifact, as far as the fidelity comparison reads it. */
+interface EvalArtifactRow {
+  source_path: string
+}
+
+interface EvalArtifactQuery {
+  id: string
+  labels: { relevant: readonly string[] }
+  returned: readonly EvalArtifactRow[]
+  metrics: {
+    returned: number
+    relevant: number
+    forbidden: number
+    relevantLabelHits: number
+    relevantLabels: number
+  }
+}
+
+interface EvalArtifact {
+  server: { rowCount: number }
+  aggregates: {
+    queries: number
+    returned: number
+    relevant: number
+    acceptable: number
+    forbidden: number
+    relevantLabels: number
+    relevantLabelHits: number
+    precisionAtK: number | null
+    forbiddenRate: number | null
+  }
+  queries: readonly EvalArtifactQuery[]
+}
+
+/** MissedLabelSet returns, per query id, the string relevant labels (no `*` prefix family) with no returned row at vault-relative path equality. Both artifacts store labels.relevant as plain strings and returned rows with source_path, so the comparison is data-only. */
+function missedLabelSet(artifact: EvalArtifact): Map<string, string[]> {
+  const missed = new Map<string, string[]>()
+  for (const query of artifact.queries) {
+    const paths = new Set(query.returned.map((row) => row.source_path))
+    missed.set(query.id, query.labels.relevant
+      .filter((label) => !label.endsWith('*'))
+      .filter((label) => !paths.has(label)))
+  }
+  return missed
+}
+
+/** PrintFidelityComparison lines up the replay artifact against the committed production winner: server scale, aggregates, and the per-query missed-label sets (the Part C fidelity bar). */
+function printFidelityComparison(replay: EvalArtifact, baseline: EvalArtifact): { same: boolean, totalMissedReplay: number, totalMissedBaseline: number } {
+  console.log('\n=== [coined-token-replay] Part C fidelity vs the committed 2026-11-13 production winner')
+  console.log(
+    `    collection rows: replay ${replay.server.rowCount} vs baseline ${baseline.server.rowCount}`
+    + ` (corpus drift since the baseline: notes landed in the live vault after 2026-11-13)`,
+  )
+  const fmtAgg = (a: EvalArtifact['aggregates']) =>
+    `returned=${a.returned} relevant=${a.relevant} acceptable=${a.acceptable} forbidden=${a.forbidden}`
+    + ` labelHits=${a.relevantLabelHits}/${a.relevantLabels} P@k=${a.precisionAtK === null ? 'n/a' : a.precisionAtK.toFixed(3)}`
+    + ` forbRate=${a.forbiddenRate === null ? 'n/a' : a.forbiddenRate.toFixed(3)}`
+  console.log(`    baseline aggregates: ${fmtAgg(baseline.aggregates)}`)
+  console.log(`    replay  aggregates: ${fmtAgg(replay.aggregates)}`)
+  const missedReplay = missedLabelSet(replay)
+  const missedBaseline = missedLabelSet(baseline)
+  console.log('    query                        baseline missed-labels            replay missed-labels             match')
+  let same = true
+  for (const [id, baseMissed] of missedBaseline) {
+    const repMissed = missedReplay.get(id) ?? []
+    const isSame = baseMissed.length === repMissed.length && baseMissed.every((label) => repMissed.includes(label))
+    same = same && isSame
+    const fmtSet = (labels: readonly string[]) => (labels.length === 0 ? '(none)' : labels.map((l) => l.split('/').pop()).join(','))
+    console.log(
+      `    ${id.padEnd(26)} ${fmtSet(baseMissed).padEnd(36)} ${fmtSet(repMissed).padEnd(33)} ${isSame ? 'SAME' : 'DIFF'}`,
+    )
+    if (!isSame) {
+      for (const label of baseMissed.filter((l) => !repMissed.includes(l))) {
+        console.log(`      only in BASELINE missed: ${label}`)
+      }
+      for (const label of repMissed.filter((l) => !baseMissed.includes(l))) {
+        console.log(`      only in REPLAY missed: ${label}`)
+      }
+    }
+  }
+  const total = (map: Map<string, string[]>) => [...map.values()].reduce((n, v) => n + v.length, 0)
+  return { same, totalMissedReplay: total(missedReplay), totalMissedBaseline: total(missedBaseline) }
+}
+
+const describeReplay = process.env.CBTOK_REPLAY === '0' ? describe.skip : describeLive
+
+describeReplay('live coined-token replay venue: production copy, probes, battery, and eval fidelity (PLAN-coined-token TASK-003, RUN_LIVE=1)', () => {
+  let service: ObsidianMemService | null = null
+  let launcherRef: MilvusLauncher | null = null
+  let copiedRels: string[] = []
+  let sourceCount = 0
+  let tokenRel = ''
+  let wordRel = ''
+  let entryCount = 0
+  let collectionRows = 0
+
+  beforeAll(async () => {
+    if (!existsSync(join(REPLAY_SOURCE_VAULT, 'GLOBAL.md'))) {
+      throw new Error(`replay source vault ${REPLAY_SOURCE_VAULT} is missing GLOBAL.md; refusing to copy a vault this test does not recognize`)
+    }
+    mkdirSync(REPLAY_PLAN_ROOT, { recursive: true })
+    sourceCount = sourceFindCount()
+    copiedRels = copyReplayNotes(REPLAY_SOURCE_VAULT, REPLAY_VAULT_DIR)
+    tokenRel = `coined-token-recall-probe-${RUN_TOKEN}.md`
+    wordRel = `coined-word-recall-probe-${REPLAY_WORD}.md`
+    // The probes go in BEFORE the service exists, exactly like the scratch
+    // distractor seed: the indexer's startup full scan is what indexes them.
+    writeFileSync(join(REPLAY_VAULT_DIR, tokenRel), replayProbeNote(
+      `Coined token recall probe: ${RUN_TOKEN}`,
+      `Replay-vault probe note carrying the run token ${RUN_TOKEN}; delete-safe.`,
+      tokenProbeBody(RUN_TOKEN, CORPUS_LINES_REPLAY),
+    ))
+    writeFileSync(join(REPLAY_VAULT_DIR, wordRel), replayProbeNote(
+      `Coined word recall probe: ${REPLAY_WORD}`,
+      `Replay-vault control note carrying the coined word ${REPLAY_WORD}; delete-safe.`,
+      wordProbeBody(REPLAY_WORD, CORPUS_LINES_REPLAY),
+    ))
+    console.log(
+      `[coined-token-replay] venue built at ${REPLAY_VAULT_DIR} from the READ-ONLY ${REPLAY_SOURCE_VAULT}:`
+      + ` find-count ${sourceCount} at snapshot, copied ${copiedRels.length} eligible notes`
+      + ` (dot segments and reserved names the indexer never indexes stay out),`
+      + ` probes planted ${tokenRel} + ${wordRel}`,
+    )
+
+    service = new ObsidianMemService(
+      fakeCtx(),
+      {
+        // The replay copy is the one SHARED vault of THIS service; the live
+        // vault is never registered anywhere.
+        vaults: [{ path: REPLAY_VAULT_DIR, mode: 'shared' }],
+        milvus: { dbPath: REPLAY_DB_DIR },
+        // The throwaway copy stays git-free (same knob as the scratch pass).
+        git: { enabled: false },
+      },
+      {
+        homedir: () => REPLAY_HOME_DIR,
+        embedder: benchEmbedder,
+        prewarm: () => undefined,
+        launcherFactory: (options): MilvusLauncherLike => {
+          const launcher = new MilvusLauncher(options)
+          launcherRef = launcher
+          return launcher
+        },
+      },
+    )
+  }, 120_000)
+
+  afterAll(async () => {
+    if (service !== null) {
+      await service.stop().catch(() => undefined)
+    }
+    const pid = launcherRef?.ownedChild?.pid
+    if (pid !== undefined && childAlive(pid)) {
+      process.kill(pid, 'SIGKILL')
+    }
+    // The venue SURVIVES on purpose: TASK-005/007 reuse these dirs and only
+    // TASK-010 removes /tmp/plan-coined-token/.
+    console.log(
+      `[coined-token-replay] RESULT venue ${REPLAY_VAULT_DIR} (${copiedRels.length} copied notes + 2 probes)`
+      + ` | state entries ${entryCount} | ${MILVUS_COLLECTION} rows ${collectionRows}`
+      + ` | db ${REPLAY_DB_DIR} | home ${REPLAY_HOME_DIR}`
+      + ` | eval artifact ${REPLAY_EVAL_OUT}`,
+    )
+  })
+
+  it('replay corpus: the copied vault plus planted probes settle in the sidecar state file', async () => {
+    expect(copiedRels.length, 'the copy pass carried notes').toBeGreaterThan(100)
+
+    // Provisioning starts the milvus-lite spawn and the full scan; there is no
+    // executeWrite here, so this test owns the ensure call the scratch pass
+    // got for free from its write test.
+    const notice = await service!.ensureWriteAccess()
+    console.log(`[coined-token-replay] provisioning settled${notice === undefined ? '' : ` (notice: ${notice})`}`)
+
+    // Contamination: a copied note carrying a probe term would silently hand
+    // that term IDF mass on the venue this battery measures against. The word
+    // probe is the live risk (the scratch RUN_WORD really appears in one
+    // production note; REPLAY_WORD must not).
+    const probeTerms = [RUN_TOKEN, REPLAY_WORD]
+    for (const rel of copiedRels) {
+      const text = readFileSync(join(REPLAY_VAULT_DIR, rel), 'utf8')
+      for (const term of probeTerms) {
+        expect(text.includes(term), `copied note ${rel} carries the probe term ${term}`).toBe(false)
+      }
+    }
+
+    // Settle on the sidecar state file, then reconcile like the wake-gate
+    // spec: report expected vs settled, and name every file that did not get
+    // an entry. The copy filter already excludes what the indexer's walk
+    // never indexes (dot segments, reserved names), so any miss here is the
+    // indexer's own decision and stays visible in the log.
+    const expectedEntries = copiedRels.length + 2
+    const settleStartedAt = Date.now()
+    let lastProgressLogAt = Date.now()
+    await vi.waitFor(
+      () => {
+        if (Date.now() - lastProgressLogAt >= PROGRESS_TRACE_MS) {
+          lastProgressLogAt = Date.now()
+          const seen = Object.keys(readIndexState(REPLAY_VAULT_DIR)?.files ?? {}).length
+          console.log(
+            `[coined-token-replay] corpus settle waiting at +${((Date.now() - settleStartedAt) / 1000).toFixed(0)}s`
+            + ` (${seen} of ${expectedEntries} state entries; indexer ${JSON.stringify(service!.status().indexer)})`,
+          )
+        }
+        const seen = Object.keys(readIndexState(REPLAY_VAULT_DIR)?.files ?? {}).length
+        expect(seen, `state file holds ${seen} of ${expectedEntries} entries`).toBeGreaterThanOrEqual(expectedEntries)
+      },
+      { timeout: SETTLE_BUDGET_MS, interval: 5_000 },
+    )
+
+    const files = readIndexState(REPLAY_VAULT_DIR)!.files
+    entryCount = Object.keys(files).length
+    const missing = [...copiedRels, tokenRel, wordRel].filter((rel) => files[rel] === undefined)
+    const extra = Object.keys(files).filter((rel) => !copiedRels.includes(rel) && rel !== tokenRel && rel !== wordRel)
+    const chunks = Object.values(files).reduce((total, entry) => total + entry.chunkIds.length, 0)
+    console.log(
+      `[coined-token-replay] corpus settle +${((Date.now() - settleStartedAt) / 1000).toFixed(1)}s:`
+      + ` expected ${expectedEntries} (${copiedRels.length} copied + 2 probes), settled ${entryCount} entries,`
+      + ` ${chunks} chunks | missing ${JSON.stringify(missing)} | unexpected ${JSON.stringify(extra)}`
+      + ` | indexer ${JSON.stringify(service!.status().indexer)}`,
+    )
+    expect(missing.slice(0, 10), `notes without a state entry (${missing.length})`).toEqual([])
+    expect(extra.slice(0, 10), `unexpected state entries (${extra.length})`).toEqual([])
+  }, READY_WAIT_MS + SETTLE_BUDGET_MS)
+
+  it('replay battery: the shipped dispatch measured per stage on the production-parity corpus (TASK-003 Part B)', async () => {
+    const address = service!.status().milvus.address
+    if (address === null) {
+      throw new Error(`the replay service reported no milvus address (state ${service!.status().state})`)
+    }
+    const client = await readyMilvusClient(address)
+    try {
+      collectionRows = Number(assertOk(await client.count({ collection_name: MILVUS_COLLECTION }), 'count').data ?? 0)
+      const width = Math.min(collectionRows, REPLAY_ROUTE_WIDTH_CAP)
+      console.log(
+        `[coined-token-replay] instrumented pass: ${MILVUS_COLLECTION} at ${address}, ${collectionRows} rows`
+        + ` (scratch venue ran the SAME battery on ${DISTRACTOR_COUNT} distractors + 2 probes; the two lite instances`
+        + ' are sequential, not concurrent, per vitest describe order and afterAll teardowns)'
+        + ` | venue ${REPLAY_VAULT_DIR}`
+        + ` | off-production views widened to ${width} (cap ${REPLAY_ROUTE_WIDTH_CAP})`,
+      )
+      console.log(
+        `    knobs: dense radius ${DENSE_SEARCH_RADIUS} (exclusive) range ${DENSE_RANGE_MAX} ef ${DENSE_SEARCH_EF}`
+        + ` | sparse floor -score >= ${SPARSE_SEARCH_RADIUS}, wake gate ${SPARSE_WAKE_GATE_ENABLED}`
+        + ` | fused floor ${FUSED_SCORE_FLOOR.toFixed(6)} | topK ${SEARCH_DEFAULT_TOP_K} oversample ${CANDIDATE_OVERSAMPLE}`,
+      )
+      expect(collectionRows, 'the replay collection holds at least one chunk per settled note')
+        .toBeGreaterThanOrEqual(copiedRels.length + 2)
+
+      const reports = await instrumentRun({
+        client,
+        topK: SEARCH_DEFAULT_TOP_K,
+        header: '',
+        run: {
+          rowCount: collectionRows,
+          specs: [
+            { label: 'token', query: RUN_TOKEN, rel: tokenRel, absolute: join(REPLAY_VAULT_DIR, tokenRel) },
+            { label: 'word', query: REPLAY_WORD, rel: wordRel, absolute: join(REPLAY_VAULT_DIR, wordRel) },
+          ],
+          unbandedWidthCap: REPLAY_ROUTE_WIDTH_CAP,
+        },
+      })
+
+      // The same dispatch-mechanics pins as the scratch pass, never outcome
+      // pins: which stage kills the token is what this pass prints.
+      for (const report of reports) {
+        const label = report.spec.label
+        const gateClause = `ARRAY_CONTAINS_ANY(${MILVUS_FIELDS.wakeKeywords}`
+        const gatedExpr = report.gatedExpr ?? ''
+        if (SPARSE_WAKE_GATE_ENABLED) {
+          expect(gatedExpr, `${label}: the sparse route rode the wake gate`).toContain(gateClause)
+          expect(gatedExpr, `${label}: the gate list carries the probe term`).toContain(`"${report.spec.query}"`)
+        }
+        expect(report.preGateExpr ?? '', `${label}: the pre-gate expr carries no wake clause`)
+          .not.toContain(MILVUS_FIELDS.wakeKeywords)
+        expect(locateRow(report.denseUnbandedRows, report.spec).rank, `${label}: the note has a dense row inside the width cap`)
+          .not.toBeNull()
+        expect(report.storedWakeKeywords.length, `${label}: stored wake_keywords came back`)
+          .toBeGreaterThan(0)
+        const dense = locateRow(report.denseUnbandedRows, report.spec)
+        const gated = locateRow(report.gatedSparseRows, report.spec)
+        const preGate = locateRow(report.preGateSparseRows, report.spec)
+        console.log(
+          `[coined-token-replay] ${label} outcome: production page ${report.productionPage.length} rows`
+          + ` | surfaced ${report.productionPage.some((row) => row.source_path === report.spec.absolute) ? 'YES' : 'NO'}`
+          + ` | dense raw ${formatOptionalScore(dense.score)} at rank ${dense.rank ?? '-'} (radius ${DENSE_SEARCH_RADIUS} exclusive)`
+          + ` | sparse gated raw ${formatOptionalScore(gated.score)} at rank ${gated.rank ?? '-'}`
+          + ` vs pre-gate raw ${formatOptionalScore(preGate.score)} at rank ${preGate.rank ?? '-'}`
+          + ` (floor -score >= ${SPARSE_SEARCH_RADIUS})`
+          + ` | stored wake_keywords ${containsProbeVerdict(report.storedWakeKeywords, report.spec)}`,
+        )
+      }
+    } finally {
+      await client.closeConnection().catch(() => undefined)
+    }
+  }, READY_WAIT_MS + SETTLE_BUDGET_MS)
+
+  it('replay fidelity: recall-eval at the shipped knobs vs the committed production winner (TASK-003 Part C)', async () => {
+    const portFile = join(REPLAY_DB_DIR, PORT_FILE_NAME)
+    expect(existsSync(portFile), `the launcher wrote ${portFile}`).toBe(true)
+
+    // The harness runs EXACTLY the 2026-11-13 winner's knob set, every value
+    // imported from src/search.ts (never restated), against the replay
+    // server through the MEMLITE_JSON seam. rrf-k, top-k, and oversample ride
+    // the script's own imported production defaults, so they are not passed.
+    const spawned = spawnSync(process.execPath, ['scripts/eval/recall-eval.mjs',
+      '--mode', 'split-rrf',
+      '--wake-gate',
+      '--dense-radius', String(DENSE_SEARCH_RADIUS),
+      '--dense-range', String(DENSE_RANGE_MAX),
+      '--sparse-radius', String(SPARSE_SEARCH_RADIUS),
+      '--min-score', String(FUSED_SCORE_FLOOR),
+      '--vault-path', REPLAY_VAULT_DIR,
+      '--out', REPLAY_EVAL_OUT,
+    ], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, MEMLITE_JSON: portFile },
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+      timeout: 600_000,
+    })
+    console.log(spawned.stdout)
+    if (spawned.stderr !== '') {
+      console.log(spawned.stderr)
+    }
+    expect(spawned.status, `recall-eval exited ${spawned.status}`).toBe(0)
+
+    const replay = JSON.parse(readFileSync(REPLAY_EVAL_OUT, 'utf8')) as EvalArtifact
+    const baseline = JSON.parse(readFileSync(REPLAY_BASELINE_ARTIFACT, 'utf8')) as EvalArtifact
+    expect(replay.aggregates.queries, 'the labeled query set ran whole').toBe(baseline.aggregates.queries)
+    expect(replay.aggregates.relevantLabels, 'the label set is static between the two runs').toBe(22)
+    expect(replay.server.rowCount, 'the replay collection answered').toBeGreaterThan(0)
+
+    const comparison = printFidelityComparison(replay, baseline)
+    console.log(
+      `[coined-token-replay] Part C verdict: missed-label sets ${comparison.same ? 'IDENTICAL' : 'DIFFER'}`
+      + ` (baseline total missed ${comparison.totalMissedBaseline}, replay total missed ${comparison.totalMissedBaseline === comparison.totalMissedReplay ? 'equal' : comparison.totalMissedReplay});`
+      + ' corpus drift since 2026-11-13 is explained per-query in the findings doc',
+    )
+  }, 900_000)
 })

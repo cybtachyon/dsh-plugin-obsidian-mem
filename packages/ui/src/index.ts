@@ -940,12 +940,12 @@ export function apply(ctx: Context): void {
 }
 
 /**
- * The shared error envelope factory plus the dreaming trigger trio's
- * catalog row shape the card mirrors; exported so the card tests pin them
- * against the routes. The status payload comes from its producing package
- * (service), not this barrel (TASK-006 repoint).
+ * The dreaming trigger trio's catalog row shape the card mirrors;
+ * exported for the card's api module, which type-imports it. The error
+ * envelope factory is module-private: it has no consumer outside this
+ * module (TASK-010 adjudication). The status payload comes from its
+ * producing package (service), not this barrel (TASK-006 repoint).
  */
-export { errorEnvelope }
 export type { ScheduleCatalogRow }
 
 const plugin = { name, inject, apply }

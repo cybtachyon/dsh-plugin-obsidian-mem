@@ -815,13 +815,6 @@ export function apply(ctx) {
         registerObsidianMemRoutes(target, ctx);
     });
 }
-/**
- * The shared error envelope factory plus the dreaming trigger trio's
- * catalog row shape the card mirrors; exported so the card tests pin them
- * against the routes. The status payload comes from its producing package
- * (service), not this barrel (TASK-006 repoint).
- */
-export { errorEnvelope };
 const plugin = { name, inject, apply };
 export default plugin;
 //# sourceMappingURL=index.js.map

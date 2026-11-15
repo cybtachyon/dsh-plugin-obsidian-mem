@@ -99,7 +99,7 @@ adjudication recorded).
  - [x] [TASK-009-implements-core-ui-client-tools](docs/PLAN-explicit-interfaces-TASK-009-implements-core-ui-client-tools.md)
 
 ### Phase 4 — Refactor reviews
- - [ ] [TASK-010-refactor-placement](docs/PLAN-explicit-interfaces-TASK-010-refactor-placement.md)
+ - [x] [TASK-010-refactor-placement](docs/PLAN-explicit-interfaces-TASK-010-refactor-placement.md)
  - [ ] [TASK-011-refactor-implements-wave](docs/PLAN-explicit-interfaces-TASK-011-refactor-implements-wave.md)
 
 ### Phase 5 — Verification

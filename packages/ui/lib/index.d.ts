@@ -91,8 +91,6 @@ export interface ErrorEnvelope {
         message: string;
     };
 }
-/** errorEnvelope as ErrorEnvelope over a static shape: builds the `{ error: { code, message } }` answer. */
-declare function errorEnvelope(code: string, message: string): ErrorEnvelope;
 /**
  * RouteError is a route failure that carries its own status and stable code,
  * so a domain refusal (a protected vault, a rejected schedule rule) answers
@@ -135,12 +133,12 @@ export declare const inject: string[];
  */
 export declare function apply(ctx: Context): void;
 /**
- * The shared error envelope factory plus the dreaming trigger trio's
- * catalog row shape the card mirrors; exported so the card tests pin them
- * against the routes. The status payload comes from its producing package
- * (service), not this barrel (TASK-006 repoint).
+ * The dreaming trigger trio's catalog row shape the card mirrors;
+ * exported for the card's api module, which type-imports it. The error
+ * envelope factory is module-private: it has no consumer outside this
+ * module (TASK-010 adjudication). The status payload comes from its
+ * producing package (service), not this barrel (TASK-006 repoint).
  */
-export { errorEnvelope };
 export type { ScheduleCatalogRow };
 declare const plugin: {
     name: string;

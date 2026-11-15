@@ -620,3 +620,80 @@ already committed with their src). The live tier is excluded offline as usual
   MilvusLauncherLike` (TASK-005); no further intended pairs exist in the tier, so
   TASK-007/008/009 verify and extend placement only, adding no new clauses beyond the
   moved views.
+
+## 7. TASK-010 — Phase 2 placement-move smell review (2026-11-15)
+
+Review scope: the src/tests files of the five Phase 2 placement commits (796ecef,
+bddd2ba, 44fbfe4, fb871a7, fd1f37d). Per the waiver precedent, docs commits and
+byte-carrier `packages/*/lib` emits are not smell subjects; the review reads the
+commits against the section-2 adjudication table, not for drift against the
+section-2 declaration-site rows (those are the pre-move snapshot).
+
+Method: the five diffs read line by line (non-comment added lines isolated), a
+repo-wide scan for exported interface/type-alias names declared 2+ times in
+`packages/*/src` (result: zero duplicates, so the moves left no residual copies),
+and a scan of added src lines for new numeric literals (result: comments only,
+zero new literals).
+
+Class-by-class adjudications:
+
+- **Multiple Sources of Truth** — WAIVED. Zero duplicate declarations survive
+  (scan above). The three consumer views in service.ts share overlapping member
+  signatures (`listVaults`, `search`, `ensureMemoryAccess`, `config.budgets.*`)
+  by design: they are per-consumer projections pinned against one implementation
+  through the single `implements` clause, so drift is a build error, not a
+  second truth. `HookLogger` (events) vs `RouteLogger` (ui/host.ts) stay
+  deliberate per-package host slices per the section-6 note.
+- **Duplicate Code** — WAIVED. The five commits add zero method bodies: every
+  code line is an import re-point, a moved type declaration, a barrel row, an
+  `implements` clause, or the two `setThinkShotsPerTurn?.` → `.` call sites
+  (TASK-003). Comments and docblocks carry the rest.
+- **Bloaters** — WAIVED with a net-size note. service.ts: 2167 lines at the
+  d228aea baseline vs 2240 at HEAD (the three Q1 views joined in TASK-002, the
+  SessionRegistryView and the two `*Like` views left; per Q1 the views live
+  with their single implementation). ui/index.ts shrank 1011 to 952 (boundary
+  mirrors moved to ui/host.ts). Splitting service.ts further is outside this
+  plan's scope; no class took on a second responsibility.
+- **Data Clumps** — WAIVED. No new parameter lists were introduced; the moved
+  interfaces declare members that already traveled together in the host objects
+  they mirror (`ScheduleCreateBody`/`ScheduleCatalogRow` travel with
+  `ScheduleGateway`, the recorded scope-alias rule).
+- **Shotgun Edits** — WAIVED. Each commit is one logical move plus its required
+  repoints, tests-tier imports, and lib carriers; the plan's dependency chain
+  deliberately orders 002 → 003 → 005 on service.ts rather than scattering one
+  move across commits.
+- **Feature Envy** — WAIVED. No method bodies moved; the only cross-object
+  sequences (`escalateCardSettings` rebasing the registry cap) are single
+  calls into a collaborator the class owns a wired reference to.
+- **Magic Numbers** — CLEAN. No new numeric literals in any of the five diffs'
+  src lines.
+- **Overengineering** — RESOLVED for one site; rest WAIVED. The A2 boundary
+  files (milvus/client.ts additions, dream-gateways.ts, ui/host.ts,
+  client/host.ts) are type-only by mandate of the answered questionnaire, not
+  slim classes. The exception: `errorEnvelope` in ui/index.ts was value-exported
+  from the ui barrel with zero consumers anywhere (src, both tests tiers, the
+  `dsh/client.js` artifact; the client pins only `ROUTES`, `ROUTE_ERROR_CODES`,
+  `ScheduleCatalogRow`) and a barrel docblock claiming card tests pin it, which
+  nothing exercised. Dropped the `export { errorEnvelope }` row and corrected
+  the barrel docblock; the function stays module-private. The pre-existing
+  export dated to a9247b9 (the original routes commit), not to the Phase 2
+  moves; TASK-006 recorded it out of scope and this task closes it.
+
+Barrel-surface adjudications (the two questions handed to this task):
+
+- `IndexerLike` / `MilvusLauncherLike` on the service barrel (service/index.ts,
+  re-exported from their module homes since TASK-005) — KEEP. They are the
+  member types of the barrel-published `ObsidianMemHooks` DI seam
+  (`indexerFactory` / `launcherFactory`) and of `withObsidianMemHooks`, and the
+  service package's exports map is `.` only, so a published consumer cannot
+  deep-import the module homes; dropping the rows would leave the public DI
+  contract referencing unnameable types. The "no compatibility re-export
+  aliases" rule holds: the single declaration site is the implementation file,
+  every in-repo importer (src and tests) names the module home directly, and
+  the barrel re-exports from the new home, never an old one.
+- `errorEnvelope` on the ui barrel — DROP (done, above). Not a member type of
+  any exported interface; a pure module-internal helper whose export was dead
+  surface behind a false justification.
+
+Downstream: `packages/ui/lib/index.*` carriers ride this task's commit
+(the barrel emit loses the `errorEnvelope` export row; no behavior change).

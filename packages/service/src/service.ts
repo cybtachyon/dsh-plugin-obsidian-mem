@@ -74,6 +74,7 @@ import type {
   FsProbe,
   GitRunner,
   NoteMeta,
+  SessionRegistryView,
   VaultConfig,
   VaultFs,
   VaultMode,
@@ -216,31 +217,6 @@ export interface GlobalMemorySource {
   path: string
   /** Raw UTF-8 file text, verbatim. */
   content: string
-}
-
-/**
- * SessionRegistryView is the minimal slice the service needs of the
- * per-session memory registry (TASK-040 seam). The events package owns and
- * constructs the registry instance; the service only holds the wired
- * reference, so the package dependency stays events → service, never back.
- * TASK-045 reads recall usage through it inside globalMemoryIndex; a
- * successful dream zeroes it through resetRecallUsage (TASK-002), so the
- * summed number means "tokens injected since the last successful dream or
- * host restart".
- */
-export interface SessionRegistryView {
-  /** Sums the recall tokens injected across every session the registry knows. */
-  totalRecallTokensUsed(): number
-  /** Zeroes every live session's recall counter; wired to the dream ok path. */
-  resetRecallUsage(): void
-  /**
-   * Rebases the per-turn Think cap to a newly applied
-   * budgets.thinkShotsPerTurn (TASK-004 live apply). OPTIONAL: the live
-   * SessionRegistry grew this method after the view existed, so the service
-   * calls it through optional chaining and an older wired registry simply
-   * keeps its boot-baked cap until a restart.
-   */
-  setThinkShotsPerTurn?(shots: number): void
 }
 
 /** The seam's status answer; sync so the card can poll without provisioning. */
@@ -1881,8 +1857,8 @@ export class ObsidianMemService
   // It mutates this.config ONLY (INVARIANT: never the rowConfig base) by
   // replacing whole nested groups, then re-forms what the change touches:
   //   budgets.*: object swap; every consumer reads budgets at call time.
-  //     budgets.thinkShotsPerTurn additionally reaches the boot-baked
-  //     SessionRegistry cap through the view's optional setter.
+  //     budgets.thinkShotsPerTurn additionally rebases the boot-baked
+  //     SessionRegistry cap through the view's setter.
   //   git.*: object swap only; the git consumers (TASK-004+) read
   //     config.git at call time, so no subsystem re-forms for the swap.
   //   llm.*: object swap plus restartIndexer (buildIndexer reads config.llm).
@@ -1952,7 +1928,7 @@ export class ObsidianMemService
     }
     if (dimChanged) this.config.vectorDim = target.vectorDim
     if (thinkShotsChanged) {
-      this.sessionRegistryValue?.setThinkShotsPerTurn?.(this.config.budgets.thinkShotsPerTurn)
+      this.sessionRegistryValue?.setThinkShotsPerTurn(this.config.budgets.thinkShotsPerTurn)
     }
     if (embedderChanged && !this.embedderSeamProvided) {
       this.embedderStore = null
@@ -1986,7 +1962,7 @@ export class ObsidianMemService
       this.config.model = previous.model
       this.config.vectorDim = previous.vectorDim
       if (thinkShotsChanged) {
-        this.sessionRegistryValue?.setThinkShotsPerTurn?.(previous.budgets.thinkShotsPerTurn)
+        this.sessionRegistryValue?.setThinkShotsPerTurn(previous.budgets.thinkShotsPerTurn)
       }
       if (embedderChanged && !this.embedderSeamProvided) {
         this.embedderStore = previous.embedder

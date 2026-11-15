@@ -22,6 +22,7 @@
  * so a session resumed next week still honors the rule.
  * @module dsh-plugin-obsidian-mem/events/sessions
  */
+import type { SessionRegistryView } from '../../core/lib/index.js';
 import type { ServiceFs } from '../../service/lib/index.js';
 /** File name for the persisted per-session ledger under the plugin state dir. */
 export declare const SESSIONS_FILE_NAME = "sessions.json";
@@ -157,9 +158,11 @@ export interface SessionRegistryOptions {
  * SessionRegistry owns the once-per-session injection rule, the per-turn
  * Think budget counters, and the Read-intercept throttle state, with the
  * injected-sources ledger persisted (atomically, debounced) so resumed
- * sessions across restarts keep honoring it.
+ * sessions across restarts keep honoring it. It is the one production
+ * implementation of core's SessionRegistryView, the slice the service
+ * holds through `setSessionRegistry` (TASK-003 declares the clause).
  */
-export declare class SessionRegistry {
+export declare class SessionRegistry implements SessionRegistryView {
     private readonly file;
     private thinkShotsPerTurn;
     private readonly fs;

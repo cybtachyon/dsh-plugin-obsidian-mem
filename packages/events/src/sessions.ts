@@ -24,6 +24,7 @@
  */
 
 import { basename, dirname } from 'node:path'
+import type { SessionRegistryView } from '../../core/lib/index.js'
 import type { ServiceFs } from '../../service/lib/index.js'
 import { nodeServiceFs } from '../../service/lib/index.js'
 
@@ -218,9 +219,11 @@ interface SessionsFile {
  * SessionRegistry owns the once-per-session injection rule, the per-turn
  * Think budget counters, and the Read-intercept throttle state, with the
  * injected-sources ledger persisted (atomically, debounced) so resumed
- * sessions across restarts keep honoring it.
+ * sessions across restarts keep honoring it. It is the one production
+ * implementation of core's SessionRegistryView, the slice the service
+ * holds through `setSessionRegistry` (TASK-003 declares the clause).
  */
-export class SessionRegistry {
+export class SessionRegistry implements SessionRegistryView {
   private readonly file: string
   // Mutable: the card's live settings apply rebases the cap through
   // setThinkShotsPerTurn (PLAN-config-pane TASK-004); every other field

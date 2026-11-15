@@ -11,10 +11,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import type { SessionRegistryView } from '../../core/lib/index.js'
 import type {
   GlobalMemorySource,
   MemoryEventsService,
-  SessionRegistryView,
   VaultEntry,
 } from '../../service/lib/index.js'
 import type {

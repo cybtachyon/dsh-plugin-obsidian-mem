@@ -53,7 +53,6 @@ export type {
   ReadRegistryEntry,
   RouteService,
   ServiceFs,
-  SessionRegistryView,
   VaultAddRequest,
   VaultEntry,
   VaultSource,

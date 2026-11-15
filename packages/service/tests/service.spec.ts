@@ -1553,6 +1553,7 @@ describe('status, placeholders, and not-implemented seams', () => {
     h.service.setSessionRegistry({
       totalRecallTokensUsed: () => used,
       resetRecallUsage: () => { used = 0 },
+      setThinkShotsPerTurn: () => {},
     })
     expect(h.service.globalMemoryIndex()).toEqual({
       budgetTokens: 2500,
@@ -1577,7 +1578,11 @@ describe('status, placeholders, and not-implemented seams', () => {
   it('audit echoes the wired registry budget numbers (TASK-045)', async () => {
     const h = harness({ config: { budgets: { globalMemoryTokens: 2500 } } })
     await h.service.ensureMemoryAccess()
-    h.service.setSessionRegistry({ totalRecallTokensUsed: () => 3200, resetRecallUsage: () => {} })
+    h.service.setSessionRegistry({
+      totalRecallTokensUsed: () => 3200,
+      resetRecallUsage: () => {},
+      setThinkShotsPerTurn: () => {},
+    })
     const report = await h.service.audit()
     expect(report.budget.usedTokens).toBe(3200)
     expect(report.budget.budgetTokens).toBe(2500)
@@ -1593,7 +1598,11 @@ describe('status, placeholders, and not-implemented seams', () => {
   it('setSessionRegistry wires the events-owned registry into the budget view', () => {
     const h = harness()
     expect(h.service.sessionRegistry).toBeNull()
-    const registry = { totalRecallTokensUsed: () => 42, resetRecallUsage: () => {} }
+    const registry = {
+      totalRecallTokensUsed: () => 42,
+      resetRecallUsage: () => {},
+      setThinkShotsPerTurn: () => {},
+    }
     h.service.setSessionRegistry(registry)
     expect(h.service.sessionRegistry).toBe(registry)
     // TASK-045: the wired registry's sums feed globalMemoryIndex directly.
@@ -1693,6 +1702,7 @@ describe('dream budget rebaseline wiring', () => {
         used = 0
         resets += 1
       },
+      setThinkShotsPerTurn: () => {},
     })
     expect(h.service.globalMemoryIndex().overBudget).toBe(true)
     const result = await h.service.dream({ operation: 'run' })
@@ -1719,6 +1729,7 @@ describe('dream budget rebaseline wiring', () => {
     h.service.setSessionRegistry({
       totalRecallTokensUsed: () => 9999,
       resetRecallUsage: () => { resets += 1 },
+      setThinkShotsPerTurn: () => {},
     })
     await expect(h.service.dream({ operation: 'run' })).rejects.toThrow(
       'no provider/model can be resolved for the dream agent',
@@ -1819,14 +1830,6 @@ describe('card settings live apply (TASK-004)', () => {
     await h.service.updateCardSettings({ set: { budgets: { thinkShotsPerTurn: 5 } } })
     expect(h.service.config.budgets.thinkShotsPerTurn).toBe(5)
     expect(setThinkShotsPerTurn).toHaveBeenCalledWith(5)
-  })
-
-  it('tolerates a wired registry without the optional setter', async () => {
-    const h = harness(vaultSeeds)
-    h.service.setSessionRegistry({ totalRecallTokensUsed: () => 0, resetRecallUsage: () => {} })
-    const view = await h.service.updateCardSettings({ set: { budgets: { thinkShotsPerTurn: 4 } } })
-    expect(h.service.config.budgets.thinkShotsPerTurn).toBe(4)
-    expect(view.restartPending).toEqual([])
   })
 
   it('re-forms the indexer with the new llm options on an llm patch', async () => {

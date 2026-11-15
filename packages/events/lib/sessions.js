@@ -86,7 +86,9 @@ export function wakeTermsForSource(result) {
  * SessionRegistry owns the once-per-session injection rule, the per-turn
  * Think budget counters, and the Read-intercept throttle state, with the
  * injected-sources ledger persisted (atomically, debounced) so resumed
- * sessions across restarts keep honoring it.
+ * sessions across restarts keep honoring it. It is the one production
+ * implementation of core's SessionRegistryView, the slice the service
+ * holds through `setSessionRegistry` (TASK-003 declares the clause).
  */
 export class SessionRegistry {
     file;

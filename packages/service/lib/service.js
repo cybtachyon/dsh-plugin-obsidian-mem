@@ -1324,8 +1324,8 @@ export class ObsidianMemService extends Service {
     // It mutates this.config ONLY (INVARIANT: never the rowConfig base) by
     // replacing whole nested groups, then re-forms what the change touches:
     //   budgets.*: object swap; every consumer reads budgets at call time.
-    //     budgets.thinkShotsPerTurn additionally reaches the boot-baked
-    //     SessionRegistry cap through the view's optional setter.
+    //     budgets.thinkShotsPerTurn additionally rebases the boot-baked
+    //     SessionRegistry cap through the view's setter.
     //   git.*: object swap only; the git consumers (TASK-004+) read
     //     config.git at call time, so no subsystem re-forms for the swap.
     //   llm.*: object swap plus restartIndexer (buildIndexer reads config.llm).
@@ -1393,7 +1393,7 @@ export class ObsidianMemService extends Service {
         if (dimChanged)
             this.config.vectorDim = target.vectorDim;
         if (thinkShotsChanged) {
-            this.sessionRegistryValue?.setThinkShotsPerTurn?.(this.config.budgets.thinkShotsPerTurn);
+            this.sessionRegistryValue?.setThinkShotsPerTurn(this.config.budgets.thinkShotsPerTurn);
         }
         if (embedderChanged && !this.embedderSeamProvided) {
             this.embedderStore = null;
@@ -1424,7 +1424,7 @@ export class ObsidianMemService extends Service {
             this.config.model = previous.model;
             this.config.vectorDim = previous.vectorDim;
             if (thinkShotsChanged) {
-                this.sessionRegistryValue?.setThinkShotsPerTurn?.(previous.budgets.thinkShotsPerTurn);
+                this.sessionRegistryValue?.setThinkShotsPerTurn(previous.budgets.thinkShotsPerTurn);
             }
             if (embedderChanged && !this.embedderSeamProvided) {
                 this.embedderStore = previous.embedder;

@@ -29,7 +29,7 @@
 import { Service } from '@deepseek-ai/cordis';
 import type { Context, Plugin } from '@deepseek-ai/cordis';
 import type { MilvusClient } from '@zilliz/milvus2-sdk-node';
-import type { GitRunner, NoteMeta, VaultConfig, VaultMode } from '../../core/lib/index.js';
+import type { GitRunner, NoteMeta, SessionRegistryView, VaultConfig, VaultMode } from '../../core/lib/index.js';
 import type { CardEditableConfig, CardEditablePartial, ObsidianMemConfig, ResolvedObsidianMemConfig } from './config.js';
 import type { AuditFs, AuditReport, AuditRequest } from './audit.js';
 import type { DreamEngineResult, DreamRequest, DreamRunSummary } from './dream.js';
@@ -109,30 +109,6 @@ export interface GlobalMemorySource {
     path: string;
     /** Raw UTF-8 file text, verbatim. */
     content: string;
-}
-/**
- * SessionRegistryView is the minimal slice the service needs of the
- * per-session memory registry (TASK-040 seam). The events package owns and
- * constructs the registry instance; the service only holds the wired
- * reference, so the package dependency stays events → service, never back.
- * TASK-045 reads recall usage through it inside globalMemoryIndex; a
- * successful dream zeroes it through resetRecallUsage (TASK-002), so the
- * summed number means "tokens injected since the last successful dream or
- * host restart".
- */
-export interface SessionRegistryView {
-    /** Sums the recall tokens injected across every session the registry knows. */
-    totalRecallTokensUsed(): number;
-    /** Zeroes every live session's recall counter; wired to the dream ok path. */
-    resetRecallUsage(): void;
-    /**
-     * Rebases the per-turn Think cap to a newly applied
-     * budgets.thinkShotsPerTurn (TASK-004 live apply). OPTIONAL: the live
-     * SessionRegistry grew this method after the view existed, so the service
-     * calls it through optional chaining and an older wired registry simply
-     * keeps its boot-baked cap until a restart.
-     */
-    setThinkShotsPerTurn?(shots: number): void;
 }
 /** The seam's status answer; sync so the card can poll without provisioning. */
 export interface ObsidianMemStatus {

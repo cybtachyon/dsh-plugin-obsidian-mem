@@ -39,13 +39,15 @@ import type {
 } from '../src/config.ts'
 import { ObsidianMemService, TEARDOWN_FLUSH_TIMEOUT_MS } from '../src/service.ts'
 import type {
-  IndexerLike,
-  MilvusLauncherLike,
   ObsidianMemHooks,
   ServiceFs,
 } from '../src/service.ts'
-import type { MilvusLauncherOptions, MilvusStartResult } from '../src/milvus/launcher.ts'
-import type { IndexerManagerOptions } from '../src/indexer.ts'
+import type {
+  MilvusLauncherLike,
+  MilvusLauncherOptions,
+  MilvusStartResult,
+} from '../src/milvus/launcher.ts'
+import type { IndexerLike, IndexerManagerOptions } from '../src/indexer.ts'
 import { createdEntry, fakeGateway } from './dream-testkit.ts'
 
 /** validValue unwraps a successful validation, throwing on issues. */

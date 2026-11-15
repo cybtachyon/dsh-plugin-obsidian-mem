@@ -285,10 +285,10 @@ import { indexStatePath, IndexerManager } from '../../src/indexer.ts'
 import { readyMilvusClient } from '../../src/milvus/client.ts'
 import type { IndexWriter, SearchMilvus } from '../../src/milvus/client.ts'
 import { MilvusLauncher, PORT_FILE_NAME } from '../../src/milvus/launcher.ts'
+import type { MilvusLauncherLike } from '../../src/milvus/launcher.ts'
 import { assertOk } from '../../src/milvus/ok.ts'
 import { ensureCollection } from '../../src/milvus/schema.ts'
 import { ObsidianMemService } from '../../src/service.ts'
-import type { MilvusLauncherLike } from '../../src/service.ts'
 import {
   CANDIDATE_OVERSAMPLE,
   DENSE_RANGE_MAX,

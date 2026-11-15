@@ -90,12 +90,23 @@ export declare class MilvusDataDirLockedError extends Error {
 export declare class MilvusForeignServerError extends Error {
 }
 /**
+ * MilvusLauncherLike is the launcher slice service.ts drives. MilvusLauncher
+ * is its only implementation, so the view sits beside the class it describes
+ * (PLAN-explicit-interfaces TASK-005).
+ */
+export interface MilvusLauncherLike {
+    start(): Promise<MilvusStartResult>;
+    dispose(): Promise<void>;
+    readonly degraded: boolean;
+    readonly address: string | null;
+}
+/**
  * MilvusLauncher implements the verified bootstrap lifecycle. Constructing
  * it starts nothing; start() attach-or-spawns single-flight, dispose() tears
  * down, and an unexpected child exit flips degraded and backs off to
- * respawn.
+ * respawn. Implements MilvusLauncherLike, the slice service.ts drives.
  */
-export declare class MilvusLauncher {
+export declare class MilvusLauncher implements MilvusLauncherLike {
     private readonly config;
     private readonly spawner;
     private readonly probeFactory;

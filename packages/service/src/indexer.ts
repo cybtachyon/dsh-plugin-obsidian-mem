@@ -840,13 +840,27 @@ export type IndexerManagerOptions = Omit<VaultIndexerOptions, 'vault'> & {
 }
 
 /**
+ * IndexerLike is the indexer slice service.ts drives. IndexerManager is its
+ * only implementation, so the view sits beside the class it describes
+ * (PLAN-explicit-interfaces TASK-005).
+ */
+export interface IndexerLike {
+  start(): void
+  stop(): void
+  reindexAll(): Promise<void>
+  indexFile(vaultPath: string, relPath: string): Promise<boolean>
+  progress(): IndexProgress
+}
+
+/**
  * IndexerManager runs one VaultIndexer per registered vault: start()
  * (background full-scan plus watchers), reindexAll() (card and audit
  * manual trigger), the write follow-up indexFile(vaultPath, rel) hook, and
  * summed progress. Lookup is by the exact vault path (registry paths are
- * already realpath-canonical).
+ * already realpath-canonical). Implements IndexerLike, the slice service.ts
+ * drives.
  */
-export class IndexerManager {
+export class IndexerManager implements IndexerLike {
   private readonly indexers = new Map<string, VaultIndexer>()
 
   constructor(options: IndexerManagerOptions) {

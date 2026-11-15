@@ -41,10 +41,8 @@ export type {
   CardSettingsView,
   GlobalMemoryIndex,
   GlobalMemorySource,
-  IndexerLike,
   MemoryEventsService,
   MemoryService,
-  MilvusLauncherLike,
   ObsidianMemHooks,
   ObsidianMemReadResult,
   ObsidianMemStatus,
@@ -57,6 +55,8 @@ export type {
   VaultEntry,
   VaultSource,
 } from './service.js'
+export type { IndexerLike } from './indexer.js'
+export type { MilvusLauncherLike } from './milvus/launcher.js'
 
 export {
   DEFAULT_READINESS_TIMEOUT_MS,

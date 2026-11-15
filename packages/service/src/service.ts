@@ -113,11 +113,11 @@ import { createEmbedder } from './embedder.js'
 import type { Embedder } from './embedder.js'
 import { describeError } from './errors.js'
 import { indexStatePath, IndexerManager, STATE_FILE_TMP_SUFFIX } from './indexer.js'
-import type { IndexProgress } from './indexer.js'
+import type { IndexerLike, IndexProgress } from './indexer.js'
 import { readyMilvusClient } from './milvus/client.js'
 import type { IndexWriter } from './milvus/client.js'
 import { MILVUS_LITE_VERSION, MilvusLauncher } from './milvus/launcher.js'
-import type { MilvusLauncherOptions, MilvusStartResult } from './milvus/launcher.js'
+import type { MilvusLauncherLike, MilvusLauncherOptions } from './milvus/launcher.js'
 import { assertOk } from './milvus/ok.js'
 import { ensureCollection, rebuildCollection, storedDenseDim } from './milvus/schema.js'
 import { hybridSearch, IndexOfflineError, searchExactSections } from './search.js'
@@ -325,23 +325,6 @@ export const nodeServiceFs: ServiceFs = {
       return null
     }
   },
-}
-
-/** Launcher slice the service drives; MilvusLauncher satisfies it. */
-export interface MilvusLauncherLike {
-  start(): Promise<MilvusStartResult>
-  dispose(): Promise<void>
-  readonly degraded: boolean
-  readonly address: string | null
-}
-
-/** IndexerManager slice the service drives. */
-export interface IndexerLike {
-  start(): void
-  stop(): void
-  reindexAll(): Promise<void>
-  indexFile(vaultPath: string, relPath: string): Promise<boolean>
-  progress(): IndexProgress
 }
 
 /**

@@ -652,7 +652,8 @@ export class VaultIndexer {
  * (background full-scan plus watchers), reindexAll() (card and audit
  * manual trigger), the write follow-up indexFile(vaultPath, rel) hook, and
  * summed progress. Lookup is by the exact vault path (registry paths are
- * already realpath-canonical).
+ * already realpath-canonical). Implements IndexerLike, the slice service.ts
+ * drives.
  */
 export class IndexerManager {
     indexers = new Map();

@@ -69,8 +69,8 @@ import { WRITE_TIMEOUT_MS, executeWrite } from '../../../tools/lib/write.js'
 import type { WriteValue } from '../../../tools/lib/write.js'
 import { createEmbedder } from '../../src/embedder.ts'
 import { MilvusLauncher } from '../../src/milvus/launcher.ts'
+import type { MilvusLauncherLike } from '../../src/milvus/launcher.ts'
 import { ObsidianMemService } from '../../src/service.ts'
-import type { MilvusLauncherLike } from '../../src/service.ts'
 
 const describeLive = process.env.RUN_LIVE === '1' ? describe : describe.skip
 

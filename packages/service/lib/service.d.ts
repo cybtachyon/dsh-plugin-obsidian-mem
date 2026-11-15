@@ -35,8 +35,8 @@ import type { AuditFs, AuditReport, AuditRequest } from './audit.js';
 import type { DreamEngineResult, DreamRequest, DreamRunSummary } from './dream.js';
 import type { Embedder } from './embedder.js';
 import { IndexerManager } from './indexer.js';
-import type { IndexProgress } from './indexer.js';
-import type { MilvusLauncherOptions, MilvusStartResult } from './milvus/launcher.js';
+import type { IndexerLike, IndexProgress } from './indexer.js';
+import type { MilvusLauncherLike, MilvusLauncherOptions } from './milvus/launcher.js';
 import type { ExactSectionRequest, MemorySearchResult, SearchRequest } from './search.js';
 import { VaultGitManager } from './vault-git.js';
 /** Seam name this service publishes; the patch rows inject this name. */
@@ -190,21 +190,6 @@ export interface ServiceFs {
 }
 /** Node implementation of ServiceFs over node:fs. */
 export declare const nodeServiceFs: ServiceFs;
-/** Launcher slice the service drives; MilvusLauncher satisfies it. */
-export interface MilvusLauncherLike {
-    start(): Promise<MilvusStartResult>;
-    dispose(): Promise<void>;
-    readonly degraded: boolean;
-    readonly address: string | null;
-}
-/** IndexerManager slice the service drives. */
-export interface IndexerLike {
-    start(): void;
-    stop(): void;
-    reindexAll(): Promise<void>;
-    indexFile(vaultPath: string, relPath: string): Promise<boolean>;
-    progress(): IndexProgress;
-}
 /**
  * MemoryService is the ctx.obsidianMem slice the memory_* tools consume.
  * The tools package types its handlers against it; tests inject a fake of

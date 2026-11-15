@@ -44,11 +44,12 @@ import {
 } from '../../../core/lib/index.js'
 import { createEmbedder } from '../../src/embedder.ts'
 import { IndexerManager, indexStatePath } from '../../src/indexer.ts'
+import type { IndexerLike } from '../../src/indexer.ts'
 import { MilvusLauncher, MILVUS_LITE_VERSION } from '../../src/milvus/launcher.ts'
+import type { MilvusLauncherLike } from '../../src/milvus/launcher.ts'
 import type { IndexWriter } from '../../src/milvus/client.ts'
 import { dropCollection, ensureCollection, rebuildCollection } from '../../src/milvus/schema.ts'
 import { ObsidianMemService } from '../../src/service.ts'
-import type { IndexerLike, MilvusLauncherLike } from '../../src/service.ts'
 
 const describeLive = process.env.RUN_LIVE === '1' ? describe : describe.skip
 

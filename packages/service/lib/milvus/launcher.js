@@ -57,7 +57,7 @@ export class MilvusForeignServerError extends Error {
  * MilvusLauncher implements the verified bootstrap lifecycle. Constructing
  * it starts nothing; start() attach-or-spawns single-flight, dispose() tears
  * down, and an unexpected child exit flips degraded and backs off to
- * respawn.
+ * respawn. Implements MilvusLauncherLike, the slice service.ts drives.
  */
 export class MilvusLauncher {
     config;

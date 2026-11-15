@@ -13,6 +13,9 @@
  */
 import { react } from './react.js';
 import { DISABLED_STYLE, NATIVE_BUTTON_STYLE, NATIVE_INPUT_STYLE, NATIVE_PRIMARY_BUTTON_STYLE, TAG_BASE_STYLE, TAG_TONE_STYLES, TOAST_STYLE, } from './styles.js';
+// PrimitivesModule, the seed-surface mirror, is declared in host.ts, this
+// package's boundary file (the A2 pattern; PLAN-explicit-interfaces
+// TASK-004).
 // The seed the bootstrap resolved; null until setPrimitivesModule runs.
 let primitivesRef = null;
 /**

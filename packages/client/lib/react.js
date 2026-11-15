@@ -11,6 +11,9 @@
  * react fails loudly instead of reading a stale module.
  * @module dsh-plugin-obsidian-mem/client/react
  */
+// ReactLike (the shell-provided react mirror) is declared in host.ts,
+// this package's boundary file (the A2 pattern; PLAN-explicit-interfaces
+// TASK-004).
 // reactModuleRef holds the bootstrap's resolved react module; null until
 // setReactModule runs, so a member called before the bootstrap wired react
 // throws through getReactModule.

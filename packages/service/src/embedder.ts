@@ -278,8 +278,10 @@ async function loadTransformersExtractor(
     // forwards the user's choice to the runtime gate.
     dtype: options.dtype as 'q8',
   })
-  // Structural cast: the pipeline type is a callable union over tensor
-  // payload types; only the documented slice above is used.
+  // Structural cast: the wrapped external type is the transformers.js
+  // `pipeline('feature-extraction', …)` callable, a union over tensor
+  // payload types; only the documented FeatureExtractor slice above is
+  // used.
   return extractor as unknown as FeatureExtractor
 }
 

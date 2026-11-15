@@ -173,8 +173,10 @@ async function loadTransformersExtractor(options) {
         // forwards the user's choice to the runtime gate.
         dtype: options.dtype,
     });
-    // Structural cast: the pipeline type is a callable union over tensor
-    // payload types; only the documented slice above is used.
+    // Structural cast: the wrapped external type is the transformers.js
+    // `pipeline('feature-extraction', …)` callable, a union over tensor
+    // payload types; only the documented FeatureExtractor slice above is
+    // used.
     return extractor;
 }
 /** FakeVector maps text to a stable unit vector via FNV-1a + mulberry32. */

@@ -23,9 +23,8 @@ import type { Context } from '@deepseek-ai/cordis'
 // the service package so `scope.obsidianMem` types in the scoped inject.
 import type {} from '../../service/lib/index.js'
 import { OBSIDIAN_MEM_SEAM } from '../../service/lib/index.js'
-import type { MemoryToolScope } from './host.js'
+import type { MemoryPromptScope, MemoryToolScope } from './host.js'
 import { registerMemoryPromptSection } from './prompt.js'
-import type { MemoryPromptScope } from './prompt.js'
 import { registerMemoryTools } from './register.js'
 
 export const name = 'obsidian-mem-tools'
@@ -45,6 +44,9 @@ export function apply(ctx: Context): void {
     registerMemoryTools(target, target.obsidianMem)
   })
   ctx.inject([OBSIDIAN_MEM_SEAM, 'systemPrompt'], (scope) => {
+    // Scoped-inject scope cast: cordis hands the scope untyped; the
+    // wrapped external type is the host `systemPrompt` service object,
+    // read through the MemoryPromptScope mirror in ./host.js.
     const target = scope as unknown as MemoryPromptScope
     registerMemoryPromptSection(target, (message) => {
       ctx.logger('obsidian-mem-tools').warn(message)
@@ -113,13 +115,11 @@ export {
   MEMORY_PROMPT_SECTION_TEXT,
 } from './prompt.js'
 export type {
+  JsonSchemaNode,
   MemoryPromptScope,
+  MemoryToolScope,
   PromptSectionOptions,
   SystemPromptSeam,
-} from './prompt.js'
-export type {
-  JsonSchemaNode,
-  MemoryToolScope,
   ToolDefinition,
   ToolsSeam,
 } from './host.js'

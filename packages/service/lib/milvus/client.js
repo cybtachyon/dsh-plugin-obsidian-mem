@@ -3,6 +3,13 @@
  * obsidian-mem service: the production MilvusClient factory plus the probe
  * shape the launcher uses for attach/readiness checks.
  *
+ * This file is also the Milvus boundary: the local structural slices of the
+ * external SDK client (MilvusProbe, SearchMilvus, IndexWriter) are declared
+ * here, beside the client factory that produces the objects they mirror
+ * (PLAN-explicit-interfaces TASK-004, the A2 boundary-file pattern). The SDK
+ * classes never declare them; callers reach them through documented
+ * `as unknown as` casts.
+ *
  * The SDK resolves on server errors instead of throwing, so every response
  * must pass assertOk (milvus/ok.ts) before its payload is trusted.
  * @module dsh-plugin-obsidian-mem/service/milvus/client

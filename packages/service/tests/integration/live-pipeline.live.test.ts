@@ -44,8 +44,8 @@ import {
 } from '../../../core/lib/index.js'
 import { createEmbedder } from '../../src/embedder.ts'
 import { IndexerManager, indexStatePath } from '../../src/indexer.ts'
-import type { IndexWriter } from '../../src/indexer.ts'
 import { MilvusLauncher, MILVUS_LITE_VERSION } from '../../src/milvus/launcher.ts'
+import type { IndexWriter } from '../../src/milvus/client.ts'
 import { dropCollection, ensureCollection, rebuildCollection } from '../../src/milvus/schema.ts'
 import { ObsidianMemService } from '../../src/service.ts'
 import type { IndexerLike, MilvusLauncherLike } from '../../src/service.ts'
@@ -550,6 +550,8 @@ describeLive('live pipeline: real e5 embedder + uvx milvus-lite through the serv
     const fresh = new IndexerManager({
       vaults: [{ path: vaultDir, mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }],
       embedder: liveEmbedder,
+      // Live SDK `MilvusClient` cast to the IndexWriter slice (the
+      // service buildIndexer idiom).
       writer: client as unknown as IndexWriter,
       watchFactory: () => null,
       log: () => undefined,

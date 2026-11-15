@@ -46,6 +46,5 @@ export type { AuditValue } from './audit.js';
 export { createDreamTool, executeDream, renderDream, DREAM_DESCRIPTION, DREAM_OUTPUT, DREAM_PARAMETERS, DREAM_TIMEOUT_MS, } from './dream.js';
 export type { DreamValue } from './dream.js';
 export { registerMemoryPromptSection, neverThrowingText, MEMORY_PROMPT_SECTION_TEXT, } from './prompt.js';
-export type { MemoryPromptScope, PromptSectionOptions, SystemPromptSeam, } from './prompt.js';
-export type { JsonSchemaNode, MemoryToolScope, ToolDefinition, ToolsSeam, } from './host.js';
+export type { JsonSchemaNode, MemoryPromptScope, MemoryToolScope, PromptSectionOptions, SystemPromptSeam, ToolDefinition, ToolsSeam, } from './host.js';
 //# sourceMappingURL=index.d.ts.map

@@ -11,7 +11,7 @@
  */
 
 import { Buffer } from 'node:buffer'
-import type { IncomingLike, OutgoingLike, ScheduleGateway, WebServerRoute } from '../src/index.ts'
+import type { IncomingLike, OutgoingLike, ScheduleGateway, WebServerRoute } from '../src/host.ts'
 import { ROUTES } from '../src/index.ts'
 import { GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
 import type { CardEditablePartial, CardSettingsPatch, CardSettingsView, ObsidianMemStatus, RouteService, VaultEntry } from '../../service/lib/index.js'

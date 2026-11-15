@@ -63,6 +63,20 @@ export type MemoryToolScope = Context & {
     tools: ToolsSeam;
     effect(execute: () => () => void, label?: string): unknown;
 };
+export interface PromptSectionOptions {
+    name: string;
+    order: number;
+    /** False: the assembler must not interpolate {{groups}} in the text. */
+    interpolate?: boolean;
+    text: string | ((ctx: never) => string);
+}
+export interface SystemPromptSeam {
+    section(options: PromptSectionOptions): unknown;
+}
+/** The scoped-inject slice registerMemoryPromptSection needs. */
+export interface MemoryPromptScope {
+    systemPrompt: SystemPromptSeam;
+}
 export declare function requiredString(args: Record<string, unknown>, name: string): string;
 export declare function optionalString(args: Record<string, unknown>, name: string): string | undefined;
 export declare function optionalInt(args: Record<string, unknown>, name: string): number | undefined;

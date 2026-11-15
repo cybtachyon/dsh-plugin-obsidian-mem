@@ -21,8 +21,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { routeExists } from './api.js'
 import { createCard } from './card.js'
-import type { PrimitivesModule } from './primitives.js'
-import type { ReactLike } from './react.js'
+import type { PrimitivesModule, ReactLike, SlotsScope } from './host.js'
 
 // The require the lazy-CJS factory injects: the shell's frozen platform
 // module table. esbuild keeps these calls bare in the CJS output, so inside
@@ -34,31 +33,10 @@ declare const require: (name: string) => unknown
 // inventory uses for the plugins.bundle.config slot.
 const PACKAGE_NAME = 'dsh-plugin-obsidian-mem'
 
-/**
- * The slots service is dsh-specific and absent from the cordis Context type,
- * so the card narrows the scoped context to the members it needs.
- */
-export interface SlotsService {
-  /**
-   * Wait until the named slot is declared, then run the body. The host calls
-   * the body as a plain function (the working plugins register this way), so
-   * a generator body is never driven and its register would not run.
-   */
-  inject(name: string, body: () => void): void
-  /** Register a component into the named slot; returns the registration handle. */
-  register(spec: SlotSpec, component: unknown): unknown
-}
-
-/** The slot registration spec: the slot name plus the host-specific keys. */
-export interface SlotSpec {
-  name: string
-  key?: string
-  id?: string
-  order?: number
-}
-
-// The slots scope hands the card the slots service.
-type SlotsScope = Context & { slots: SlotsService }
+// The host-module and slots mirrors (ReactLike, PrimitivesModule,
+// SlotsService, SlotSpec, SlotsScope) are declared in host.ts, this
+// package's boundary file (the A2 pattern; PLAN-explicit-interfaces
+// TASK-004).
 
 /**
  * RegisterCard wires the card through the slots seam. Reaching for an

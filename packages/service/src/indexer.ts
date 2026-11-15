@@ -47,6 +47,7 @@ import type { Embedder } from './embedder.js'
 import { describeError } from './errors.js'
 import { LlmRefiner } from './llm-refine.js'
 import type { LlmFetch, LlmRefineConfig } from './llm-refine.js'
+import type { IndexWriter } from './milvus/client.js'
 import { assertOk } from './milvus/ok.js'
 import { createSerialQueue } from './serial-queue.js'
 
@@ -123,12 +124,6 @@ export interface IndexProgress {
 
 /** One inserted chunk row keyed by the MILVUS_FIELDS names. */
 export type IndexChunkRow = Record<string, unknown>
-
-/** The write slice of a Milvus client the indexer needs. */
-export interface IndexWriter {
-  insert(request: { collection_name: string; data: IndexChunkRow[] }): Promise<unknown>
-  delete(request: { collection_name: string; ids: number[] }): Promise<unknown>
-}
 
 /** A directory entry as the vault walk needs it. */
 export interface IndexDirEntry {

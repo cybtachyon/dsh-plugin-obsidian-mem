@@ -35,6 +35,9 @@ export function apply(ctx) {
         registerMemoryTools(target, target.obsidianMem);
     });
     ctx.inject([OBSIDIAN_MEM_SEAM, 'systemPrompt'], (scope) => {
+        // Scoped-inject scope cast: cordis hands the scope untyped; the
+        // wrapped external type is the host `systemPrompt` service object,
+        // read through the MemoryPromptScope mirror in ./host.js.
         const target = scope;
         registerMemoryPromptSection(target, (message) => {
             ctx.logger('obsidian-mem-tools').warn(message);

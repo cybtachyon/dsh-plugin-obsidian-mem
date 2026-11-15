@@ -12,19 +12,11 @@
  * @module dsh-plugin-obsidian-mem/client/react
  */
 
-/**
- * ReactLike is the react surface the card calls. The full react type is a
- * runtime external, not a compile dependency, so the card names only what it
- * calls: the classic transform's createElement and Fragment, plus the hooks
- * the sections use.
- */
-export interface ReactLike {
-  createElement(type: unknown, props: unknown, ...children: unknown[]): unknown
-  Fragment: unknown
-  useState<S>(initial: S | (() => S)): [S, (next: S | ((prev: S) => S)) => void]
-  useRef<T>(initialValue: T): { current: T }
-  useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void
-}
+import type { ReactLike } from './host.js'
+
+// ReactLike (the shell-provided react mirror) is declared in host.ts,
+// this package's boundary file (the A2 pattern; PLAN-explicit-interfaces
+// TASK-004).
 
 // reactModuleRef holds the bootstrap's resolved react module; null until
 // setReactModule runs, so a member called before the bootstrap wired react

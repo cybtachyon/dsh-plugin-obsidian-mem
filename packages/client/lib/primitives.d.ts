@@ -12,14 +12,7 @@
  * @module dsh-plugin-obsidian-mem/client/primitives
  */
 import type { ReactNode } from 'react';
-export interface PrimitivesModule {
-    Button?: unknown;
-    Input?: unknown;
-    Tag?: unknown;
-    StateDot?: unknown;
-    Toast?: unknown;
-    SegmentedControl?: unknown;
-}
+import type { PrimitivesModule } from './host.js';
 /**
  * SetPrimitivesModule hands the bootstrap's resolved seed (or null) to the
  * renderers. createCard calls it once per mount.

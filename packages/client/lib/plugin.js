@@ -23,6 +23,10 @@ import { createCard } from './card.js';
 // manifest name (the root package.json "name" field): the key the package
 // inventory uses for the plugins.bundle.config slot.
 const PACKAGE_NAME = 'dsh-plugin-obsidian-mem';
+// The host-module and slots mirrors (ReactLike, PrimitivesModule,
+// SlotsService, SlotSpec, SlotsScope) are declared in host.ts, this
+// package's boundary file (the A2 pattern; PLAN-explicit-interfaces
+// TASK-004).
 /**
  * RegisterCard wires the card through the slots seam. Reaching for an
  * undeclared service throws in cordis, so the seam rides a scoped

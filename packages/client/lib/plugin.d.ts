@@ -19,27 +19,6 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 /**
- * The slots service is dsh-specific and absent from the cordis Context type,
- * so the card narrows the scoped context to the members it needs.
- */
-export interface SlotsService {
-    /**
-     * Wait until the named slot is declared, then run the body. The host calls
-     * the body as a plain function (the working plugins register this way), so
-     * a generator body is never driven and its register would not run.
-     */
-    inject(name: string, body: () => void): void;
-    /** Register a component into the named slot; returns the registration handle. */
-    register(spec: SlotSpec, component: unknown): unknown;
-}
-/** The slot registration spec: the slot name plus the host-specific keys. */
-export interface SlotSpec {
-    name: string;
-    key?: string;
-    id?: string;
-    order?: number;
-}
-/**
  * Apply is the plugin entry point: it wires the card into the host. `slots`
  * is optional, so nothing is required here; registerCard takes it on its own
  * scoped inject.

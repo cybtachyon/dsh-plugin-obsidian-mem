@@ -17,6 +17,9 @@
  */
 import { SYSTEM_PROMPT_SECTION_NAME, SYSTEM_PROMPT_SECTION_ORDER } from '../../core/lib/index.js';
 import { describeError } from '../../service/lib/errors.js';
+// The host `systemPrompt` seam mirrors (PromptSectionOptions,
+// SystemPromptSeam, MemoryPromptScope) are declared in host.ts, this
+// package's boundary file (A2 pattern; PLAN-explicit-interfaces TASK-004).
 /**
  * MEMORY_PROMPT_SECTION_TEXT is the section body. Short by design: the
  * external budget for injected prose is small and every line here must

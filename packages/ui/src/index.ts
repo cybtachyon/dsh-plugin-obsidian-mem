@@ -48,6 +48,16 @@ import type { AuditView } from '../../service/lib/audit.js'
 import { DreamBlockedError, DreamBusyError } from '../../service/lib/dream.js'
 import type { DreamEngineResult, DreamRequest } from '../../service/lib/dream.js'
 import { IndexOfflineError } from '../../service/lib/search.js'
+import type {
+  ConnectionGateway,
+  IncomingLike,
+  ObsidianMemRouteScope,
+  RouteLogger,
+  ScheduleCatalogRow,
+  ScheduleCreateBody,
+  ScheduleGateway,
+  WebServerRoute,
+} from './host.js'
 
 /** The methods the route template dispatches. */
 export type RouteMethod = 'GET' | 'POST' | 'DELETE'
@@ -220,45 +230,11 @@ export class RouteError extends Error {
   }
 }
 
-/** IncomingLike is the request slice the handlers read; the web server hands a node IncomingMessage. */
-export interface IncomingLike extends AsyncIterable<Buffer> {
-  method: string
-  url: string
-  headers: Readonly<Record<string, string | undefined>>
-  /** Abandon the body stream past the ceiling (the open-in-app drain rule). */
-  destroy(): void
-}
-
-/** OutgoingLike is the response slice the handlers write (the node ServerResponse's used members). */
-export interface OutgoingLike {
-  writeHead(status: number, headers?: Record<string, string>): OutgoingLike
-  end(body?: string): void
-}
-
-/** ConnectionGateway is the composition's `connection` service, read structurally. */
-export interface ConnectionGateway {
-  /** Answer the status that rejects this request, or undefined when it is trusted. */
-  requestRejection(req: IncomingLike): number | undefined
-}
-
-/** WebServerService is the host route table; dsh-specific, so the Context type is narrowed locally. */
-export interface WebServerService {
-  register(route: WebServerRoute): () => void
-}
-
-/** WebServerRoute is one exact-match registration; it owns every method of its path. */
-export interface WebServerRoute {
-  readonly kind: 'exact'
-  readonly path: string
-  readonly name: string
-  handler(req: IncomingLike, res: OutgoingLike): void | Promise<void>
-}
-
-/** RouteLogger is the named-logger slice the routes log failures through. */
-export interface RouteLogger {
-  warn(message: string): void
-  info(message: string): void
-}
+// The host-object mirrors the routes handle and read (IncomingLike,
+// OutgoingLike, ConnectionGateway, WebServerService, WebServerRoute,
+// RouteLogger, plus the schedule gateway trio and the scoped-route
+// alias) are declared in host.ts, this package's boundary file (the A2
+// pattern; PLAN-explicit-interfaces TASK-004).
 
 /** RouteDeps carries what a handler run needs. */
 interface RouteDeps {
@@ -280,12 +256,6 @@ interface RouteAnswer {
 }
 
 type RouteRun = (input: RouteInput) => Promise<RouteAnswer>
-
-/** Scoped context narrowed to the two services {@link apply} waits for. */
-export type ObsidianMemRouteScope = Context & {
-  webServer: WebServerService
-  obsidianMem: RouteService
-}
 
 /** Ok answers 200 with a JSON payload. */
 function ok(json: unknown, status = 200): RouteAnswer {
@@ -558,29 +528,8 @@ function defineRoute(ctx: Context, spec: {
   }
 }
 
-/** ScheduleCatalogRow is the catalog-entry slice the routes read (structurally typed; the schedule package stays a reflection-only peer). */
-interface ScheduleCatalogRow {
-  id: string
-  title: string
-  prompt: string
-  kind: string
-  scheduledAt: string
-  sessionId: string
-  status?: 'active' | 'inactive'
-}
-
-/** ScheduleCreateBody is the `create` request as @deepseek-ai/dsh-schedule declares it (title required, exactly one timing). */
-type ScheduleCreateBody = { prompt: string, title: string } & (
-  | { every_seconds: number, cron?: never }
-  | { cron: { expression: string, time_zone: string }, every_seconds?: never }
-)
-
-/** ScheduleGateway is the trio the `schedule_create` tool calls, read through `ctx.get('schedule')`. */
-export interface ScheduleGateway {
-  create(sessionId: string, request: ScheduleCreateBody): Promise<unknown>
-  catalog(): Promise<ScheduleCatalogRow[]>
-  delete(request: { sessionId: string, id: string }): Promise<{ deleted: boolean }>
-}
+// The schedule-service mirror (ScheduleCatalogRow, ScheduleCreateBody,
+// ScheduleGateway) is declared in host.ts, the boundary file.
 
 /** The ScheduleInputError codes the service throws on a rejected create; subagent_session answers 409, the rest 400. */
 const SCHEDULE_REJECTION_CODES: readonly string[] = [
@@ -975,6 +924,10 @@ export const inject: string[] = [OBSIDIAN_MEM_SEAM]
  */
 export function apply(ctx: Context): void {
   ctx.inject([OBSIDIAN_MEM_SEAM, 'webServer'], (scope) => {
+    // Scoped-inject scope cast: cordis hands the scope untyped; the
+    // wrapped external objects are the host `webServer` service and the
+    // published seam, read through the ObsidianMemRouteScope mirror in
+    // ./host.js.
     const target = scope as unknown as ObsidianMemRouteScope
     registerObsidianMemRoutes(target, ctx)
   })

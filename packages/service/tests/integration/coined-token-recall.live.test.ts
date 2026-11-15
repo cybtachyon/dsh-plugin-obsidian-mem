@@ -282,8 +282,8 @@ import { executeWrite } from '../../../tools/lib/write.js'
 import type { WriteValue } from '../../../tools/lib/write.js'
 import { createEmbedder } from '../../src/embedder.ts'
 import { indexStatePath, IndexerManager } from '../../src/indexer.ts'
-import type { IndexWriter } from '../../src/indexer.ts'
 import { readyMilvusClient } from '../../src/milvus/client.ts'
+import type { IndexWriter, SearchMilvus } from '../../src/milvus/client.ts'
 import { MilvusLauncher, PORT_FILE_NAME } from '../../src/milvus/launcher.ts'
 import { assertOk } from '../../src/milvus/ok.ts'
 import { ensureCollection } from '../../src/milvus/schema.ts'
@@ -310,7 +310,6 @@ import type {
   MemorySearchResult,
   RawSearchRow,
   SearchDependencies,
-  SearchMilvus,
   SearchRouteDispatch,
 } from '../../src/search.ts'
 
@@ -3890,6 +3889,8 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
       const harvestManager = new IndexerManager({
         vaults: [{ path: REPLAY_TREAT_VAULT_DIR, mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }],
         embedder: benchEmbedder,
+        // Live SDK `MilvusClient` cast to the IndexWriter slice (the
+        // service buildIndexer idiom).
         writer: treatClient as unknown as IndexWriter,
         harvestTokenKeywords: true,
         log: (message) => { console.warn(`[coined-token-harvest] ${message}`) },

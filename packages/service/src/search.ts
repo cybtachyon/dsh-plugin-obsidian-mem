@@ -68,6 +68,7 @@ import {
 import type { VaultMode } from '../../core/lib/index.js'
 import type { Embedder } from './embedder.js'
 import { describeError } from './errors.js'
+import type { SearchMilvus } from './milvus/client.js'
 import { assertOk } from './milvus/ok.js'
 
 /**
@@ -105,12 +106,6 @@ export interface SearchRouteDispatch {
 
 /** Raw row shape: lite returns one object per hit with score included. */
 export type RawSearchRow = Record<string, unknown>
-
-/** The client slice search needs; MilvusClient satisfies it structurally. */
-export interface SearchMilvus {
-  count(request: { collection_name: string }): Promise<{ data?: number; status?: unknown }>
-  search(request: SearchRouteDispatch): Promise<{ results?: RawSearchRow[]; status?: unknown }>
-}
 
 /** Thrown when Milvus cannot answer; callers degrade quietly (typed). */
 export class IndexOfflineError extends Error {

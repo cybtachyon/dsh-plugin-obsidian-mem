@@ -23,6 +23,7 @@
 import type { VaultConfig } from '../../core/lib/index.js';
 import type { Embedder } from './embedder.js';
 import type { LlmFetch, LlmRefineConfig } from './llm-refine.js';
+import type { IndexWriter } from './milvus/client.js';
 export type { LlmFetch, LlmRefineConfig } from './llm-refine.js';
 /**
  * INDEX_STATE_VERSION is the schema version of the per-vault state file.
@@ -88,17 +89,6 @@ export interface IndexProgress {
 }
 /** One inserted chunk row keyed by the MILVUS_FIELDS names. */
 export type IndexChunkRow = Record<string, unknown>;
-/** The write slice of a Milvus client the indexer needs. */
-export interface IndexWriter {
-    insert(request: {
-        collection_name: string;
-        data: IndexChunkRow[];
-    }): Promise<unknown>;
-    delete(request: {
-        collection_name: string;
-        ids: number[];
-    }): Promise<unknown>;
-}
 /** A directory entry as the vault walk needs it. */
 export interface IndexDirEntry {
     name: string;

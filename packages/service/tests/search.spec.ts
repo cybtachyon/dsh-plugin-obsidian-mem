@@ -18,8 +18,9 @@ import {
   sparseWakeFilterTokens,
   sparseWakeGateExpr,
 } from '../src/search.ts'
-import type { SearchMilvus, SearchRouteDispatch } from '../src/search.ts'
+import type { SearchRouteDispatch } from '../src/search.ts'
 import type { SearchDependencies } from '../src/search.ts'
+import type { SearchMilvus } from '../src/milvus/client.ts'
 
 /**
  * Hybrid-search spec for TASK-024 with the TASK-004 two-route split,

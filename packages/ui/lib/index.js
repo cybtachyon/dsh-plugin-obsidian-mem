@@ -433,6 +433,8 @@ function defineRoute(ctx, spec) {
         },
     };
 }
+// The schedule-service mirror (ScheduleCatalogRow, ScheduleCreateBody,
+// ScheduleGateway) is declared in host.ts, the boundary file.
 /** The ScheduleInputError codes the service throws on a rejected create; subagent_session answers 409, the rest 400. */
 const SCHEDULE_REJECTION_CODES = [
     'invalid_prompt',
@@ -799,6 +801,10 @@ export const inject = [OBSIDIAN_MEM_SEAM];
  */
 export function apply(ctx) {
     ctx.inject([OBSIDIAN_MEM_SEAM, 'webServer'], (scope) => {
+        // Scoped-inject scope cast: cordis hands the scope untyped; the
+        // wrapped external objects are the host `webServer` service and the
+        // published seam, read through the ObsidianMemRouteScope mirror in
+        // ./host.js.
         const target = scope;
         registerObsidianMemRoutes(target, ctx);
     });

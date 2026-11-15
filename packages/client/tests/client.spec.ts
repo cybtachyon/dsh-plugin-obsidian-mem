@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import plugin, { apply, inject, name } from '../src/index.ts'
-import type { SlotsService } from '../src/plugin.ts'
+import type { SlotsService } from '../src/host.ts'
 
 interface FakeScope {
   slots: SlotsService

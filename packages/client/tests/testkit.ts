@@ -7,7 +7,7 @@
  * @module dsh-plugin-obsidian-mem/client/tests/testkit
  */
 
-import type { ReactLike } from '../src/react.ts'
+import type { ReactLike } from '../src/host.ts'
 
 /** Element is one recorded createElement call: its type, props, and children. */
 export interface Element {

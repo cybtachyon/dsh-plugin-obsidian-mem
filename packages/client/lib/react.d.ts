@@ -11,21 +11,7 @@
  * react fails loudly instead of reading a stale module.
  * @module dsh-plugin-obsidian-mem/client/react
  */
-/**
- * ReactLike is the react surface the card calls. The full react type is a
- * runtime external, not a compile dependency, so the card names only what it
- * calls: the classic transform's createElement and Fragment, plus the hooks
- * the sections use.
- */
-export interface ReactLike {
-    createElement(type: unknown, props: unknown, ...children: unknown[]): unknown;
-    Fragment: unknown;
-    useState<S>(initial: S | (() => S)): [S, (next: S | ((prev: S) => S)) => void];
-    useRef<T>(initialValue: T): {
-        current: T;
-    };
-    useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void;
-}
+import type { ReactLike } from './host.js';
 /**
  * SetReactModule hands the bootstrap's resolved react module to the shim.
  * createCard calls it after requireRuntimeModules resolves react, so the card

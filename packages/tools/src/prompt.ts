@@ -18,25 +18,11 @@
 
 import { SYSTEM_PROMPT_SECTION_NAME, SYSTEM_PROMPT_SECTION_ORDER } from '../../core/lib/index.js'
 import { describeError } from '../../service/lib/errors.js'
+import type { MemoryPromptScope } from './host.js'
 
-// Local structural mirror of the host `systemPrompt` seam slice (this
-// package never imports dsh packages at runtime; PLAN TASK-031 canon).
-export interface PromptSectionOptions {
-  name: string
-  order: number
-  /** False: the assembler must not interpolate {{groups}} in the text. */
-  interpolate?: boolean
-  text: string | ((ctx: never) => string)
-}
-
-export interface SystemPromptSeam {
-  section(options: PromptSectionOptions): unknown
-}
-
-/** The scoped-inject slice registerMemoryPromptSection needs. */
-export interface MemoryPromptScope {
-  systemPrompt: SystemPromptSeam
-}
+// The host `systemPrompt` seam mirrors (PromptSectionOptions,
+// SystemPromptSeam, MemoryPromptScope) are declared in host.ts, this
+// package's boundary file (A2 pattern; PLAN-explicit-interfaces TASK-004).
 
 /**
  * MEMORY_PROMPT_SECTION_TEXT is the section body. Short by design: the

@@ -107,13 +107,15 @@ import {
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js'
 import type { AuditFs, AuditGitFacts, AuditReport, AuditRequest, CollectionProbeResult, VaultInventory } from './audit.js'
 import { DreamOrchestrator } from './dream.js'
-import type { DreamAgentsGateway, DreamDefaultModelGateway, DreamEngineResult, DreamRequest, DreamRunSummary, DreamVectorTarget } from './dream.js'
+import type { DreamEngineResult, DreamRequest, DreamRunSummary, DreamVectorTarget } from './dream.js'
+import type { DreamAgentsGateway, DreamDefaultModelGateway } from './dream-gateways.js'
 import { createEmbedder } from './embedder.js'
 import type { Embedder } from './embedder.js'
 import { describeError } from './errors.js'
 import { indexStatePath, IndexerManager, STATE_FILE_TMP_SUFFIX } from './indexer.js'
-import type { IndexProgress, IndexWriter } from './indexer.js'
+import type { IndexProgress } from './indexer.js'
 import { readyMilvusClient } from './milvus/client.js'
+import type { IndexWriter } from './milvus/client.js'
 import { MILVUS_LITE_VERSION, MilvusLauncher } from './milvus/launcher.js'
 import type { MilvusLauncherOptions, MilvusStartResult } from './milvus/launcher.js'
 import { assertOk } from './milvus/ok.js'
@@ -1075,10 +1077,12 @@ export class ObsidianMemService
     await this.ensureMemoryAccess()
     return await hybridSearch({
       // Structural casts of the whole client to the narrow slices search
-      // and the indexer declare: the SDK's overloaded method unions do not
-      // line up with the plain shapes under exactOptionalPropertyTypes,
-      // while the dispatched request shapes are the verified ones
-      // (milvus-live.spec, search.spec, indexer.spec).
+      // and the indexer declare: the wrapped external type is the SDK
+      // `MilvusClient` (@zilliz/milvus2-sdk-node); its overloaded method
+      // unions do not line up with the plain shapes under
+      // exactOptionalPropertyTypes, while the dispatched request shapes
+      // are the verified ones (milvus-live.spec, search.spec,
+      // indexer.spec).
       client: this.searchClient() as unknown as SearchDependencies['client'],
       embedder: this.getEmbedder(),
       vaultModeFor: (vault) => this.modeForVaultValue(vault),
@@ -1094,6 +1098,7 @@ export class ObsidianMemService
   async searchExactSections(request: ExactSectionRequest): Promise<MemorySearchResult[]> {
     await this.ensureMemoryAccess()
     return await searchExactSections({
+      // SDK `MilvusClient` cast to the SearchMilvus slice; see search().
       client: this.searchClient() as unknown as SearchDependencies['client'],
       embedder: this.getEmbedder(),
       vaultModeFor: (vault) => this.modeForVaultValue(vault),
@@ -1428,9 +1433,12 @@ export class ObsidianMemService
         // Same enumeration the audit walks: one inventory, two consumers.
         inventories: (): VaultInventory[] => this.listVaults().map((entry) => inventoryVault(entry, this.auditFs)),
         globalIndex: () => this.globalMemoryIndex(),
+        // Reflection casts (no `unknown` hop): the wrapped external types
+        // are the host `agents` and `agentDefaultModel` service objects,
+        // read structurally through their gateway mirrors
+        // (dream-gateways.ts); ctx.get answers undefined for an
+        // unmounted service, so no try/catch.
         agentsGateway: () => this.ctx.get('agents') as DreamAgentsGateway | undefined,
-        // Same reflection-gateway pattern as agentsGateway above: ctx.get
-        // answers undefined for an unmounted service, so no try/catch.
         defaultAgentOptions: () => (this.ctx.get('agentDefaultModel') as DreamDefaultModelGateway | undefined)?.currentSelection() ?? undefined,
         noteVectors: (targets) => this.fetchNoteVectors(targets),
         // Dream-end git seam (PLAN-git-versioning TASK-006): the manager's
@@ -2059,7 +2067,8 @@ export class ObsidianMemService
     const options: ConstructorParameters<typeof IndexerManager>[0] = {
       vaults: this.listVaults(),
       embedder: this.getEmbedder(),
-      // Cast to the indexer's narrow write slice; see the search() casts.
+      // SDK `MilvusClient` cast to the IndexWriter slice; see the search()
+      // casts for why the structural cast is needed.
       writer: this.client as unknown as IndexWriter,
       ...(this.config.llm.enabled
         ? {

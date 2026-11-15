@@ -3,6 +3,13 @@
  * obsidian-mem service: the production MilvusClient factory plus the probe
  * shape the launcher uses for attach/readiness checks.
  *
+ * This file is also the Milvus boundary: the local structural slices of the
+ * external SDK client (MilvusProbe, SearchMilvus, IndexWriter) are declared
+ * here, beside the client factory that produces the objects they mirror
+ * (PLAN-explicit-interfaces TASK-004, the A2 boundary-file pattern). The SDK
+ * classes never declare them; callers reach them through documented
+ * `as unknown as` casts.
+ *
  * The SDK resolves on server errors instead of throwing, so every response
  * must pass assertOk (milvus/ok.ts) before its payload is trusted.
  * @module dsh-plugin-obsidian-mem/service/milvus/client
@@ -10,6 +17,8 @@
 
 import { MilvusClient } from '@zilliz/milvus2-sdk-node'
 
+import type { IndexChunkRow } from '../indexer.js'
+import type { RawSearchRow, SearchRouteDispatch } from '../search.js'
 import { assertOk } from './ok.js'
 
 /** Default gRPC request budget for plugin calls, in ms. */
@@ -79,6 +88,22 @@ export async function readyMilvusClient(
     throw error
   }
   return client
+}
+
+/**
+ * SearchMilvus is the client slice search needs (count + search); the SDK
+ * MilvusClient satisfies it at runtime only, so the service casts the whole
+ * client to it at the search call sites.
+ */
+export interface SearchMilvus {
+  count(request: { collection_name: string }): Promise<{ data?: number; status?: unknown }>
+  search(request: SearchRouteDispatch): Promise<{ results?: RawSearchRow[]; status?: unknown }>
+}
+
+/** IndexWriter is the write slice of a Milvus client the indexer needs. */
+export interface IndexWriter {
+  insert(request: { collection_name: string; data: IndexChunkRow[] }): Promise<unknown>
+  delete(request: { collection_name: string; ids: number[] }): Promise<unknown>
 }
 
 /**

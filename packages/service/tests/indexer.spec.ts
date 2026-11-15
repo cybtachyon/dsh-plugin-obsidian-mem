@@ -21,11 +21,11 @@ import type {
   IndexChunkRow,
   IndexDirEntry,
   IndexerFs,
-  IndexWriter,
   LlmFetch,
   WatchFactory,
   WatchListener,
 } from '../src/indexer.ts'
+import type { IndexWriter } from '../src/milvus/client.ts'
 
 /**
  * Indexer spec for TASK-023 with fakes only: an in-memory IndexerFs, a

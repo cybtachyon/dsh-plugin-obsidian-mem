@@ -15,20 +15,7 @@
  * the prompt instead of breaking assembly.
  * @module dsh-plugin-obsidian-mem/tools/prompt
  */
-export interface PromptSectionOptions {
-    name: string;
-    order: number;
-    /** False: the assembler must not interpolate {{groups}} in the text. */
-    interpolate?: boolean;
-    text: string | ((ctx: never) => string);
-}
-export interface SystemPromptSeam {
-    section(options: PromptSectionOptions): unknown;
-}
-/** The scoped-inject slice registerMemoryPromptSection needs. */
-export interface MemoryPromptScope {
-    systemPrompt: SystemPromptSeam;
-}
+import type { MemoryPromptScope } from './host.js';
 /**
  * MEMORY_PROMPT_SECTION_TEXT is the section body. Short by design: the
  * external budget for injected prose is small and every line here must

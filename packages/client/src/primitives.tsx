@@ -13,6 +13,7 @@
  */
 
 import type { ChangeEvent, CSSProperties, ReactNode } from 'react'
+import type { PrimitivesModule } from './host.js'
 import { react } from './react.js'
 import {
   DISABLED_STYLE,
@@ -24,17 +25,9 @@ import {
   TOAST_STYLE,
 } from './styles.js'
 
-// The primitives seed surface the card draws from. A member that is not a
-// function (or a missing seed) falls back to the native control. Names match
-// the installed package's exports (0.2.1-alpha.3 README component table).
-export interface PrimitivesModule {
-  Button?: unknown
-  Input?: unknown
-  Tag?: unknown
-  StateDot?: unknown
-  Toast?: unknown
-  SegmentedControl?: unknown
-}
+// PrimitivesModule, the seed-surface mirror, is declared in host.ts, this
+// package's boundary file (the A2 pattern; PLAN-explicit-interfaces
+// TASK-004).
 
 // The seed the bootstrap resolved; null until setPrimitivesModule runs.
 let primitivesRef: PrimitivesModule | null = null

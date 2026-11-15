@@ -10,8 +10,9 @@
  */
 
 import { CardRoot } from './cardRoot.js'
-import { setPrimitivesModule, type PrimitivesModule } from './primitives.js'
-import { setReactModule, type ReactLike } from './react.js'
+import type { PrimitivesModule, ReactLike } from './host.js'
+import { setPrimitivesModule } from './primitives.js'
+import { setReactModule } from './react.js'
 
 /**
  * CreateCard wires the bootstrap's resolved modules and answers the card

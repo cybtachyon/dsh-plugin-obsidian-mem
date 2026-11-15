@@ -8,7 +8,7 @@
 
 import { expect } from 'vitest'
 
-import type { DreamAgentHandle, DreamAgentsGateway, DreamAgentPromptScope } from '../src/dream.ts'
+import type { DreamAgentHandle, DreamAgentsGateway, DreamAgentPromptScope } from '../src/dream-gateways.ts'
 
 export interface GatewayRecorder {
   gateway: DreamAgentsGateway

@@ -76,6 +76,30 @@ export type MemoryToolScope = Context & {
   effect(execute: () => () => void, label?: string): unknown
 }
 
+// The systemPrompt seam: the local structural mirror of the host
+// `systemPrompt` service slice registerMemoryPromptSection registers
+// through (this package never imports dsh packages at runtime; PLAN
+// TASK-031 canon). Declared in this boundary file per the A2 pattern
+// (PLAN-explicit-interfaces TASK-004); the scoped-inject scope cast is
+// the tools/index.ts apply() site.
+
+export interface PromptSectionOptions {
+  name: string
+  order: number
+  /** False: the assembler must not interpolate {{groups}} in the text. */
+  interpolate?: boolean
+  text: string | ((ctx: never) => string)
+}
+
+export interface SystemPromptSeam {
+  section(options: PromptSectionOptions): unknown
+}
+
+/** The scoped-inject slice registerMemoryPromptSection needs. */
+export interface MemoryPromptScope {
+  systemPrompt: SystemPromptSeam
+}
+
 // Argument parsing helpers: raw definitions receive `unknown` args, so
 // each tool normalizes through these one-per-field guards. A missing or
 // wrong-typed required field throws (the host materializes the throw as an

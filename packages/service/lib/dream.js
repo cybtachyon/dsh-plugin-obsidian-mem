@@ -168,6 +168,9 @@ export class DreamBlockedError extends Error {
         this.name = 'DreamBlockedError';
     }
 }
+// The host-object mirrors these routes flow through (DreamAgentsGateway,
+// DreamAgentPromptScope, DreamDefaultModelGateway, DreamAgentHandle) are
+// declared in dream-gateways.ts, the dream boundary file.
 // The sole prompt section of a dream session; empty text renders an
 // empty system prompt (PLAN-dream-isolation questionnaire Q2 answer).
 const DREAM_PROMPT_SECTION_NAME = 'obsidian-mem:dream-prompt-complete';

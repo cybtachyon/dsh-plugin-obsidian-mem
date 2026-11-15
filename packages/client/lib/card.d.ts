@@ -8,8 +8,7 @@
  * answers the card component the slot registration mounts.
  * @module dsh-plugin-obsidian-mem/client/card
  */
-import { type PrimitivesModule } from './primitives.js';
-import { type ReactLike } from './react.js';
+import type { PrimitivesModule, ReactLike } from './host.js';
 /**
  * CreateCard wires the bootstrap's resolved modules and answers the card
  * component (a plain function component the slot system mounts as-is).

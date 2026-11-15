@@ -600,10 +600,12 @@ export class ObsidianMemService extends Service {
         await this.ensureMemoryAccess();
         return await hybridSearch({
             // Structural casts of the whole client to the narrow slices search
-            // and the indexer declare: the SDK's overloaded method unions do not
-            // line up with the plain shapes under exactOptionalPropertyTypes,
-            // while the dispatched request shapes are the verified ones
-            // (milvus-live.spec, search.spec, indexer.spec).
+            // and the indexer declare: the wrapped external type is the SDK
+            // `MilvusClient` (@zilliz/milvus2-sdk-node); its overloaded method
+            // unions do not line up with the plain shapes under
+            // exactOptionalPropertyTypes, while the dispatched request shapes
+            // are the verified ones (milvus-live.spec, search.spec,
+            // indexer.spec).
             client: this.searchClient(),
             embedder: this.getEmbedder(),
             vaultModeFor: (vault) => this.modeForVaultValue(vault),
@@ -618,6 +620,7 @@ export class ObsidianMemService extends Service {
     async searchExactSections(request) {
         await this.ensureMemoryAccess();
         return await searchExactSections({
+            // SDK `MilvusClient` cast to the SearchMilvus slice; see search().
             client: this.searchClient(),
             embedder: this.getEmbedder(),
             vaultModeFor: (vault) => this.modeForVaultValue(vault),
@@ -923,9 +926,12 @@ export class ObsidianMemService extends Service {
                 // Same enumeration the audit walks: one inventory, two consumers.
                 inventories: () => this.listVaults().map((entry) => inventoryVault(entry, this.auditFs)),
                 globalIndex: () => this.globalMemoryIndex(),
+                // Reflection casts (no `unknown` hop): the wrapped external types
+                // are the host `agents` and `agentDefaultModel` service objects,
+                // read structurally through their gateway mirrors
+                // (dream-gateways.ts); ctx.get answers undefined for an
+                // unmounted service, so no try/catch.
                 agentsGateway: () => this.ctx.get('agents'),
-                // Same reflection-gateway pattern as agentsGateway above: ctx.get
-                // answers undefined for an unmounted service, so no try/catch.
                 defaultAgentOptions: () => this.ctx.get('agentDefaultModel')?.currentSelection() ?? undefined,
                 noteVectors: (targets) => this.fetchNoteVectors(targets),
                 // Dream-end git seam (PLAN-git-versioning TASK-006): the manager's
@@ -1507,7 +1513,8 @@ export class ObsidianMemService extends Service {
         const options = {
             vaults: this.listVaults(),
             embedder: this.getEmbedder(),
-            // Cast to the indexer's narrow write slice; see the search() casts.
+            // SDK `MilvusClient` cast to the IndexWriter slice; see the search()
+            // casts for why the structural cast is needed.
             writer: this.client,
             ...(this.config.llm.enabled
                 ? {

@@ -85,6 +85,45 @@ Pairs the plan text expects, verified with their failure chains:
   missing). No satisfaction intended: the probe is a client-side slice, not the
   launcher's contract.
 
+### TASK-007 CLOSED — the twelve service class rows above (2026-11-15)
+
+No code change: the task re-verified the landed clauses and re-probed the
+service satisfied set at the post-Phase-2 tree, confirming no new clauses
+remain in `packages/service`.
+
+- Landed clauses verified in place: `ObsidianMemService implements
+  MemoryService, MemoryEventsService, RouteService` (service.ts:502; the
+  three views declared beside the class at :337/:372/:408, TASK-002);
+  `IndexerManager implements IndexerLike` (indexer.ts:864, interface at
+  :848) and `MilvusLauncher implements MilvusLauncherLike`
+  (milvus/launcher.ts:180, interface at :167), both TASK-005.
+  `SessionRegistry implements SessionRegistryView` (events/sessions.ts:226)
+  is the TASK-003 row's landed half; that row is an events class and closes
+  with the events sweep (TASK-008). No other `implements` clause exists in
+  `packages/service/src`.
+- Re-probe: the TASK-001 implements-form probe re-run over the 12 service
+  classes x 186 exported interfaces (2232 pairs; zero non-pair
+  diagnostics). The satisfied set is exactly the 11 pairs the table
+  records: the 5 intended view pairs landed above, `ObsidianMemService` x
+  `SlotSpec` plus the five service `Error`-subclass x `SlotSpec` pairs
+  (all six incidental, sweep-excluded per section 1), and nothing else.
+  So `VaultGitManager`, `LlmRefiner`, `DreamOrchestrator`, and
+  `VaultIndexer` satisfy no plugin interface and carry no clause, and
+  `DreamBusyError`, `DreamBlockedError`, `MilvusDataDirLockedError`,
+  `MilvusForeignServerError`, and `IndexOfflineError` stay clause-free
+  as incidental-only rows, as recorded.
+- Near-misses re-confirmed FAIL: `VaultIndexer` x `IndexerLike`
+  (`reindexAll` missing), `MilvusLauncher` x `MilvusProbe`
+  (`getVersion`/`checkHealth`/`close` missing), and `VaultGitManager`
+  against `AuditGitFacts` (absent from the satisfied set).
+- Line drift since the `d228aea` snapshot rows, recorded so the table
+  stays readable: `ObsidianMemService` 444 -> 500, `DreamOrchestrator`
+  612 -> 537, `DreamBusyError` 259 -> 260, `DreamBlockedError` 267 ->
+  268, `VaultIndexer` 287 -> 283, `IndexerManager` 854 -> 864,
+  `MilvusLauncher` 168 -> 180, `IndexOfflineError` 116 -> 111.
+  `VaultGitManager`, `LlmRefiner`, and the two Milvus error classes are
+  unchanged.
+
 ## 2. Interface inventory with placement adjudication
 
 Answered rules: implemented (production code; test fakes excluded) in 2+ packages ->

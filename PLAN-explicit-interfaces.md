@@ -94,7 +94,7 @@ adjudication recorded).
  - [x] [TASK-006-literal-seam-docblocks](docs/PLAN-explicit-interfaces-TASK-006-literal-seam-docblocks.md)
 
 ### Phase 3 — Implements sweep (rule 1)
- - [ ] [TASK-007-implements-service](docs/PLAN-explicit-interfaces-TASK-007-implements-service.md)
+ - [x] [TASK-007-implements-service](docs/PLAN-explicit-interfaces-TASK-007-implements-service.md)
  - [ ] [TASK-008-implements-events](docs/PLAN-explicit-interfaces-TASK-008-implements-events.md)
  - [ ] [TASK-009-implements-core-ui-client-tools](docs/PLAN-explicit-interfaces-TASK-009-implements-core-ui-client-tools.md)
 

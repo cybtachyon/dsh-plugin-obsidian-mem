@@ -10,5 +10,9 @@ Where a clause would require adding members the class genuinely lacks (a
 runtime-synthesized remainder), stop and report it for the parent instead of
 inventing members; that is a rule 2 finding.
 
+Per TASK-001 (findings doc): no new clauses remain in service beyond what
+TASK-002/003/005 own. This task reduces to verifying the landed clauses
+against the findings-doc rows and closing those rows.
+
 DoD: `tsc -b` green; `pnpm test` green; `pnpm lint` green; findings doc rows
-closed; lib committed.
+closed; lib committed if anything moved.

@@ -25,6 +25,11 @@ Parent conventions for this review (as of 2026-11-15):
   under A2, not a regression, unless a card or test expects the barrel home.
 - The ui trailing barrel row re-exporting service-owned ObsidianMemStatus is
   TASK-006's owned repoint (findings section 6); do not double-fix it here.
+- TASK-005 adjudication to review: `IndexerLike` and `MilvusLauncherLike`
+  remain on the service package barrel surface (re-exported from their new
+  module homes) for public-API stability, though no in-repo importer outside
+  the service package uses either name. Adjudicate keeping vs dropping from
+  the barrel surface as part of this review.
 
 DoD: adjudications recorded; any resolved risk committed (src + lib); gates
 green.

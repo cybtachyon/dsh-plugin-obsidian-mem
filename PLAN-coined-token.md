@@ -62,7 +62,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 - [x] [TASK-001-scratch-repro-scaffold](docs/PLAN-coined-token-TASK-001-scratch-repro-scaffold.md)
 - [x] [TASK-002-instrument-dispatch-stages](docs/PLAN-coined-token-TASK-002-instrument-dispatch-stages.md)
 - [x] [TASK-002b-scale-corpus-to-repro](docs/PLAN-coined-token-TASK-002b-scale-corpus-to-repro.md)
-- [ ] [TASK-003-pin-failure-stage](docs/PLAN-coined-token-TASK-003-pin-failure-stage.md)
+- [x] [TASK-003-pin-failure-stage](docs/PLAN-coined-token-TASK-003-pin-failure-stage.md)
 
 ### Phase 2 — candidate (a): wake-gate softening
 
@@ -95,6 +95,32 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Inserted-task log
 
+- TASK-003 COMPLETE (2026-11-15, live battery plus recall-eval, one RUN_LIVE
+  invocation): REPRODUCED at production parity, and the stage is pinned. The
+  replay venue (byte copy of the live vault: find-count 193 at snapshot, 180
+  eligible notes copied, 2 probes planted, 182 state entries, 278 rows) is the
+  first venue where the shipped stack demonstrably drops the TASK-009-style
+  token note: production page ABSENT, while the word control (fresh
+  `quibblesnort`; scratch `zomblethorn` is verifiably present in one live note
+  so the replay word differs) surfaces at fused rank 1. The one stage: the
+  dense route's 12-row dispatch window. The token's dense score 0.840491 clears
+  the 0.78 radius but ranks 16 of 278, so it never enters fusion (one stage
+  earlier than the anticipated "dense rank >= 3 floored by 1/62" alternative);
+  the 15 outranking chunks are ordinary vault prose, and on the synthetic
+  scratch corpus (field at 0.82 to 0.83) that competition does not exist,
+  which is why TASK-002b could not reproduce. The sparse-route inertness held
+  at parity too (gated 0.191370 / 0.192432 vs pre-gate 8.263155 / 8.276816
+  against the 4.75 floor), so candidate (a) stands independent of the
+  dense-placement finding. Part C fidelity vs the committed 2026-11-13 winner:
+  15 of 17 queries identical missed-label sets, the 2 DIFFs are stale label
+  paths (the notes were renamed `dsh-plugin-obsidian-mem-*` to `obsidian-mem-*`
+  after the baseline and the replay returns them at rank 1), so the venue is
+  certified as the A2 measurement venue; aggregates 13/22 labelHits, forbidden
+  6, P@k 0.296 on 278 rows vs 15/22, 7, 0.375 on 213 rows, the delta being the
+  2 renames plus corpus growth. Venue survives at
+  /tmp/plan-coined-token/replay-vault-1794726428525 (+db, +home, +eval json)
+  for TASK-005/007; removal is TASK-010's. Full tables and the verdict
+  sentence: docs/research/coined-token-recall-findings.md.
 - TASK-002b COMPLETE (2026-11-14, live battery, one RUN_LIVE invocation per
   size): scaling the scratch corpus still does NOT reproduce the failure at
   either plan size. 150 distractors + 2 probes (152 state entries, 533

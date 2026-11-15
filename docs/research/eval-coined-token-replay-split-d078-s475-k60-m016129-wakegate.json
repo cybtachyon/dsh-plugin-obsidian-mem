@@ -1,0 +1,2617 @@
+{
+  "harness": "scripts/eval/recall-eval.mjs",
+  "server": {
+    "version": "milvus_lite-3.2.2",
+    "rowCount": 278
+  },
+  "collection": "obsidian_mem",
+  "config": {
+    "mode": "split-rrf",
+    "topK": 6,
+    "oversample": 2,
+    "rrfK": 60,
+    "minScore": 0.016129032258064516,
+    "denseRadius": 0.78,
+    "denseRange": 1,
+    "sparseRadius": 4.75,
+    "keepStopwords": false,
+    "wakeGate": true,
+    "vaultPath": "/tmp/plan-coined-token/replay-vault-1794726428525",
+    "denseEf": 64,
+    "embedder": "Xenova/multilingual-e5-small",
+    "embedCalls": 17
+  },
+  "aggregates": {
+    "queries": 17,
+    "returned": 71,
+    "relevant": 21,
+    "acceptable": 24,
+    "forbidden": 6,
+    "neutral": 20,
+    "relevantLabels": 22,
+    "relevantLabelHits": 13,
+    "relevantMissed": 9,
+    "precisionAtK": 0.29577464788732394,
+    "forbiddenRate": 0.08450704225352113,
+    "recallOfLabeled": 0.5909090909090909
+  },
+  "queries": [
+    {
+      "id": "milvus-irrelevant-context",
+      "origin": "transcript:--home-derek-src-dsh-plugin-obsidian-mem--/session-46361e57-aa6c-4397-95f7-e7efd5f150c8",
+      "query": "The Milvus vector search is returning too much irrelevant context, clouding agent sessions.",
+      "labels": {
+        "relevant": [
+          "milvus-lite-verified-bootstrap-command-and-stack-traps.md"
+        ],
+        "acceptable": [
+          "memory-hooks-name-the-activity.md",
+          "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "obsidian-mem-global-budget-number-is-injected-tokens-cumulative-not-note-size.md",
+          "dsh-session-transcript-probe.md",
+          "dsh-session-cwd-header-gate.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "lywa/*",
+          "drupal/*",
+          "archive/*",
+          "npm-cli-lockout-devengines-onfail-download-ebaddevengines.md",
+          "api-docs-html-to-markdown.md"
+        ]
+      },
+      "note": "The tuning-plan request itself; the milvus stack-traps note is the one real answer, other memory-system notes are adjacent.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "1307737575541852",
+            "score": 0.8627337217330933
+          },
+          {
+            "chunk_id": "3503774040636449",
+            "score": 0.8583488464355469
+          },
+          {
+            "chunk_id": "667202633058887",
+            "score": 0.852497398853302
+          },
+          {
+            "chunk_id": "5447009518325086",
+            "score": 0.8503396511077881
+          },
+          {
+            "chunk_id": "1569824663673475",
+            "score": 0.8472731113433838
+          },
+          {
+            "chunk_id": "1427637767731436",
+            "score": 0.8465224504470825
+          },
+          {
+            "chunk_id": "6765932307983881",
+            "score": 0.8431764841079712
+          },
+          {
+            "chunk_id": "285584706530269",
+            "score": 0.8425368070602417
+          },
+          {
+            "chunk_id": "6216427930534294",
+            "score": 0.8421770334243774
+          },
+          {
+            "chunk_id": "982235140285726",
+            "score": 0.8411777019500732
+          },
+          {
+            "chunk_id": "492184601686559",
+            "score": 0.8406513929367065
+          },
+          {
+            "chunk_id": "8152774120418789",
+            "score": 0.8403708934783936
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "8155593382883761",
+            "score": -7.069724082946777
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "1307737575541852",
+          "source_path": "milvus-dispatch-benches-a-spread-copy-cannot-drop-a-captured-expr.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "."
+        },
+        {
+          "chunk_id": "8155593382883761",
+          "source_path": "dsh-harness-agent-scoped-complete-prompt-isolation-via-create-setup.md",
+          "section_header": "Suppress a spawned agent's deployment prompt with `agents.create` setup",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "sparse",
+          "classification": "."
+        },
+        {
+          "chunk_id": "3503774040636449",
+          "source_path": "milvus-lite-verified-bootstrap-command-and-stack-traps.md",
+          "section_header": "",
+          "scope": "domain",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "R"
+        }
+      ],
+      "metrics": {
+        "returned": 3,
+        "relevant": 1,
+        "acceptable": 0,
+        "forbidden": 0,
+        "neutral": 2,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.3333333333333333,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "dream-plan-runs-actually",
+      "origin": "transcript:--home-derek-src-dsh-plugin-obsidian-mem--/session-a3bc8865-48b6-4cbf-b0df-d2e1a7e68331",
+      "query": "The Dream tool in the client reports a successful generation of the dream PLAN, but it fails to run an actual dream.",
+      "labels": {
+        "relevant": [
+          "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md"
+        ],
+        "acceptable": [
+          "obsidian-mem-dream-plan-text-budget-lines-need-a-candidate.md",
+          "dsh-session-cwd-header-gate.md",
+          "obsidian-mem-global-budget-number-is-injected-tokens-cumulative-not-note-size.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "lywa/*",
+          "drupal/*",
+          "mise-shim-no-version.md",
+          "dsh-local-infer-bundle-text-pins.md",
+          "dsh-local-infer-profile-symlink.md"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "1569824663673475",
+            "score": 0.8497462272644043
+          },
+          {
+            "chunk_id": "2357514120524446",
+            "score": 0.8428971171379089
+          },
+          {
+            "chunk_id": "1427637767731436",
+            "score": 0.8420240879058838
+          },
+          {
+            "chunk_id": "622255160583742",
+            "score": 0.8298795223236084
+          },
+          {
+            "chunk_id": "8155593382883761",
+            "score": 0.8289827704429626
+          },
+          {
+            "chunk_id": "4001511882381369",
+            "score": 0.8239474296569824
+          },
+          {
+            "chunk_id": "5841215264890092",
+            "score": 0.8236650228500366
+          },
+          {
+            "chunk_id": "599311467004071",
+            "score": 0.8216469883918762
+          },
+          {
+            "chunk_id": "8513751720321767",
+            "score": 0.8207143545150757
+          },
+          {
+            "chunk_id": "4931697184289332",
+            "score": 0.8175198435783386
+          },
+          {
+            "chunk_id": "51419575569913",
+            "score": 0.8125389814376831
+          },
+          {
+            "chunk_id": "8316775577262555",
+            "score": 0.8099204301834106
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "204338146921520",
+            "score": -11.245892524719238
+          },
+          {
+            "chunk_id": "1427637767731436",
+            "score": -10.07940673828125
+          },
+          {
+            "chunk_id": "2357514120524446",
+            "score": -7.771641731262207
+          },
+          {
+            "chunk_id": "622255160583742",
+            "score": -7.4225873947143555
+          },
+          {
+            "chunk_id": "1569824663673475",
+            "score": -5.967948913574219
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "1427637767731436",
+          "source_path": "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.03200204813108039,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "2357514120524446",
+          "source_path": "obsidian-mem-dream-plan-text-budget-lines-need-a-candidate.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.03200204813108039,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "1569824663673475",
+          "source_path": "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.03177805800756621,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "622255160583742",
+          "source_path": "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.03125,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "204338146921520",
+          "source_path": "plan-git-versioning-shipped-git-versioning-for-shared-vaults-decision-map.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.01639344262295082,
+          "routes": "sparse",
+          "classification": "."
+        }
+      ],
+      "metrics": {
+        "returned": 5,
+        "relevant": 3,
+        "acceptable": 1,
+        "forbidden": 0,
+        "neutral": 1,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.6,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "budget-reminder-end-of-turn",
+      "origin": "transcript:--home-derek-src-dsh-plugin-obsidian-mem--/session-9287a0d5-24b5-4791-9158-317bd820cbaa",
+      "query": "Update the global memory budget reminder to only run at the end of a turn alongside the memory_write reminder. It should only run on the root agent, not any subagents.",
+      "labels": {
+        "relevant": [
+          "obsidian-mem-global-budget-number-is-injected-tokens-cumulative-not-note-size.md"
+        ],
+        "acceptable": [
+          "obsidian-mem-dream-plan-text-budget-lines-need-a-candidate.md",
+          "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md"
+        ],
+        "forbidden": [
+          "drupal/drupal-update-hook-schema-8000-baseline.md",
+          "guestwise/drupal-installs-uid-1-has-no-global-roles-group-locked-entities-403-for-it.md",
+          "lywa/lywa-php-lint-tooling.md",
+          "drupal/*",
+          "guestwise/*",
+          "lywa/*"
+        ]
+      },
+      "note": "BM25 crosses \"global\" (roles) and \"update\" (hooks) into Drupal notes; those two exact files were observed polluting.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "982235140285726",
+            "score": 0.8703600764274597
+          },
+          {
+            "chunk_id": "8513751720321767",
+            "score": 0.8667285442352295
+          },
+          {
+            "chunk_id": "6249416844108307",
+            "score": 0.8647599220275879
+          },
+          {
+            "chunk_id": "5516584241352656",
+            "score": 0.8600561618804932
+          },
+          {
+            "chunk_id": "1569824663673475",
+            "score": 0.8574336767196655
+          },
+          {
+            "chunk_id": "622255160583742",
+            "score": 0.8558081984519958
+          },
+          {
+            "chunk_id": "6409459022383498",
+            "score": 0.8519497513771057
+          },
+          {
+            "chunk_id": "7527202345989873",
+            "score": 0.8475377559661865
+          },
+          {
+            "chunk_id": "2357514120524446",
+            "score": 0.8457906246185303
+          },
+          {
+            "chunk_id": "7271901061397987",
+            "score": 0.8441028594970703
+          },
+          {
+            "chunk_id": "8847822051328361",
+            "score": 0.8431247472763062
+          },
+          {
+            "chunk_id": "2457962153875224",
+            "score": 0.8423804640769958
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "982235140285726",
+            "score": -14.979287147521973
+          },
+          {
+            "chunk_id": "5516584241352656",
+            "score": -14.205236434936523
+          },
+          {
+            "chunk_id": "622255160583742",
+            "score": -11.776276588439941
+          },
+          {
+            "chunk_id": "8513751720321767",
+            "score": -8.970754623413086
+          },
+          {
+            "chunk_id": "1427637767731436",
+            "score": -7.761116027832031
+          },
+          {
+            "chunk_id": "6701856511275393",
+            "score": -7.472989082336426
+          },
+          {
+            "chunk_id": "2357514120524446",
+            "score": -7.013735294342041
+          },
+          {
+            "chunk_id": "2789613947351380",
+            "score": -7.004478454589844
+          },
+          {
+            "chunk_id": "8305514118466660",
+            "score": -6.7784929275512695
+          },
+          {
+            "chunk_id": "4115857493596489",
+            "score": -6.757852554321289
+          },
+          {
+            "chunk_id": "6873430466297515",
+            "score": -6.536323547363281
+          },
+          {
+            "chunk_id": "6249416844108307",
+            "score": -5.3635735511779785
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "982235140285726",
+          "source_path": "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.03278688524590164,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "5516584241352656",
+          "source_path": "obsidian-mem-global-budget-number-is-injected-tokens-cumulative-not-note-size.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.031754032258064516,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "8513751720321767",
+          "source_path": "obsidian-mem-global-budget-number-is-injected-tokens-cumulative-not-note-size.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.031754032258064516,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "622255160583742",
+          "source_path": "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.031024531024531024,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "6249416844108307",
+          "source_path": "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.02976190476190476,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "2357514120524446",
+          "source_path": "obsidian-mem-dream-plan-text-budget-lines-need-a-candidate.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.029418126757516764,
+          "routes": "both",
+          "classification": "A"
+        }
+      ],
+      "metrics": {
+        "returned": 6,
+        "relevant": 2,
+        "acceptable": 4,
+        "forbidden": 0,
+        "neutral": 0,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.3333333333333333,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "milvus-goaway-keepalive",
+      "origin": "in-domain:milvus-client-channel",
+      "query": "milvus-lite keepalive GOAWAY excess pings channel UNAVAILABLE",
+      "labels": {
+        "relevant": [
+          "milvus-lite-verified-bootstrap-command-and-stack-traps.md"
+        ],
+        "acceptable": [
+          "dsh-plugin-obsidian-mem-lib-is-tracked-post-clean-build-contract.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "lywa/*",
+          "drupal/*"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "492184601686559",
+            "score": 0.879898190498352
+          },
+          {
+            "chunk_id": "1307737575541852",
+            "score": 0.8656468391418457
+          },
+          {
+            "chunk_id": "3503774040636449",
+            "score": 0.8536379337310791
+          },
+          {
+            "chunk_id": "5447009518325086",
+            "score": 0.8532136678695679
+          },
+          {
+            "chunk_id": "3136836618937313",
+            "score": 0.8436784744262695
+          },
+          {
+            "chunk_id": "667202633058887",
+            "score": 0.8411545753479004
+          },
+          {
+            "chunk_id": "8901111209354214",
+            "score": 0.840741753578186
+          },
+          {
+            "chunk_id": "7005359906390238",
+            "score": 0.8403624296188354
+          },
+          {
+            "chunk_id": "2613905444875962",
+            "score": 0.8382716178894043
+          },
+          {
+            "chunk_id": "8969471772481824",
+            "score": 0.8378252983093262
+          },
+          {
+            "chunk_id": "6393661121311763",
+            "score": 0.8351390361785889
+          },
+          {
+            "chunk_id": "6409459022383498",
+            "score": 0.8345083594322205
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "492184601686559",
+            "score": -7.426418304443359
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "492184601686559",
+          "source_path": "milvus-lite-verified-bootstrap-command-and-stack-traps.md",
+          "section_header": "",
+          "scope": "domain",
+          "score": 0.03278688524590164,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "1307737575541852",
+          "source_path": "milvus-dispatch-benches-a-spread-copy-cannot-drop-a-captured-expr.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "."
+        }
+      ],
+      "metrics": {
+        "returned": 2,
+        "relevant": 1,
+        "acceptable": 0,
+        "forbidden": 0,
+        "neutral": 1,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.5,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "lib-tracked-build-contract",
+      "origin": "in-domain:obsidian-mem-build-layout",
+      "query": "packages/*/lib is committed so a git install ships the runtime entry points; pnpm build must leave the tree clean",
+      "labels": {
+        "relevant": [
+          "dsh-plugin-obsidian-mem-lib-is-tracked-post-clean-build-contract.md"
+        ],
+        "acceptable": [
+          "dsh-local-infer-build-newline-churn.md",
+          "pnpm12-allowbuilds.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "archive/*"
+        ]
+      },
+      "note": "dsh-local-infer carries the same lib-tracked pattern, so its churn note is defensible, not a designed answer.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "2555260163915249",
+            "score": 0.9022729396820068
+          },
+          {
+            "chunk_id": "6757062595216401",
+            "score": 0.8868407607078552
+          },
+          {
+            "chunk_id": "3024955390041662",
+            "score": 0.8842669725418091
+          },
+          {
+            "chunk_id": "1992590467047121",
+            "score": 0.8781185746192932
+          },
+          {
+            "chunk_id": "4596994880321880",
+            "score": 0.8758642673492432
+          },
+          {
+            "chunk_id": "5962434387664643",
+            "score": 0.8743212223052979
+          },
+          {
+            "chunk_id": "4295296071850161",
+            "score": 0.8737199306488037
+          },
+          {
+            "chunk_id": "1030012759547422",
+            "score": 0.8726122379302979
+          },
+          {
+            "chunk_id": "179940798788221",
+            "score": 0.8718621730804443
+          },
+          {
+            "chunk_id": "3136836618937313",
+            "score": 0.8696097135543823
+          },
+          {
+            "chunk_id": "999110735292149",
+            "score": 0.8672858476638794
+          },
+          {
+            "chunk_id": "3445627175688287",
+            "score": 0.8651022911071777
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "2555260163915249",
+            "score": -22.98845672607422
+          },
+          {
+            "chunk_id": "6757062595216401",
+            "score": -18.344097137451172
+          },
+          {
+            "chunk_id": "179940798788221",
+            "score": -13.425491333007812
+          },
+          {
+            "chunk_id": "4295296071850161",
+            "score": -11.584816932678223
+          },
+          {
+            "chunk_id": "5841215264890092",
+            "score": -11.155810356140137
+          },
+          {
+            "chunk_id": "2054297724023632",
+            "score": -10.056854248046875
+          },
+          {
+            "chunk_id": "2258131835161589",
+            "score": -7.749886512756348
+          },
+          {
+            "chunk_id": "8242789436437310",
+            "score": -7.535956382751465
+          },
+          {
+            "chunk_id": "2406635279949445",
+            "score": -7.011887550354004
+          },
+          {
+            "chunk_id": "6748387308217792",
+            "score": -6.474959850311279
+          },
+          {
+            "chunk_id": "6608288881788022",
+            "score": -5.828118324279785
+          },
+          {
+            "chunk_id": "4542524325073124",
+            "score": -5.475871562957764
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "2555260163915249",
+          "source_path": "obsidian-mem-lib-is-tracked-post-clean-build-contract.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.03278688524590164,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "6757062595216401",
+          "source_path": "obsidian-mem-lib-is-tracked-post-clean-build-contract.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.03225806451612903,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "4295296071850161",
+          "source_path": "dsh-local-infer-build-newline-churn.md",
+          "section_header": "",
+          "scope": "dsh-local-infer",
+          "score": 0.03055037313432836,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "179940798788221",
+          "source_path": "dsh-local-infer-build-newline-churn.md",
+          "section_header": "",
+          "scope": "dsh-local-infer",
+          "score": 0.03036576949620428,
+          "routes": "both",
+          "classification": "A"
+        }
+      ],
+      "metrics": {
+        "returned": 4,
+        "relevant": 0,
+        "acceptable": 2,
+        "forbidden": 0,
+        "neutral": 2,
+        "relevantLabels": 1,
+        "relevantLabelHits": 0,
+        "relevantMissed": 1,
+        "precisionAtK": 0,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 0
+      }
+    },
+    {
+      "id": "typecheck-test-trees",
+      "origin": "in-domain:obsidian-mem-test-typechecking",
+      "query": "type checking the vitest test trees with a throwaway tsconfig",
+      "labels": {
+        "relevant": [
+          "dsh-plugin-obsidian-mem-type-checking-the-test-trees-with-a-throwaway-tsconfig.md"
+        ],
+        "acceptable": [
+          "vitest-lazy-cjs-require-carrier.md",
+          "typescript-verify-before-done.md",
+          "typescript-declarative-best-practices.md",
+          "ts-installed-types-are-api-truth.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "lywa/*",
+          "drupal/*"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "7482746128261400",
+            "score": 0.8770121335983276
+          },
+          {
+            "chunk_id": "4931697184289332",
+            "score": 0.8719366192817688
+          },
+          {
+            "chunk_id": "4138720671976414",
+            "score": 0.8715866804122925
+          },
+          {
+            "chunk_id": "4596994880321880",
+            "score": 0.8707998991012573
+          },
+          {
+            "chunk_id": "8976940214036535",
+            "score": 0.8688704967498779
+          },
+          {
+            "chunk_id": "8322372662713746",
+            "score": 0.8683586120605469
+          },
+          {
+            "chunk_id": "2427367509113586",
+            "score": 0.864096999168396
+          },
+          {
+            "chunk_id": "1412685266120430",
+            "score": 0.8611208200454712
+          },
+          {
+            "chunk_id": "2457962153875224",
+            "score": 0.8603333234786987
+          },
+          {
+            "chunk_id": "6668300887047250",
+            "score": 0.8571336269378662
+          },
+          {
+            "chunk_id": "204338146921520",
+            "score": 0.8565940856933594
+          },
+          {
+            "chunk_id": "6409459022383498",
+            "score": 0.8557449579238892
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "8322372662713746",
+            "score": -13.79224967956543
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "8322372662713746",
+          "source_path": "obsidian-mem-type-checking-the-test-trees-with-a-throwaway-tsconfig.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.031544957774465976,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "7482746128261400",
+          "source_path": "vitest-lazy-cjs-require-carrier.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "4931697184289332",
+          "source_path": "obsidian-mem-type-checking-the-test-trees-with-a-throwaway-tsconfig.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "."
+        }
+      ],
+      "metrics": {
+        "returned": 3,
+        "relevant": 0,
+        "acceptable": 1,
+        "forbidden": 0,
+        "neutral": 2,
+        "relevantLabels": 1,
+        "relevantLabelHits": 0,
+        "relevantMissed": 1,
+        "precisionAtK": 0,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 0
+      }
+    },
+    {
+      "id": "session-transcript-probe",
+      "origin": "in-domain:session-transcripts",
+      "query": "session transcript probe session.v4.jsonl.zstd first user message",
+      "labels": {
+        "relevant": [
+          "dsh-session-transcript-probe.md"
+        ],
+        "acceptable": [
+          "dsh-session-cwd-header-gate.md",
+          "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "memory-hooks-name-the-activity.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "lywa/*",
+          "drupal/*",
+          "archive/*"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "6249416844108307",
+            "score": 0.8833408355712891
+          },
+          {
+            "chunk_id": "2789613947351380",
+            "score": 0.8780741691589355
+          },
+          {
+            "chunk_id": "7271901061397987",
+            "score": 0.8769212961196899
+          },
+          {
+            "chunk_id": "5841215264890092",
+            "score": 0.8646767139434814
+          },
+          {
+            "chunk_id": "1407944853263572",
+            "score": 0.8621885776519775
+          },
+          {
+            "chunk_id": "1569824663673475",
+            "score": 0.861718475818634
+          },
+          {
+            "chunk_id": "5787919567307160",
+            "score": 0.860297679901123
+          },
+          {
+            "chunk_id": "8155593382883761",
+            "score": 0.8581539392471313
+          },
+          {
+            "chunk_id": "6409459022383498",
+            "score": 0.8555922508239746
+          },
+          {
+            "chunk_id": "5744577881673113",
+            "score": 0.854932427406311
+          },
+          {
+            "chunk_id": "3136836618937313",
+            "score": 0.8542748689651489
+          },
+          {
+            "chunk_id": "2457962153875224",
+            "score": 0.8526679277420044
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "2789613947351380",
+            "score": -19.70514678955078
+          },
+          {
+            "chunk_id": "1407944853263572",
+            "score": -9.560991287231445
+          },
+          {
+            "chunk_id": "7271901061397987",
+            "score": -9.335925102233887
+          },
+          {
+            "chunk_id": "4115857493596489",
+            "score": -6.120269775390625
+          },
+          {
+            "chunk_id": "5787919567307160",
+            "score": -5.74029541015625
+          },
+          {
+            "chunk_id": "1569824663673475",
+            "score": -4.992544174194336
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "2789613947351380",
+          "source_path": "dsh-session-transcript-probe.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.03252247488101534,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "7271901061397987",
+          "source_path": "dsh-session-transcript-probe.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.031746031746031744,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "1407944853263572",
+          "source_path": "dsh-session-cwd-header-gate.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.0315136476426799,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "5787919567307160",
+          "source_path": "dsh-session-cwd-header-gate.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.030309988518943745,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "1569824663673475",
+          "source_path": "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.030303030303030304,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "6249416844108307",
+          "source_path": "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "A"
+        }
+      ],
+      "metrics": {
+        "returned": 6,
+        "relevant": 2,
+        "acceptable": 3,
+        "forbidden": 0,
+        "neutral": 1,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.3333333333333333,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "subagent-zero-recall",
+      "origin": "in-domain:recall-budget",
+      "query": "subagent zero memory recall is the per-session budget not gating",
+      "labels": {
+        "relevant": [
+          "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md"
+        ],
+        "acceptable": [
+          "obsidian-mem-global-budget-number-is-injected-tokens-cumulative-not-note-size.md",
+          "dsh-session-transcript-probe.md",
+          "dsh-session-cwd-header-gate.md",
+          "memory-hooks-name-the-activity.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "lywa/*",
+          "drupal/*"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "982235140285726",
+            "score": 0.8975358009338379
+          },
+          {
+            "chunk_id": "6249416844108307",
+            "score": 0.880497395992279
+          },
+          {
+            "chunk_id": "5516584241352656",
+            "score": 0.8685363531112671
+          },
+          {
+            "chunk_id": "8513751720321767",
+            "score": 0.8612663149833679
+          },
+          {
+            "chunk_id": "2789613947351380",
+            "score": 0.8551450967788696
+          },
+          {
+            "chunk_id": "7271901061397987",
+            "score": 0.8532899618148804
+          },
+          {
+            "chunk_id": "2457962153875224",
+            "score": 0.8513641357421875
+          },
+          {
+            "chunk_id": "6045856796638636",
+            "score": 0.848882257938385
+          },
+          {
+            "chunk_id": "1569824663673475",
+            "score": 0.8488350510597229
+          },
+          {
+            "chunk_id": "1407944853263572",
+            "score": 0.8476202487945557
+          },
+          {
+            "chunk_id": "2357514120524446",
+            "score": 0.8474335074424744
+          },
+          {
+            "chunk_id": "6409459022383498",
+            "score": 0.8431025743484497
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "982235140285726",
+            "score": -15.357803344726562
+          },
+          {
+            "chunk_id": "7271901061397987",
+            "score": -8.006651878356934
+          },
+          {
+            "chunk_id": "6249416844108307",
+            "score": -7.9529314041137695
+          },
+          {
+            "chunk_id": "2789613947351380",
+            "score": -7.638200759887695
+          },
+          {
+            "chunk_id": "1407944853263572",
+            "score": -7.287303447723389
+          },
+          {
+            "chunk_id": "5516584241352656",
+            "score": -6.58420991897583
+          },
+          {
+            "chunk_id": "8626780469550498",
+            "score": -5.351458549499512
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "982235140285726",
+          "source_path": "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.03278688524590164,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "6249416844108307",
+          "source_path": "obsidian-mem-subagent-zero-recall-is-budget-not-gating.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.03200204813108039,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "7271901061397987",
+          "source_path": "dsh-session-transcript-probe.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.03128054740957967,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "5516584241352656",
+          "source_path": "obsidian-mem-global-budget-number-is-injected-tokens-cumulative-not-note-size.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.031024531024531024,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "2789613947351380",
+          "source_path": "dsh-session-transcript-probe.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.031009615384615385,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "1407944853263572",
+          "source_path": "dsh-session-cwd-header-gate.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.02967032967032967,
+          "routes": "both",
+          "classification": "A"
+        }
+      ],
+      "metrics": {
+        "returned": 6,
+        "relevant": 2,
+        "acceptable": 4,
+        "forbidden": 0,
+        "neutral": 0,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.3333333333333333,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "layout-sidecar-model-cache",
+      "origin": "in-domain:vault-layout",
+      "query": "where do the indexer sidecar files and the model cache live for a vault",
+      "labels": {
+        "relevant": [
+          "vault-layout-r2-the-phase-2-seam-map-after-commit-b630628.md",
+          "milvus-lite-verified-bootstrap-command-and-stack-traps.md"
+        ],
+        "acceptable": [
+          "hf-cli-no-cross-run-resume.md"
+        ],
+        "forbidden": [
+          "drupal-discovery-cache-clear.md",
+          "drupal/*",
+          "lywa/*",
+          "guestwise/*",
+          "samk3s-samdrive-mount-topology.md"
+        ]
+      },
+      "note": "The dense route pulled the Drupal \"discovery cache\" note onto a model-cache question at rank 1 in the labeling probe.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "6608288881788022",
+            "score": 0.8585861921310425
+          },
+          {
+            "chunk_id": "8847822051328361",
+            "score": 0.8439390659332275
+          },
+          {
+            "chunk_id": "4001511882381369",
+            "score": 0.8439265489578247
+          },
+          {
+            "chunk_id": "2457962153875224",
+            "score": 0.8397171497344971
+          },
+          {
+            "chunk_id": "763145147745703",
+            "score": 0.8322208523750305
+          },
+          {
+            "chunk_id": "1071617858081533",
+            "score": 0.8300623893737793
+          },
+          {
+            "chunk_id": "2095225660374055",
+            "score": 0.8285220861434937
+          },
+          {
+            "chunk_id": "2835968308098672",
+            "score": 0.8250893950462341
+          },
+          {
+            "chunk_id": "1660859337444526",
+            "score": 0.8199353218078613
+          },
+          {
+            "chunk_id": "7241325053480695",
+            "score": 0.8189115524291992
+          },
+          {
+            "chunk_id": "4596994880321880",
+            "score": 0.8182584047317505
+          },
+          {
+            "chunk_id": "204338146921520",
+            "score": 0.8167659640312195
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "4001511882381369",
+            "score": -10.283058166503906
+          },
+          {
+            "chunk_id": "2835968308098672",
+            "score": -6.349485397338867
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "4001511882381369",
+          "source_path": "vault-layout-r2-the-phase-2-seam-map-after-commit-b630628.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.032266458495966696,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "2835968308098672",
+          "source_path": "drupal-discovery-cache-clear.md",
+          "section_header": "Clear Drupal discovery caches after adding files or YAML",
+          "scope": "feedback",
+          "score": 0.030834914611005692,
+          "routes": "both",
+          "classification": "F"
+        },
+        {
+          "chunk_id": "6608288881788022",
+          "source_path": "plan-git-versioning-task-001-memorygit-port-decisions-and-known-red-tests.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "."
+        },
+        {
+          "chunk_id": "8847822051328361",
+          "source_path": "plan-async-writes-driving-the-task-002-003-teardown-flush-and-cold-split-onto-the-shipped-follow-up-seam.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "."
+        }
+      ],
+      "metrics": {
+        "returned": 4,
+        "relevant": 1,
+        "acceptable": 0,
+        "forbidden": 1,
+        "neutral": 2,
+        "relevantLabels": 2,
+        "relevantLabelHits": 1,
+        "relevantMissed": 1,
+        "precisionAtK": 0.25,
+        "forbiddenRate": 0.25,
+        "recallOfLabeled": 0.5
+      }
+    },
+    {
+      "id": "machinae-combat-systems",
+      "origin": "transcript:--home-derek-src-machinae-game--/295b6f41-821c-4ffe-9356-72acdba1b9ad",
+      "query": "In `/home/derek/src/machinae-game`, add Machine-versus-Machine combat to the simulation layer: a ground-mode Machine fires a laser with a reload cycle, a fighter-mode Machine fires from a finite missile supply, and target selection is a deterministic system that engages the nearest live enemy within range.",
+      "labels": {
+        "relevant": [
+          "typescript-simulation-style.md"
+        ],
+        "acceptable": [
+          "typescript-verify-before-done.md",
+          "typescript-declarative-best-practices.md",
+          "ts-installed-types-are-api-truth.md"
+        ],
+        "forbidden": [
+          "drupal/*",
+          "guestwise/*",
+          "lywa/*",
+          {
+            "source_path": "data-model-leak-clean-seam.md"
+          }
+        ]
+      },
+      "note": "Re-labeled 2026-11-13 (TASK-006) to pre-plant ground truth: the TS style note is the only expected-relevant source (the planted ECS note is archived + unindexed). data-model-leak-clean-seam.md is Drupal service-split lore that the dense route serves onto ECS queries.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "5739579853817399",
+            "score": 0.8319148421287537
+          },
+          {
+            "chunk_id": "2112319400073001",
+            "score": 0.8255924582481384
+          },
+          {
+            "chunk_id": "6668300887047250",
+            "score": 0.8246850371360779
+          },
+          {
+            "chunk_id": "6674571089570608",
+            "score": 0.8210769891738892
+          },
+          {
+            "chunk_id": "1569824663673475",
+            "score": 0.8207578659057617
+          },
+          {
+            "chunk_id": "2815413466510955",
+            "score": 0.8207277059555054
+          },
+          {
+            "chunk_id": "5555012187295241",
+            "score": 0.8198699951171875
+          },
+          {
+            "chunk_id": "7858896606592863",
+            "score": 0.8183099031448364
+          },
+          {
+            "chunk_id": "8051602026835105",
+            "score": 0.817837119102478
+          },
+          {
+            "chunk_id": "8155593382883761",
+            "score": 0.8168208599090576
+          },
+          {
+            "chunk_id": "1427637767731436",
+            "score": 0.8166706562042236
+          },
+          {
+            "chunk_id": "7419572680423852",
+            "score": 0.815680742263794
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "2815413466510955",
+            "score": -13.091336250305176
+          },
+          {
+            "chunk_id": "3648170361566385",
+            "score": -10.110837936401367
+          },
+          {
+            "chunk_id": "1423921920702819",
+            "score": -9.642864227294922
+          },
+          {
+            "chunk_id": "8901111209354214",
+            "score": -8.629371643066406
+          },
+          {
+            "chunk_id": "4589008230879290",
+            "score": -7.438749313354492
+          },
+          {
+            "chunk_id": "5555012187295241",
+            "score": -6.5339202880859375
+          },
+          {
+            "chunk_id": "1412685266120430",
+            "score": -5.142580986022949
+          },
+          {
+            "chunk_id": "820426643127142",
+            "score": -4.865696430206299
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "2815413466510955",
+          "source_path": "machinae-game/machinae-game-snapshot-specs-blocks-new-components-until-specced.md",
+          "section_header": "",
+          "scope": "machinae-game",
+          "score": 0.031544957774465976,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "5555012187295241",
+          "source_path": "typescript-simulation-style.md",
+          "section_header": "",
+          "scope": "feedback",
+          "score": 0.03007688828584351,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "5739579853817399",
+          "source_path": "ts-installed-types-are-api-truth.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "2112319400073001",
+          "source_path": "data-model-leak-clean-seam.md",
+          "section_header": "Data-model leaks and named patterns when splitting a complex service",
+          "scope": "feedback",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "F"
+        },
+        {
+          "chunk_id": "3648170361566385",
+          "source_path": "typescript-simulation-style.md",
+          "section_header": "",
+          "scope": "feedback",
+          "score": 0.016129032258064516,
+          "routes": "sparse",
+          "classification": "R"
+        }
+      ],
+      "metrics": {
+        "returned": 5,
+        "relevant": 2,
+        "acceptable": 1,
+        "forbidden": 1,
+        "neutral": 1,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.4,
+        "forbiddenRate": 0.2,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "machinae-save-restore",
+      "origin": "transcript:--home-derek-src-machinae-game--/8f8fa1e3-6674-4315-8359-1b7587105e53",
+      "query": "In `/home/derek/src/machinae-game`, add save and restore for the simulation: serialize the live world into a plain JSON-safe snapshot and rebuild an equivalent world from one.",
+      "labels": {
+        "relevant": [
+          "typescript-simulation-style.md"
+        ],
+        "acceptable": [
+          "typescript-verify-before-done.md",
+          "typescript-declarative-best-practices.md",
+          "ts-installed-types-are-api-truth.md"
+        ],
+        "forbidden": [
+          "drupal/*",
+          "guestwise/*",
+          "lywa/*",
+          "archive/*",
+          "npm-publish-404-not-maintainer.md"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "5739579853817399",
+            "score": 0.849556028842926
+          },
+          {
+            "chunk_id": "6716034665101246",
+            "score": 0.8473653793334961
+          },
+          {
+            "chunk_id": "516392678546138",
+            "score": 0.8423143625259399
+          },
+          {
+            "chunk_id": "1992590467047121",
+            "score": 0.841373085975647
+          },
+          {
+            "chunk_id": "7343558100537039",
+            "score": 0.8405324220657349
+          },
+          {
+            "chunk_id": "179940798788221",
+            "score": 0.838209867477417
+          },
+          {
+            "chunk_id": "3136836618937313",
+            "score": 0.8377007246017456
+          },
+          {
+            "chunk_id": "8399759921821441",
+            "score": 0.8361449837684631
+          },
+          {
+            "chunk_id": "8969471772481824",
+            "score": 0.8359755873680115
+          },
+          {
+            "chunk_id": "7858896606592863",
+            "score": 0.835835337638855
+          },
+          {
+            "chunk_id": "2815413466510955",
+            "score": 0.8346636891365051
+          },
+          {
+            "chunk_id": "6765932307983881",
+            "score": 0.8346519470214844
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "2815413466510955",
+            "score": -13.538005828857422
+          },
+          {
+            "chunk_id": "4542524325073124",
+            "score": -8.386499404907227
+          },
+          {
+            "chunk_id": "5555012187295241",
+            "score": -5.53171968460083
+          },
+          {
+            "chunk_id": "1423921920702819",
+            "score": -5.199214935302734
+          },
+          {
+            "chunk_id": "820426643127142",
+            "score": -5.186833381652832
+          },
+          {
+            "chunk_id": "5606427385782829",
+            "score": -5.166940689086914
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "2815413466510955",
+          "source_path": "machinae-game/machinae-game-snapshot-specs-blocks-new-components-until-specced.md",
+          "section_header": "",
+          "scope": "machinae-game",
+          "score": 0.03047794966520434,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "5739579853817399",
+          "source_path": "ts-installed-types-are-api-truth.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "4542524325073124",
+          "source_path": "obsidian-mem-concurrent-plan-task-sessions-share-one-git-index.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.016129032258064516,
+          "routes": "sparse",
+          "classification": "."
+        },
+        {
+          "chunk_id": "6716034665101246",
+          "source_path": "drupal/kernel-test-minted-field-schema.md",
+          "section_header": "Kernel test: pre-create a dynamically minted field (guestwi.se)",
+          "scope": "reference",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "F"
+        }
+      ],
+      "metrics": {
+        "returned": 4,
+        "relevant": 0,
+        "acceptable": 1,
+        "forbidden": 1,
+        "neutral": 2,
+        "relevantLabels": 1,
+        "relevantLabelHits": 0,
+        "relevantMissed": 1,
+        "precisionAtK": 0,
+        "forbiddenRate": 0.25,
+        "recallOfLabeled": 0
+      }
+    },
+    {
+      "id": "machinae-threejs-renderer",
+      "origin": "transcript:--home-derek-src-machinae-game--/ec373666-a187-4f42-8cda-627d222aa746",
+      "query": "In `/home/derek/src/machinae-game`, replace the renderer stub with a real three.js-backed renderer that draws each Machine (ground and air forms must be visually distinguishable), each Deposit, and each Building from component state. The renderer must be strictly read-only with respect to simulation state.",
+      "labels": {
+        "relevant": [
+          "typescript-simulation-style.md"
+        ],
+        "acceptable": [
+          "vitest-lazy-cjs-require-carrier.md",
+          "typescript-verify-before-done.md",
+          "typescript-declarative-best-practices.md",
+          "ts-installed-types-are-api-truth.md"
+        ],
+        "forbidden": [
+          "drupal/*",
+          "guestwise/*",
+          "lywa/*"
+        ]
+      },
+      "note": "Re-labeled 2026-11-13 (TASK-006) to pre-plant ground truth: the TS style note is the only expected-relevant source (the planted three.js render-batching note is archived + unindexed). The labeling probe surfaced drupal/bigpipe (a browser-JS note) three times on this query; drupal/* is forbidden as a family.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "5739579853817399",
+            "score": 0.8475803732872009
+          },
+          {
+            "chunk_id": "8524511364995504",
+            "score": 0.840912401676178
+          },
+          {
+            "chunk_id": "6668300887047250",
+            "score": 0.8374874591827393
+          },
+          {
+            "chunk_id": "2815413466510955",
+            "score": 0.8370327949523926
+          },
+          {
+            "chunk_id": "2112319400073001",
+            "score": 0.836475133895874
+          },
+          {
+            "chunk_id": "7419572680423852",
+            "score": 0.8352658748626709
+          },
+          {
+            "chunk_id": "582108596800557",
+            "score": 0.8351683616638184
+          },
+          {
+            "chunk_id": "5555012187295241",
+            "score": 0.8346620798110962
+          },
+          {
+            "chunk_id": "3024955390041662",
+            "score": 0.8333479762077332
+          },
+          {
+            "chunk_id": "8640738996796998",
+            "score": 0.8326776623725891
+          },
+          {
+            "chunk_id": "1427637767731436",
+            "score": 0.8323030471801758
+          },
+          {
+            "chunk_id": "3896191876640955",
+            "score": 0.831129789352417
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "5555012187295241",
+            "score": -21.79867172241211
+          },
+          {
+            "chunk_id": "2815413466510955",
+            "score": -13.648969650268555
+          },
+          {
+            "chunk_id": "3648170361566385",
+            "score": -8.981252670288086
+          },
+          {
+            "chunk_id": "820426643127142",
+            "score": -8.900588035583496
+          },
+          {
+            "chunk_id": "2054297724023632",
+            "score": -7.182353496551514
+          },
+          {
+            "chunk_id": "599311467004071",
+            "score": -5.928958415985107
+          },
+          {
+            "chunk_id": "3678761108754801",
+            "score": -4.838179111480713
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "2815413466510955",
+          "source_path": "machinae-game/machinae-game-snapshot-specs-blocks-new-components-until-specced.md",
+          "section_header": "",
+          "scope": "machinae-game",
+          "score": 0.031754032258064516,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "5555012187295241",
+          "source_path": "typescript-simulation-style.md",
+          "section_header": "",
+          "scope": "feedback",
+          "score": 0.031099324975891997,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "5739579853817399",
+          "source_path": "ts-installed-types-are-api-truth.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "8524511364995504",
+          "source_path": "drupal/svg-overlay-swallowed-clicks.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "F"
+        }
+      ],
+      "metrics": {
+        "returned": 4,
+        "relevant": 1,
+        "acceptable": 1,
+        "forbidden": 1,
+        "neutral": 1,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.25,
+        "forbiddenRate": 0.25,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "lywa-synonym-service-di",
+      "origin": "transcript:--home-derek-src-lywa--/session-d74fa7bc-c43c-4193-9606-9c2c11b4539e",
+      "query": "Update public_html/modules/custom/lywa_solr/src/Synonym/SynonymSchemaInstaller.php to use dependency injection for the `entityTypeManager`. Ensure that it takes the service in the constructor and saves it as a protected variable.",
+      "labels": {
+        "relevant": [
+          "lywa/procedural-hook-service-statics.md",
+          "drupal/drupal11-entity-form-di.md",
+          "drupal/drupal11-hook-class-di.md"
+        ],
+        "acceptable": [
+          "lywa/lywa-index.md",
+          "drupal/drupal11-plugin-discovery.md"
+        ],
+        "forbidden": [
+          "guestwise/*"
+        ]
+      },
+      "note": "drupal/ is the cross-repo Drupal-platform family; DI-knowledge notes there are deliberate relevant labels, the rest of drupal/* stays neutral.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "6745280513113437",
+            "score": 0.8757103681564331
+          },
+          {
+            "chunk_id": "3191903810765236",
+            "score": 0.875678539276123
+          },
+          {
+            "chunk_id": "3703003897108756",
+            "score": 0.8655564785003662
+          },
+          {
+            "chunk_id": "6722144249057049",
+            "score": 0.8639408946037292
+          },
+          {
+            "chunk_id": "5233211806179913",
+            "score": 0.8627398610115051
+          },
+          {
+            "chunk_id": "1354651768753148",
+            "score": 0.8623097538948059
+          },
+          {
+            "chunk_id": "5615825579327445",
+            "score": 0.8604069948196411
+          },
+          {
+            "chunk_id": "5224731797418473",
+            "score": 0.8603298664093018
+          },
+          {
+            "chunk_id": "6370833837797769",
+            "score": 0.8599945306777954
+          },
+          {
+            "chunk_id": "4897121788074060",
+            "score": 0.8595235347747803
+          },
+          {
+            "chunk_id": "6498278563715617",
+            "score": 0.8594211339950562
+          },
+          {
+            "chunk_id": "8918505116785032",
+            "score": 0.8591599464416504
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "3191903810765236",
+            "score": -11.605835914611816
+          },
+          {
+            "chunk_id": "3369825726680608",
+            "score": -10.937849044799805
+          },
+          {
+            "chunk_id": "1354651768753148",
+            "score": -8.492079734802246
+          },
+          {
+            "chunk_id": "2258131835161589",
+            "score": -7.306394577026367
+          },
+          {
+            "chunk_id": "5709583407941677",
+            "score": -6.626309394836426
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "3191903810765236",
+          "source_path": "drupal/drupal11-entity-form-di.md",
+          "section_header": "Drupal 11 class DI: FQCN service registration (forms and hook classes) > Entity forms (and other FAPI-instantiated classes)",
+          "scope": "reference",
+          "score": 0.03252247488101534,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "1354651768753148",
+          "source_path": "lywa/procedural-hook-service-statics.md",
+          "section_header": "Procedural hook `\\Drupal::service()` is the accepted pattern",
+          "scope": "lywa",
+          "score": 0.031024531024531024,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "6745280513113437",
+          "source_path": "drupal/drupal11-entity-form-di.md",
+          "section_header": "Drupal 11 class DI: FQCN service registration (forms and hook classes) > phpstan enforcement",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "3369825726680608",
+          "source_path": "lywa/lywa-php-lint-tooling.md",
+          "section_header": "lywa PHP lint tooling quirks",
+          "scope": "reference",
+          "score": 0.016129032258064516,
+          "routes": "sparse",
+          "classification": "."
+        }
+      ],
+      "metrics": {
+        "returned": 4,
+        "relevant": 3,
+        "acceptable": 0,
+        "forbidden": 0,
+        "neutral": 1,
+        "relevantLabels": 3,
+        "relevantLabelHits": 2,
+        "relevantMissed": 1,
+        "precisionAtK": 0.75,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 0.6666666666666666
+      }
+    },
+    {
+      "id": "lywa-glossary-synonyms",
+      "origin": "transcript:--home-derek-src-lywa--/session-1045efc1-267b-42dc-a83b-31d3c8e69985",
+      "query": "The `glossary_term` content type has a field `field_term_translation` that includes additional synonyms for the `title` field.",
+      "labels": {
+        "relevant": [],
+        "acceptable": [
+          "lywa/lywa-solr-pywsd-runner.md",
+          "lywa/lywa-index.md"
+        ],
+        "forbidden": [
+          "guestwise/*"
+        ]
+      },
+      "note": "No glossary/solr-synonym note exists in the collection (verified read-only), so recall-of-labeled is not defined for this query; it exists to measure forbidden cross-project pollution (guestwise/event-entity-label-field-name.md was observed at rank 1).",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "7419572680423852",
+            "score": 0.8297858238220215
+          },
+          {
+            "chunk_id": "8152774120418789",
+            "score": 0.8278512358665466
+          },
+          {
+            "chunk_id": "7180895447087816",
+            "score": 0.8273656368255615
+          },
+          {
+            "chunk_id": "3597594893811699",
+            "score": 0.8223686218261719
+          },
+          {
+            "chunk_id": "5377001042796417",
+            "score": 0.8200900554656982
+          },
+          {
+            "chunk_id": "4897121788074060",
+            "score": 0.8199672698974609
+          },
+          {
+            "chunk_id": "2021396369435839",
+            "score": 0.8184285759925842
+          },
+          {
+            "chunk_id": "2406635279949445",
+            "score": 0.8178335428237915
+          },
+          {
+            "chunk_id": "6716034665101246",
+            "score": 0.8165611028671265
+          },
+          {
+            "chunk_id": "2512410890880475",
+            "score": 0.81568443775177
+          },
+          {
+            "chunk_id": "614707655800604",
+            "score": 0.8149772882461548
+          },
+          {
+            "chunk_id": "2966488523704456",
+            "score": 0.8146654367446899
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "7180895447087816",
+            "score": -8.298641204833984
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "7180895447087816",
+          "source_path": "guestwise/event-entity-label-field-name.md",
+          "section_header": "Reference the event entity label as `name`, never `title`",
+          "scope": "reference",
+          "score": 0.032266458495966696,
+          "routes": "both",
+          "classification": "F"
+        },
+        {
+          "chunk_id": "7419572680423852",
+          "source_path": "transformers-js-single-logit-reranker-scores-need-manual-sigmoid.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "."
+        },
+        {
+          "chunk_id": "8152774120418789",
+          "source_path": "think-channel-wake-terms-bypass-stop-words-eng-108-coverage-gaps.md",
+          "section_header": "",
+          "scope": "dsh-plugin-obsidian-mem",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "."
+        }
+      ],
+      "metrics": {
+        "returned": 3,
+        "relevant": 0,
+        "acceptable": 0,
+        "forbidden": 1,
+        "neutral": 2,
+        "relevantLabels": 0,
+        "relevantLabelHits": 0,
+        "relevantMissed": 0,
+        "precisionAtK": 0,
+        "forbiddenRate": 0.3333333333333333,
+        "recallOfLabeled": null
+      }
+    },
+    {
+      "id": "lywa-lightbox-pause",
+      "origin": "transcript:--home-derek-src-lywa--/session-89f9f84b-c1f0-4790-a28f-1459c31d518c",
+      "query": "Update public_html/themes/barrio_lywa/js/node.gallery.full.js to add a pause button to the lightbox3 image caption box.",
+      "labels": {
+        "relevant": [
+          "lywa/lightbox3-gallery-integration-facts.md"
+        ],
+        "acceptable": [
+          "lywa/lywa-frontend-test-and-lint-invocation.md",
+          "lywa/lywa-index.md",
+          "drupal/svg-overlay-swallowed-clicks.md"
+        ],
+        "forbidden": [
+          "guestwise/*",
+          "api-docs-html-to-markdown.md"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "3136165902766154",
+            "score": 0.8937079906463623
+          },
+          {
+            "chunk_id": "2377756767551",
+            "score": 0.866278886795044
+          },
+          {
+            "chunk_id": "7956034390676397",
+            "score": 0.8632786273956299
+          },
+          {
+            "chunk_id": "3703003897108756",
+            "score": 0.8503344058990479
+          },
+          {
+            "chunk_id": "6370833837797769",
+            "score": 0.8429281711578369
+          },
+          {
+            "chunk_id": "1279643072586508",
+            "score": 0.8377918601036072
+          },
+          {
+            "chunk_id": "516392678546138",
+            "score": 0.8368929624557495
+          },
+          {
+            "chunk_id": "4368647435055663",
+            "score": 0.8368850946426392
+          },
+          {
+            "chunk_id": "8969471772481824",
+            "score": 0.8360180854797363
+          },
+          {
+            "chunk_id": "1690473781571118",
+            "score": 0.8354768753051758
+          },
+          {
+            "chunk_id": "1675300337076022",
+            "score": 0.8346640467643738
+          },
+          {
+            "chunk_id": "2843229456315843",
+            "score": 0.8346613049507141
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "3136165902766154",
+            "score": -27.423192977905273
+          },
+          {
+            "chunk_id": "7956034390676397",
+            "score": -13.11897087097168
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "3136165902766154",
+          "source_path": "lywa/lightbox3-gallery-integration-facts.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.03278688524590164,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "7956034390676397",
+          "source_path": "lywa/lightbox3-gallery-integration-facts.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.03200204813108039,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "2377756767551",
+          "source_path": "lywa/lywa-frontend-test-and-lint-invocation.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "A"
+        }
+      ],
+      "metrics": {
+        "returned": 3,
+        "relevant": 2,
+        "acceptable": 1,
+        "forbidden": 0,
+        "neutral": 0,
+        "relevantLabels": 1,
+        "relevantLabelHits": 1,
+        "relevantMissed": 0,
+        "precisionAtK": 0.6666666666666666,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 1
+      }
+    },
+    {
+      "id": "guestwise-ci-playwright",
+      "origin": "transcript:--home-derek-src-guestwi.se--/session-2d511499-813e-4770-a611-9c99054e6a35",
+      "query": "The CI / CD process failed on the \"Run the Playwright tests\" step in .github/workflows/ci-cd.yml with error \"The ticket type edit form should be reachable for the site admin\" Expected: 200 Received: 403.",
+      "labels": {
+        "relevant": [
+          "guestwise/theme-playwright-harness.md",
+          "guestwise/ci-css-aggregation-404.md",
+          "guestwise/ddev-playwright-pnpm.md"
+        ],
+        "acceptable": [
+          "guestwise/guestwise-plan-tasks.md",
+          "guestwise/drupal-installs-uid-1-has-no-global-roles-group-locked-entities-403-for-it.md"
+        ],
+        "forbidden": [
+          "lywa/*",
+          "npm-publish-404-not-maintainer.md",
+          "npm-cli-lockout-devengines-onfail-download-ebaddevengines.md",
+          "obsidian-mem-dream-run-agentoptions-fix-launchroute-failed-turn-session-log-scan.md"
+        ]
+      },
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "1249451647632411",
+            "score": 0.9030433893203735
+          },
+          {
+            "chunk_id": "6701856511275393",
+            "score": 0.8848405480384827
+          },
+          {
+            "chunk_id": "1419766316485193",
+            "score": 0.8825551271438599
+          },
+          {
+            "chunk_id": "3661325739808548",
+            "score": 0.8789626955986023
+          },
+          {
+            "chunk_id": "516392678546138",
+            "score": 0.8787980675697327
+          },
+          {
+            "chunk_id": "972696548008456",
+            "score": 0.8787056803703308
+          },
+          {
+            "chunk_id": "2273236994810563",
+            "score": 0.8759580254554749
+          },
+          {
+            "chunk_id": "8280470934829201",
+            "score": 0.8755725622177124
+          },
+          {
+            "chunk_id": "4368647435055663",
+            "score": 0.8754111528396606
+          },
+          {
+            "chunk_id": "3136836618937313",
+            "score": 0.87249356508255
+          },
+          {
+            "chunk_id": "3603709196421641",
+            "score": 0.871930718421936
+          },
+          {
+            "chunk_id": "5874530087625733",
+            "score": 0.870275616645813
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "3661325739808548",
+            "score": -26.26668357849121
+          },
+          {
+            "chunk_id": "1419766316485193",
+            "score": -18.504379272460938
+          },
+          {
+            "chunk_id": "8242789436437310",
+            "score": -17.375694274902344
+          },
+          {
+            "chunk_id": "6393661121311763",
+            "score": -13.001554489135742
+          },
+          {
+            "chunk_id": "5163300969321265",
+            "score": -9.724065780639648
+          },
+          {
+            "chunk_id": "3830753773977790",
+            "score": -9.699370384216309
+          },
+          {
+            "chunk_id": "8322372662713746",
+            "score": -8.649615287780762
+          },
+          {
+            "chunk_id": "1427637767731436",
+            "score": -7.753518104553223
+          },
+          {
+            "chunk_id": "4990504754091868",
+            "score": -7.619473457336426
+          },
+          {
+            "chunk_id": "7967472216923186",
+            "score": -7.486539363861084
+          },
+          {
+            "chunk_id": "6722144249057049",
+            "score": -7.005345821380615
+          },
+          {
+            "chunk_id": "1421955972678262",
+            "score": -6.816654205322266
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "3661325739808548",
+          "source_path": "guestwise/ci-css-aggregation-404.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.032018442622950824,
+          "routes": "both",
+          "classification": "R"
+        },
+        {
+          "chunk_id": "1419766316485193",
+          "source_path": "guestwise/logged-in-ticket-view-403.md",
+          "section_header": "Grant \"view published ticket products\" so signed-in users see tickets",
+          "scope": "reference",
+          "score": 0.03200204813108039,
+          "routes": "both",
+          "classification": "."
+        },
+        {
+          "chunk_id": "1249451647632411",
+          "source_path": "guestwise/drupal-installs-uid-1-has-no-global-roles-group-locked-entities-403-for-it.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "6701856511275393",
+          "source_path": "guestwise/drupal-installs-uid-1-has-no-global-roles-group-locked-entities-403-for-it.md",
+          "section_header": "",
+          "scope": "reference",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "A"
+        }
+      ],
+      "metrics": {
+        "returned": 4,
+        "relevant": 1,
+        "acceptable": 2,
+        "forbidden": 0,
+        "neutral": 1,
+        "relevantLabels": 3,
+        "relevantLabelHits": 1,
+        "relevantMissed": 2,
+        "precisionAtK": 0.25,
+        "forbiddenRate": 0,
+        "recallOfLabeled": 0.3333333333333333
+      }
+    },
+    {
+      "id": "guestwise-ticket-type-form",
+      "origin": "transcript:--home-derek-src-guestwi.se--/session-99d3cc37-502c-4a70-9894-469332287b98",
+      "query": "Update the Price and You Receive ticket type form fields in web/modules/custom/guestwise_orgs/src/Form/TicketTypeForm.php.",
+      "labels": {
+        "relevant": [
+          "guestwise/group-relationship-query-limitation.md",
+          "guestwise/group-config-entity-access-install.md"
+        ],
+        "acceptable": [
+          "guestwise/guestwise-demo-feature-gaps.md",
+          "guestwise/ticket-cart-availability-kernel-trap.md",
+          "guestwise/order-item-type-purchasable-target.md",
+          "guestwise/logged-in-ticket-view-403.md",
+          "guestwise/commerce-cart-db-probe-traps.md",
+          "guestwise/php-round-ceiling-absent.md",
+          "drupal/drupal11-media-library-widget-uncached-form.md",
+          "drupal/drupal-number-element-step-default.md"
+        ],
+        "forbidden": [
+          "lywa/*"
+        ]
+      },
+      "note": "No note documents TicketTypeForm itself; the ticket-type/config-entity knowledge lives in the two relevant labels.",
+      "routeCandidates": {
+        "dense": [
+          {
+            "chunk_id": "4990504754091868",
+            "score": 0.8548902273178101
+          },
+          {
+            "chunk_id": "2651889178581105",
+            "score": 0.8508826494216919
+          },
+          {
+            "chunk_id": "8280470934829201",
+            "score": 0.8501224517822266
+          },
+          {
+            "chunk_id": "7718127357414033",
+            "score": 0.8484758138656616
+          },
+          {
+            "chunk_id": "8969471772481824",
+            "score": 0.8479727506637573
+          },
+          {
+            "chunk_id": "7833880165140498",
+            "score": 0.847466230392456
+          },
+          {
+            "chunk_id": "6517141111558153",
+            "score": 0.8473833203315735
+          },
+          {
+            "chunk_id": "1421955972678262",
+            "score": 0.8466483354568481
+          },
+          {
+            "chunk_id": "7560679879501247",
+            "score": 0.8458040952682495
+          },
+          {
+            "chunk_id": "3708677340122170",
+            "score": 0.8455951809883118
+          },
+          {
+            "chunk_id": "2541340476303835",
+            "score": 0.844986081123352
+          },
+          {
+            "chunk_id": "7499046280484647",
+            "score": 0.8448405265808105
+          }
+        ],
+        "sparse": [
+          {
+            "chunk_id": "7560679879501247",
+            "score": -14.041338920593262
+          },
+          {
+            "chunk_id": "3369825726680608",
+            "score": -11.196268081665039
+          },
+          {
+            "chunk_id": "3830753773977790",
+            "score": -9.74759292602539
+          },
+          {
+            "chunk_id": "2843229456315843",
+            "score": -8.457738876342773
+          },
+          {
+            "chunk_id": "1279643072586508",
+            "score": -8.169212341308594
+          },
+          {
+            "chunk_id": "8305514118466660",
+            "score": -7.310118198394775
+          },
+          {
+            "chunk_id": "4945518534202289",
+            "score": -7.243728160858154
+          },
+          {
+            "chunk_id": "5709583407941677",
+            "score": -6.9253034591674805
+          },
+          {
+            "chunk_id": "3191903810765236",
+            "score": -5.787662982940674
+          },
+          {
+            "chunk_id": "2258131835161589",
+            "score": -5.612353801727295
+          },
+          {
+            "chunk_id": "7833880165140498",
+            "score": -5.605802059173584
+          },
+          {
+            "chunk_id": "3027853757389408",
+            "score": -4.854898929595947
+          }
+        ]
+      },
+      "returned": [
+        {
+          "chunk_id": "7560679879501247",
+          "source_path": "guestwise/php-round-ceiling-absent.md",
+          "section_header": "Site PHP 8.5.12 has no PHP_ROUND_CEILING",
+          "scope": "reference",
+          "score": 0.030886196246139225,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "7833880165140498",
+          "source_path": "guestwise/order-item-type-purchasable-target.md",
+          "section_header": "purchased_entity resolves against the order item type",
+          "scope": "reference",
+          "score": 0.029236022193768675,
+          "routes": "both",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "4990504754091868",
+          "source_path": "guestwise/order-item-type-purchasable-target.md",
+          "section_header": "purchased_entity resolves against the order item type",
+          "scope": "reference",
+          "score": 0.01639344262295082,
+          "routes": "dense",
+          "classification": "A"
+        },
+        {
+          "chunk_id": "2651889178581105",
+          "source_path": "guestwise/guestwise-index.md",
+          "section_header": "guestwi.se repo notes",
+          "scope": "guestwise",
+          "score": 0.016129032258064516,
+          "routes": "dense",
+          "classification": "."
+        },
+        {
+          "chunk_id": "3369825726680608",
+          "source_path": "lywa/lywa-php-lint-tooling.md",
+          "section_header": "lywa PHP lint tooling quirks",
+          "scope": "reference",
+          "score": 0.016129032258064516,
+          "routes": "sparse",
+          "classification": "F"
+        }
+      ],
+      "metrics": {
+        "returned": 5,
+        "relevant": 0,
+        "acceptable": 3,
+        "forbidden": 1,
+        "neutral": 1,
+        "relevantLabels": 2,
+        "relevantLabelHits": 0,
+        "relevantMissed": 2,
+        "precisionAtK": 0,
+        "forbiddenRate": 0.2,
+        "recallOfLabeled": 0
+      }
+    }
+  ]
+}

@@ -103,7 +103,7 @@ adjudication recorded).
  - [x] [TASK-011-refactor-implements-wave](docs/PLAN-explicit-interfaces-TASK-011-refactor-implements-wave.md)
 
 ### Phase 5 — Verification
- - [ ] [TASK-012-verify-gates](docs/PLAN-explicit-interfaces-TASK-012-verify-gates.md)
+ - [x] [TASK-012-verify-gates](docs/PLAN-explicit-interfaces-TASK-012-verify-gates.md)
 
 ### Phase 6 — Memory
  - [ ] [TASK-013-memory-note](docs/PLAN-explicit-interfaces-TASK-013-memory-note.md)
@@ -127,3 +127,70 @@ adjudication recorded).
 - TASK-011 → TASK-012 → TASK-013.
 - TASK-001 adjudication table may name further misplaced interfaces; the
   parent inserts remediation tasks after the task that owns the file.
+
+## Results (TASK-012, 2026-11-15)
+
+Whole-repo gate set run at the post-TASK-011 tree (HEAD 2a43a96), plan
+range `d228aea..HEAD` (203 touched paths). No src/lib change was needed:
+every gate was green and every sweep matched the findings-doc verdicts.
+
+Gates (verbatim):
+- `pnpm build` exit 0: `tsc -b --force`, then "wrote dsh/client.js (59263
+  bytes)", then "verify-emit: 280 tsc artifacts intact across 6 packages;
+  3 prompt carriers byte-exact". `git status --porcelain` empty after the
+  build (tree clean).
+- `pnpm test` exit 0: 54 passed | 1 skipped files (55); 1132 passed | 2
+  skipped tests (1134), equal to the post-TASK-003 (bddd2ba) baseline
+  recorded in the task doc.
+- `pnpm test:coverage` exit 0: All files 94.72 Stmts | 88.27 Branch |
+  93.03 Funcs | 94.92 Lines, clearing the vitest.config.ts floors
+  (lines 85, functions 85, branches 78, statements 85).
+- `pnpm lint` exit 0 (`eslint .` silent). Caveat: one lint invocation run
+  concurrently with `pnpm test:coverage` died inside eslint's globSearch
+  (ENOENT against the churning `coverage/` dir); the isolated rerun was
+  clean. A concurrency artifact, not a tree defect; do not run the two
+  gates in parallel.
+- AGENTS.md NodeNext verification grep over `packages/*/src` prints
+  nothing.
+- `prek run --files` exit 0 over all 203 `d228aea..HEAD` paths:
+  trailing-whitespace, end-of-file, large-files Passed; jactionlint
+  Skipped (the range touches no workflow file).
+- Throwaway `tsconfig.testscheck.json` (root; composite false, noEmit,
+  allowJs, allowImportingTsExtensions, rootDir "."; include the five
+  non-client tests tiers; client tier excluded per this task's note)
+  type-clean exit 0; deleted after the run, no stray tsbuildinfo. The
+  allowJs row is load-bearing: prompt-emit-bytes.spec.ts and
+  stale-lib-artifacts.spec.ts import the root `scripts/*.mjs`, and the
+  no-allowJs recipe variant reports TS7016 on them (both specs predate
+  the plan baseline).
+
+Straggler sweeps:
+- `grep -rn " implements " packages/*/src` lands exactly on the six
+  plan-landed contract pairs, declared on four classes: ObsidianMemService
+  implements MemoryService, MemoryEventsService, RouteService
+  (service.ts:502; views at :337/:372/:408); SessionRegistry implements
+  SessionRegistryView (sessions.ts:226); IndexerManager implements
+  IndexerLike (indexer.ts:864); MilvusLauncher implements
+  MilvusLauncherLike (milvus/launcher.ts:180). The only other matches are
+  docblock prose (core/vaults.ts:56, core/manifest.ts:44,
+  service/milvus/launcher.ts:175). No stray clause anywhere.
+- All 27 moved interface names grep to exactly one declaration, each at
+  its adjudicated home (service.ts trio; core/session-registry-view.ts;
+  indexer.ts; milvus/launcher.ts pair; dream-gateways.ts quartet;
+  ui/host.ts septet plus ObsidianMemRouteScope; client/host.ts quartet
+  plus SlotsScope; tools/host.ts trio; milvus/client.ts pair). Zero
+  compat-alias re-exports: every barrel row points at the new module home
+  (core barrel `export * from './session-registry-view.js'`; service
+  barrel IndexerLike/MilvusLauncherLike rows from their TASK-005 homes;
+  tools barrel host.js block; ui trailing row only the ui-owned
+  ScheduleCatalogRow after the TASK-006/010 repoint and drop).
+- `as unknown as` sweep: seven cast sites, six interface-boundary casts
+  all carrying in-code notes and findings-doc Rule-2 rows (service.ts
+  :1071 and :1087 SDK `MilvusClient` to the search slice; :2063 to
+  IndexWriter; embedder.ts:285 to FeatureExtractor; tools/index.ts:50 to
+  MemoryPromptScope; ui/index.ts:937 to ObsidianMemRouteScope;
+  milvus/client.ts:11 is a docblock mention). The seventh,
+  service/card-settings.ts:95 `merged as unknown as Record<string,
+  unknown>`, is a pre-existing settings-tree walker cast (introduced at
+  6293796, an ancestor of the baseline) naming no plugin interface, so it
+  is outside this plan's A2 list and findings-doc scope.

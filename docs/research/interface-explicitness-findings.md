@@ -160,6 +160,61 @@ clause beyond `SessionRegistryView` remains in `packages/events`.
   passed | 1 skipped files of 55; 1132 passed | 2 skipped tests of
   1134, equal to the TASK-007 baseline), so no lib carrier moved.
 
+### TASK-009 CLOSED — the core, ui, and client class rows above (2026-11-15)
+
+No code change: the task re-verified the class inventories at the
+post-Phase-2 tree and re-probed the four remaining classes' satisfied
+sets, confirming no clause remains to add in `packages/core`,
+`packages/ui`, `packages/tools`, or `packages/client`.
+
+- Class inventory: `grep -rn "^\(export \)\?\(abstract \)\?class "
+  packages/{core,ui,tools,client}/src` returns exactly four production
+  classes: `MemoryGitError` (memory-git.ts:171), `MemoryGit`
+  (memory-git.ts:253), `RouteError` (ui/index.ts:222), and `ApiError`
+  (api.ts:56). `packages/tools/src` carries zero production classes, so
+  the tools row of the sweep is vacuous (its `ToolDefinition` and
+  `MemoryToolSpec` implementations are literals and casts, sections 2
+  and 4). No class expressions or decorators exist in the tier,
+  matching section 1's baseline method. The four packages carry zero
+  `implements` clauses; the only two textual matches (core/vaults.ts:56,
+  core/manifest.ts:44) are TASK-006 docblock prose.
+- Re-probe: the TASK-001 implements-form probe re-run over the 4 classes
+  x 186 exported interfaces (744 pairs; `ScheduleCatalogRow` is now
+  inside the 186 because TASK-004 declared it exported at
+  ui/host.ts:61). Every diagnostic lands on a pair line: 643 TS2420
+  member-missing rejections, 90 TS2559 weak-type rejections, and 8
+  TS2314 generic-type-argument rejections (`SegmentedOption<Value>` and
+  `MemoryToolSpec<V>`, the tier's only two generic interfaces, x the 4
+  classes; a bare clause cannot satisfy them); zero non-pair
+  diagnostics; scratch probe files deleted, git status empty after. The
+  satisfied set is exactly the 3 pairs the table records: `MemoryGitError`,
+  `RouteError`, and `ApiError` x `SlotSpec` (all incidental inherited
+  `Error.name`, left undeclared), and nothing else. `MemoryGit`
+  satisfies no interface: the probe rejects even `SlotSpec` with
+  "Property 'name' is missing", confirming its "none" row.
+- `SlotSpec` exclusion held per the task doc: no class in the four
+  packages declares `implements SlotSpec`. The satisfaction is only the
+  inherited `Error.name` meeting the lone required `name: string` of a
+  client card record type, not a contract any class was written against.
+- Same-file non-exported interfaces (probe-unreachable per the method)
+  read against their module's class: `RouteError` vs `RouteDeps`
+  (ui/index.ts:241), `RouteInput` (:248), `RouteAnswer` (:254, lacks
+  its `json` member), and `ScheduleRuns` (:628, lacks the `RouteRun`
+  trio); `ApiError` vs `ErrorEnvelopeBody` (api.ts:154, lacks `error`,
+  weak-type rejection). No satisfaction. The core non-exported shapes
+  (`PartBudget`, `SplitterHeader`, `Entry`, `PartBase`, `FileRule`) and
+  the client `SectionProps`/`SchedulePanelProps` share no module with
+  any of the four classes, so no clause is even expressible.
+- Line drift since the `d228aea` snapshot rows, recorded so the table
+  stays readable: `MemoryGit` 252 -> 253, `RouteError` 212 -> 222;
+  `MemoryGitError` and `ApiError` unchanged. The class-table `SlotSpec`
+  anchor (client/plugin.ts) is superseded by the TASK-004 home
+  `packages/client/src/host.ts:60`.
+- Gates at closure: build/test/lint exits 0 (verify-emit 280 artifacts,
+  `dsh/client.js` 59263 bytes unchanged, tree clean after build; 54
+  passed | 1 skipped files of 55; 1132 passed | 2 skipped tests of
+  1134, equal to the TASK-008 baseline), so no lib carrier moved.
+
 ## 2. Interface inventory with placement adjudication
 
 Answered rules: implemented (production code; test fakes excluded) in 2+ packages ->

@@ -20,7 +20,7 @@ TASK-006 prototype without a build:
 Candidate (b) changes INDEXED wake_keywords, so it needs two replay
 collections over the SAME replay notes:
 
-- Collection BASELINE: the TASK-005 replay vault indexed with shipped
+- Collection BASELINE: the TASK-003 replay vault indexed with shipped
   extraction (already built; rebuild identical if drift is suspected).
 - Collection TREATMENT: the same replay notes re-indexed into a second
   scratch milvus-lite dbPath with the harvest flag ON (via the

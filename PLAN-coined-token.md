@@ -89,6 +89,9 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 - TASK-003 → TASK-004 → TASK-005 (candidate (a), independent of (b))
 - TASK-003 → TASK-006 → TASK-007 (candidate (b), independent of (a))
 - {TASK-005, TASK-007} → TASK-008 → TASK-009 → TASK-010
+- The production-parity replay corpus built by TASK-003 is the shared
+  measurement venue for TASK-005 and TASK-007 (their production A/B
+  Parts); it is torn down only at TASK-010.
 
 ## Inserted-task log
 

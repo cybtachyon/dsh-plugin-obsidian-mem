@@ -697,3 +697,128 @@ Barrel-surface adjudications (the two questions handed to this task):
 
 Downstream: `packages/ui/lib/index.*` carriers ride this task's commit
 (the barrel emit loses the `errorEnvelope` export row; no behavior change).
+
+## 8. TASK-011 — composed Phase 2-3 end-state smell review (2026-11-15)
+
+Scope (per the 5f7b6f7 re-pin): the Phase 3 commits 0cc4b04/250a8fd/328c6db
+are docs-only, so the review subject is the CUMULATIVE code state the
+movement left: every `packages/*/src` change in `796ecef..HEAD` (the six
+Phase 2 code commits), read with fresh eyes against the same eight classes.
+Section 7 is prior art extended, not repeated: there the units were five
+placement diffs in isolation; here the unit is the composed end state.
+
+Method (fresh scans over the landed tree at HEAD, not the per-commit diffs):
+
+- Single-declaration scan: all exported `interface`/`type` names and all
+  file-private `interface`/`type` names in `packages/*/src`, sorted,
+  `uniq -d`: zero duplicates in both tiers, so no move left a residual
+  copy and no name shadowing crept in.
+- Home check: the 31 moved/renamed contract names (the three Q1 views,
+  `SessionRegistryView`, the two `*Like` views, the four dream mirrors,
+  the two SDK slices, the three tools prompt mirrors, the ten ui boundary
+  shapes, the five client host shapes, plus `MilvusProbe`) each grep to
+  exactly one declaration site, and each site is its section-2 adjudicated
+  home. Spot-checked the stays too (`MemoryToolSpec` toolkit.ts,
+  `FreshSource` toolkit.ts, `ServiceFs`/`AuditFs`/`IndexerFs`/`Embedder`
+  at their seam files, the ui private `RouteDeps`/`RouteInput`/
+  `RouteAnswer`/`ScheduleRuns`): all at home.
+- Import-churn scan: every importer of each moved name (src + both tests
+  tiers) resolves from the new home (service barrel for the Q1 views,
+  core barrel for `SessionRegistryView`, `./milvus/client.js`,
+  `./dream-gateways.js`, `./host.js` files); zero imports from an old
+  declaration module. The moved-from files carry pointer comments
+  (`prompt.ts`, `ui/index.ts` ×2, `plugin.ts`, `react.ts`,
+  `primitives.tsx`, `dream.ts`).
+- Added-lines scan over `796ecef..HEAD -- packages/**/src`: 165 added
+  non-comment lines, all type declarations, member signatures, imports,
+  barrel rows, class clauses, or closing braces; zero method bodies, zero
+  numeric literals (literal-form grep clean).
+- Coherence reads: service.ts (views at :337/:372/:408 directly above the
+  class at :500 with the cross-referencing class docblock; imports name
+  the new homes; the `setThinkShotsPerTurn` call sites at :1928/:1962 are
+  required-member calls with the nullable receiver `?.` kept); all four
+  implements sites read as intended with contract-naming docblocks
+  (`SessionRegistry implements SessionRegistryView` sessions.ts:226,
+  `ObsidianMemService implements MemoryService, MemoryEventsService,
+  RouteService` service.ts:500-502, `IndexerManager implements
+  IndexerLike` indexer.ts:864 beside its interface at :848,
+  `MilvusLauncher implements MilvusLauncherLike` launcher.ts:180 beside
+  its interface at :167); the six boundary files (tools/host.ts,
+  events/host.ts, ui/host.ts, client/host.ts, milvus/client.ts,
+  dream-gateways.ts) each open with a module docblock naming its
+  boundary role; `core` stays framework-free (the only `@deepseek-ai`
+  mentions in `packages/core/src` are "no @deepseek-ai imports" doc
+  claims); `SessionRegistryView` (core/session-registry-view.ts) imports
+  nothing.
+
+Class-by-class adjudications (composed end state):
+
+- **Multiple Sources of Truth** — WAIVED. The two-tier duplicate-name
+  scan is zero, so each contract has exactly one declaration site at its
+  adjudicated home; barrels re-export from the new homes only
+  (`IndexerLike`/`MilvusLauncherLike` are the section-7 KEEP rows). The
+  `config.budgets` object literal repeated across `MemoryService` and
+  `MemoryEventsService` is per-consumer projection narrowing pinned to
+  the one `implements` clause (section 7, unchanged). The host-agent
+  mirror pair `LiveAgent` (events/host.ts) vs `DreamAgentHandle`
+  (service/dream-gateways.ts) mirrors the same host object family through
+  disjoint member slices in two packages; the shared-home alternative
+  (service, since events → service is allowed) would widen events'
+  coupling for zero drift protection; the per-package host-slice canon of
+  the section-6 logger precedent governs.
+- **Duplicate Code** — WAIVED. The added-lines scan adds zero method
+  bodies across the whole movement; every new executable artifact is a
+  type-level declaration or a repoint. The five `node*Fs` literals stay
+  near-identical by the section-4 A3 answer (each is one module's narrow
+  fs slice; convergence was explicitly declined).
+- **Bloaters** — WAIVED. service.ts nets -24 lines inside the movement
+  range (three views joined in TASK-002; `SessionRegistryView`,
+  `IndexerLike`, `MilvusLauncherLike` left in TASK-003/005), landing at
+  the 2240 section-7 recorded; ui/index.ts nets -40 to 952. No class or
+  file gained a second responsibility from the moves.
+- **Data Clumps** — WAIVED. No new parameter lists exist in the added
+  lines. `ScheduleCatalogRow`/`ScheduleCreateBody` travel inside
+  `ScheduleGateway`'s member signatures in ui/host.ts (the recorded
+  scope-payload rule); `IndexChunkRow`/`RawSearchRow`/
+  `SearchRouteDispatch` stayed with their producing modules and are
+  type-imported by milvus/client.ts (no runtime edge under
+  `verbatimModuleSyntax`). The class-private inline logger type at
+  service.ts:532 is a third per-package logger slice beside `HookLogger`
+  and `RouteLogger`; pre-existing, class-private, recorded, untouched.
+- **Shotgun Edits** — WAIVED. Re-pinned to the end state: one home per
+  contract means any future change to a moved contract touches exactly
+  its declaring home plus its direct consumers, the shape the section-2
+  adjudication selected for.
+- **Feature Envy** — WAIVED. No behavior moved anywhere in the range; the
+  boundary files declare no code paths.
+- **Magic Numbers** — CLEAN. Zero numeric literals in the 165 added
+  non-comment src lines of the whole range.
+- **Overengineering** — WAIVED. The four files the plan created
+  (session-registry-view.ts, dream-gateways.ts, ui/host.ts,
+  client/host.ts) are type-only by the answered questionnaire (Q1's
+  direction exception; Q2's boundary-file mandate), each consumed by
+  every name it exports. The lone dead-surface find of the composed
+  state, the `errorEnvelope` barrel export, was already RESOLVED by
+  section 7; a fresh zero-consumer grep over src, both tests tiers, and
+  the two dsh artifacts re-confirms the export row stayed deleted and
+  finds no successor.
+
+Composed-state coherence notes (no action):
+
+- The ui and client boundary files each import `Context` from cordis for
+  their scope aliases (`ObsidianMemRouteScope`, `SlotsScope`); that is
+  the host framework boundary, allowed for mounted rows and for the
+  tsc-built client source tier.
+- The client deep-imports the service module homes for DTO types the
+  service barrel does not publish (`service/lib/audit.js`,
+  `service/lib/dream.js`, `service/lib/search.js` at api.ts:22-25).
+  Pre-existing, relative paths, in the plan's "used, not implemented,
+  stays with the producer" lane; the section-7 barrel analysis (bare
+  published consumers) does not apply to it.
+- `AuditView` (audit.ts:77) is a `typeof AUDIT_VIEWS[number]` union
+  alias, not an interface; outside the implements rule.
+
+Outcome: zero code changes from this review; the composed end state
+passes all eight classes as WAIVED/CLEAN, with the two section-7
+resolutions (`errorEnvelope` drop, logger-slice mirrors) re-confirmed.
+Gates re-run at this tree unchanged (docs-only commit; see commit record).

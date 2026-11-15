@@ -100,7 +100,7 @@ adjudication recorded).
 
 ### Phase 4 — Refactor reviews
  - [x] [TASK-010-refactor-placement](docs/PLAN-explicit-interfaces-TASK-010-refactor-placement.md)
- - [ ] [TASK-011-refactor-implements-wave](docs/PLAN-explicit-interfaces-TASK-011-refactor-implements-wave.md)
+ - [x] [TASK-011-refactor-implements-wave](docs/PLAN-explicit-interfaces-TASK-011-refactor-implements-wave.md)
 
 ### Phase 5 — Verification
  - [ ] [TASK-012-verify-gates](docs/PLAN-explicit-interfaces-TASK-012-verify-gates.md)

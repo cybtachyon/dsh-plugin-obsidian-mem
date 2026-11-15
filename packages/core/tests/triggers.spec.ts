@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MILVUS_ARRAY_CAPACITIES, MILVUS_ARRAY_ELEMENT_MAX_LENGTHS } from '../src/constants.ts'
-import { extractTriggers, normalizeExtension } from '../src/triggers.ts'
+import { extractTriggers, harvestTokenCandidates, normalizeExtension } from '../src/triggers.ts'
 
 /**
  * Trigger-heuristic spec for the core module TASK-023 depends on:
@@ -327,6 +327,119 @@ describe('wake_keywords: Han run harvest (TASK-017)', () => {
     // byte-identical to the pre-Task-017 output.
     expect(found).toEqual(['drupal', 'route', 'normalizer', 'on', 'ajax', 'subpaths'])
     expect(found.every((keyword) => !/\p{Script=Han}/u.test(keyword))).toBe(true)
+  })
+})
+
+describe('wake_keywords: token-shaped harvest (TASK-006 candidate (b) EXPERIMENT)', () => {
+  // The fixtures ride the documented shape: letter-led, 16..64 chars,
+  // letters plus digits, inside the wakeKeywords 64-char element cap.
+  const TOKEN = 'abcdefghij123456' // exactly 16
+  const SHORT = 'abcdefghij12345' // 15, one under the floor
+
+  function keywordsOn(text: string, noteMeta?: Record<string, unknown>): string[] {
+    return extractTriggers({
+      sectionText: text,
+      filePath: 'notes/a.md',
+      harvestTokenKeywords: true,
+      ...(noteMeta ? { noteMeta } : {}),
+    }).wake_keywords
+  }
+
+  it('harvests letter-led mixed alphanumerics at the 16 and 64 bounds and nothing narrower', () => {
+    const at64 = `${'a'.repeat(63)}1`
+    const at65 = `${'a'.repeat(64)}1`
+
+    const found = harvestTokenCandidates(
+      [TOKEN, SHORT, at64, at65, TOKEN].join(' '),
+    )
+
+    expect(found).toEqual([TOKEN, at64])
+  })
+
+  it('rejects digit-led runs and letter-only runs of any length (digit requirement)', () => {
+    const digitLed = `1${TOKEN.slice(0, -1)}` // 16 chars, digit-led
+    const letterOnly = 'abcdefghijklmno' + 'pqrst' // 20 chars, no digit
+
+    const found = harvestTokenCandidates(`${digitLed} ${letterOnly} ${'1'.repeat(20)}`)
+
+    expect(found).toEqual([])
+  })
+
+  it('bounds runs with the same [\\p{L}\\p{N}] token logic: glued alphanumerics are one run, punctuation and _ - are boundaries', () => {
+    // Punctuation-adjacent: the run is exactly the token.
+    expect(harvestTokenCandidates('reset --hard abcdefghij123456, done')).toEqual([TOKEN])
+    // Hyphen and underscore are not token characters either; the two
+    // separated copies dedupe to one.
+    expect(harvestTokenCandidates('build abcdefghij123456-x and abcdefghij123456_y')).toEqual([TOKEN])
+    // Glued: only the maximal run can match the shape; the inner 16-char
+    // token substring is never harvested on its own.
+    expect(harvestTokenCandidates('preabcdefghij123456 and abcdefghij123456post')).toEqual([
+      'preabcdefghij123456',
+      'abcdefghij123456post',
+    ])
+    expect(harvestTokenCandidates(SHORT)).toEqual([])
+  })
+
+  it('lowercases harvested runs (stored wake keys are lowercase)', () => {
+    expect(harvestTokenCandidates('ABCDEFGHIJ123456')).toEqual([TOKEN])
+  })
+
+  it('harvests a body-only token into wake_keywords when the flag is on, and not by default', () => {
+    const text = 'The rollout pinned the build at commit membench1794730202835w1 after the flake hunt.'
+
+    // The filePath is notes/a.md: the slug base 'a' is filtered at the
+    // length floor, so the token is the only wake entry.
+    expect(keywordsOn(text)).toEqual(['membench1794730202835w1'])
+    expect(keywords(text)).not.toContain('membench1794730202835w1')
+  })
+
+  it('leaves the shipped extraction byte-identical when the flag is OFF', () => {
+    const tokenText = 'See membench1794730202835w1 and `d2b43d9e1f2a3b4c5d6e7f8091a2b3c4d5e6f7a8`.\n\n## Why\n'
+    const shapeText = 'plain prose with a1b2 hash, 记忆, and a run.\n\n```ts\nconst x = 1\n```'
+
+    for (const text of [tokenText, shapeText]) {
+      const shipped = extractTriggers({ sectionText: text, filePath: 'notes/a.md' })
+      // Omitted and explicit false are the shipped call shape everywhere.
+      expect(extractTriggers({ sectionText: text, filePath: 'notes/a.md', harvestTokenKeywords: false }))
+        .toEqual(shipped)
+    }
+
+    // A text carrying no token-shaped run: ON returns the shipped row,
+    // every column (this is the indexer's call with the flag it never sets).
+    const shapeOff = extractTriggers({ sectionText: shapeText, filePath: 'notes/a.md' })
+    const shapeOn = extractTriggers({ sectionText: shapeText, filePath: 'notes/a.md', harvestTokenKeywords: true })
+    expect(shapeOn).toEqual(shapeOff)
+
+    // The token fixture: the shipped wake array is pinned without the
+    // tokens; ON keeps the other columns equal and appends the harvest.
+    const tokenOff = extractTriggers({ sectionText: tokenText, filePath: 'notes/a.md' })
+    const tokenOn = extractTriggers({ sectionText: tokenText, filePath: 'notes/a.md', harvestTokenKeywords: true })
+    expect(tokenOff.wake_keywords).toEqual([])
+    expect(tokenOn.trigger_extensions).toEqual(tokenOff.trigger_extensions)
+    expect(tokenOn.trigger_frameworks).toEqual(tokenOff.trigger_frameworks)
+    expect(tokenOn.wake_keywords).toEqual([
+      'membench1794730202835w1',
+      'd2b43d9e1f2a3b4c5d6e7f8091a2b3c4d5e6f7a8',
+    ])
+  })
+
+  it('lands the harvest after the Han runs and cuts it first at the wakeKeywords capacity', () => {
+    const cap = MILVUS_ARRAY_CAPACITIES.wakeKeywords
+    // 95 frontmatter words fill the column before the harvest path runs;
+    // the Han run lands in the last surviving slot and the token dies at
+    // the cap. (filePath notes/a.md contributes no slug word: the base
+    // 'a' is filtered at the length floor.)
+    const meta = { keywords: Array.from({ length: cap - 1 }, (_, i) => `keyword ${i}`) }
+    const text = 'plain prose 记忆 membench1794730202835w1'
+
+    const found = keywordsOn(text, meta)
+
+    expect(found).toHaveLength(cap)
+    expect(found[cap - 1]).toBe('记忆')
+    expect(found).not.toContain('membench1794730202835w1')
+    // With room, the same token lands last.
+    const roomy = keywordsOn('plain prose 记忆 membench1794730202835w1')
+    expect(roomy).toEqual(['记忆', 'membench1794730202835w1'])
   })
 })
 

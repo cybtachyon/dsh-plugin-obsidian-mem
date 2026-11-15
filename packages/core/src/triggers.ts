@@ -35,6 +35,15 @@ export interface TriggerInput {
   filePath: string
   /** Framework labels from the workspace manifest; applied only when the section text names them. */
   manifestVocabulary?: TriggerVocabulary
+  /**
+   * EXPERIMENT (PLAN-coined-token TASK-006, candidate (b)): also harvest
+   * token-shaped high-entropy alphanumerics (see
+   * harvestTokenCandidates) from the section text into wake_keywords.
+   * Default OFF: the shipped extraction is byte-identical unless a caller
+   * opts in, and the service indexer never sets it. Its verdict is
+   * findings doc §8(b) and TASK-009 decides whether it ships.
+   */
+  harvestTokenKeywords?: boolean
 }
 
 /** Workspace-manifest signals the heuristics may consult. */
@@ -236,9 +245,32 @@ const KEYWORD_EDGES = /^[\s"'`([{:;,.!?—-]+|[\s"'`)\]}:;,.!?—-]+$/g
 // token can only match a chunk that stores the run itself.
 const HAN_RUN = /[\p{Script=Han}]+/gu
 
+// One maximal alphanumeric run of the chunk text (TASK-006 candidate (b)
+// experiment). The class is the SAME [\p{L}\p{N}] token logic as the
+// identifier guards in wordPresent and INLINE_PATH, so a run is bounded
+// exactly where those boundaries deny a token embedded in prose.
+const ALNUM_RUN = /[\p{L}\p{N}]+/gu
+
 // Wake-keyword shape bounds: 8 words caps runaway sentences, and 64 chars
 // is the schema element cap (MILVUS_ARRAY_ELEMENT_MAX_LENGTHS repeats it).
 const MAX_WAKE_KEYWORD_WORDS = 8
+
+// TOKEN_KEYWORD_MIN_LENGTH is the token-shape lower bound: measured probe
+// tokens run 26 chars up and no ordinary word comes near 16 (the number
+// the bench-local tokenShaped copies already use, see
+// harvestTokenCandidates for the three-copies note).
+const TOKEN_KEYWORD_MIN_LENGTH = 16
+
+// TOKEN_KEYWORD_MAX_LENGTH is the token-shape upper bound, the same
+// wakeKeywords element cap isUsableKeyword and capColumn enforce; reading
+// the constant keeps one number even though the legality gate alone would
+// already drop a longer key.
+const TOKEN_KEYWORD_MAX_LENGTH = MILVUS_ARRAY_ELEMENT_MAX_LENGTHS.wakeKeywords
+
+// A token shape carries a digit alongside its letters; pure-letter runs are
+// ordinary long words, which belong to the header/emphasis sources, not to
+// this harvest.
+const HAS_DIGIT = /\p{N}/u
 
 /**
  * WAKE_KEYWORD_MIN_LENGTH is the shortest term the legality gate accepts:
@@ -307,8 +339,10 @@ const LED_BY_LETTER = /^\p{L}/u
  * prepends; text signals still contribute wake keywords. Order is
  * deterministic: frontmatter and file-name words first, then
  * fence/inline/manifest/header/emphasis/marker discovery order, then
- * the text's maximal Han runs, deduplicated, lowercased,
- * legality-filtered, capped.
+ * the text's maximal Han runs, then (EXPERIMENT, opt-in through
+ * `harvestTokenKeywords`, default OFF) the token-shaped alphanumerics
+ * harvested from the text, deduplicated, lowercased, legality-filtered,
+ * capped.
  */
 export function extractTriggers(input: TriggerInput): Triggers {
   const meta = input.noteMeta ?? {}
@@ -318,7 +352,7 @@ export function extractTriggers(input: TriggerInput): Triggers {
   return {
     trigger_extensions: extractExtensions(meta, text, input.filePath),
     trigger_frameworks: extractFrameworks(meta, text, manifestFrameworks),
-    wake_keywords: extractWakeKeywords(meta, text, input.filePath),
+    wake_keywords: extractWakeKeywords(meta, text, input.filePath, input.harvestTokenKeywords === true),
   }
 }
 
@@ -393,6 +427,15 @@ function extractFrameworks(
 // words present in the text, then the chunk text's maximal Han runs
 // (TASK-017: the analyzer stores and gates Han by maximal runs, so the
 // runs must be stored to keep zh rows reachable through the wake gate).
+// Last come the token-shaped alphanumerics harvested from the text, only
+// when harvestTokenKeywords is on (TASK-006 candidate (b) EXPERIMENT).
+// The harvest lands LAST, after the Han runs, on purpose:
+// the precedent is that each added harvest source lands behind everything
+// already stored so the append-then-capColumn order decides what dies
+// first at the 96 capacity, and the experimental harvest must be that
+// first casualty, never an eviction of an author or Han source. Tokens
+// that duplicate an earlier source (a token in the file-name slug keeps
+// its slug slot) dedupe away.
 // The file-name slug carries the author's own title words (memory_write
 // slugs index_title into the filename), so a chunk whose only wake
 // signals were generic house-format labels still surfaces its topic;
@@ -402,6 +445,7 @@ function extractWakeKeywords(
   meta: Record<string, unknown>,
   text: string,
   filePath: string,
+  harvestTokenKeywords: boolean,
 ): string[] {
   const keywords: string[] = frontmatterList(meta['keywords']).map(normalizePhrase)
   keywords.push(...fileNameWords(filePath))
@@ -435,7 +479,57 @@ function extractWakeKeywords(
       usable.push(run)
     }
   }
+  // EXPERIMENT (TASK-006 candidate (b)), flagged OFF by default in
+  // extractTriggers: append the harvested token-shaped runs after the Han
+  // runs (their documented death-first slot) and pass every one through
+  // isUsableKeyword, the ONE legality gate. The harvest predicate is
+  // already stricter than the legality gate (digit requirement), so this
+  // filter is belt-and-braces; it stays because legality has one home.
+  if (harvestTokenKeywords) {
+    for (const candidate of harvestTokenCandidates(text)) {
+      if (isUsableKeyword(candidate)) {
+        usable.push(candidate)
+      }
+    }
+  }
   return capColumn(dedupe(usable), 'wakeKeywords')
+}
+
+/**
+ * HarvestTokenCandidates returns the token-shaped alphanumerics of a
+ * section text: every maximal [\p{L}\p{N}] run, lowercased, that is
+ * letter-led (the LED_BY_LETTER rule), between TOKEN_KEYWORD_MIN_LENGTH
+ * and TOKEN_KEYWORD_MAX_LENGTH (16 to 64) characters, and carries at
+ * least one digit. Deduplicated, first-occurrence order. This is the
+ * core-side prototype of candidate (b) (PLAN-coined-token TASK-006):
+ * machine-coined high-entropy stamps (commit-hash-like strings) that sit
+ * only in body prose, the one token location the file-name slug path
+ * misses (findings doc §6); a harvested token joins wake_keywords and can
+ * wake the chunk only when the query is or contains that token.
+ *
+ * The stricter-than-legality shape (the digit requirement and the 16
+ * floor) lives HERE, never in isUsableKeyword, which every candidate
+ * still passes at the wake-assembly site. Three deliberate copies of this
+ * shape exist until TASK-009 decides their single landing home: this
+ * production-tier one, the bench-local tokenShaped in
+ * packages/service/tests/integration/coined-token-recall.live.test.ts,
+ * and the scripts/eval/recall-eval.mjs copy; core imports nothing from
+ * either test tier.
+ */
+export function harvestTokenCandidates(text: string): string[] {
+  const candidates: string[] = []
+  for (const [run] of text.matchAll(ALNUM_RUN)) {
+    const candidate = run.toLowerCase()
+    if (candidate.length < TOKEN_KEYWORD_MIN_LENGTH
+      || candidate.length > TOKEN_KEYWORD_MAX_LENGTH) {
+      continue
+    }
+    if (!LED_BY_LETTER.test(candidate) || !HAS_DIGIT.test(candidate)) {
+      continue
+    }
+    candidates.push(candidate)
+  }
+  return dedupe(candidates)
 }
 
 // Splits the note's file name (minus ".md") into alphanumeric words: the
@@ -507,11 +601,12 @@ function normalizePhrase(raw: string): string {
 /**
  * IsUsableKeyword is the ONE legality gate every wake candidate passes,
  * whichever path harvested it (frontmatter, file name, header, emphasis,
- * intent marker, Han run). Exported so external merges (the service
- * LlmRefiner) run endpoint vocabulary through this same gate, never a
- * second one. A keyword must be at least 2 chars, at most the
- * schema element cap, and few enough words to behave like a keyword, not a
- * sentence; must not be a generic house-format label (the TASK-001 audit
+ * intent marker, Han run, TASK-006 token harvest). Exported so external
+ * merges (the service LlmRefiner) run endpoint vocabulary through this
+ * same gate, never a second one. A keyword must be at least 2 chars, at
+ * most the schema element cap, and few enough words to behave like a
+ * keyword, not a sentence; must not be a generic house-format label (the
+ * TASK-001 audit
  * showed those dominating the corpus wake vocabulary); must not be entirely
  * Han function-word characters (the TASK-017 Han harvest mirrors the
  * analyzer-strip's whole-run noise rule); must open with a letter, balance

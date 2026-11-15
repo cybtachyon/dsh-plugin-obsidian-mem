@@ -29,6 +29,15 @@ export interface TriggerInput {
     filePath: string;
     /** Framework labels from the workspace manifest; applied only when the section text names them. */
     manifestVocabulary?: TriggerVocabulary;
+    /**
+     * EXPERIMENT (PLAN-coined-token TASK-006, candidate (b)): also harvest
+     * token-shaped high-entropy alphanumerics (see
+     * harvestTokenCandidates) from the section text into wake_keywords.
+     * Default OFF: the shipped extraction is byte-identical unless a caller
+     * opts in, and the service indexer never sets it. Its verdict is
+     * findings doc §8(b) and TASK-009 decides whether it ships.
+     */
+    harvestTokenKeywords?: boolean;
 }
 /** Workspace-manifest signals the heuristics may consult. */
 export interface TriggerVocabulary {
@@ -58,10 +67,34 @@ export declare const WAKE_KEYWORD_MIN_LENGTH = 2;
  * prepends; text signals still contribute wake keywords. Order is
  * deterministic: frontmatter and file-name words first, then
  * fence/inline/manifest/header/emphasis/marker discovery order, then
- * the text's maximal Han runs, deduplicated, lowercased,
- * legality-filtered, capped.
+ * the text's maximal Han runs, then (EXPERIMENT, opt-in through
+ * `harvestTokenKeywords`, default OFF) the token-shaped alphanumerics
+ * harvested from the text, deduplicated, lowercased, legality-filtered,
+ * capped.
  */
 export declare function extractTriggers(input: TriggerInput): Triggers;
+/**
+ * HarvestTokenCandidates returns the token-shaped alphanumerics of a
+ * section text: every maximal [\p{L}\p{N}] run, lowercased, that is
+ * letter-led (the LED_BY_LETTER rule), between TOKEN_KEYWORD_MIN_LENGTH
+ * and TOKEN_KEYWORD_MAX_LENGTH (16 to 64) characters, and carries at
+ * least one digit. Deduplicated, first-occurrence order. This is the
+ * core-side prototype of candidate (b) (PLAN-coined-token TASK-006):
+ * machine-coined high-entropy stamps (commit-hash-like strings) that sit
+ * only in body prose, the one token location the file-name slug path
+ * misses (findings doc §6); a harvested token joins wake_keywords and can
+ * wake the chunk only when the query is or contains that token.
+ *
+ * The stricter-than-legality shape (the digit requirement and the 16
+ * floor) lives HERE, never in isUsableKeyword, which every candidate
+ * still passes at the wake-assembly site. Three deliberate copies of this
+ * shape exist until TASK-009 decides their single landing home: this
+ * production-tier one, the bench-local tokenShaped in
+ * packages/service/tests/integration/coined-token-recall.live.test.ts,
+ * and the scripts/eval/recall-eval.mjs copy; core imports nothing from
+ * either test tier.
+ */
+export declare function harvestTokenCandidates(text: string): string[];
 /**
  * NormalizeExtension renders ".ts", "ts", ".TS ", and " .tsx" to one dotted
  * lowercase form, and returns null for anything left of that. It defines the
@@ -73,11 +106,12 @@ export declare function normalizeExtension(raw: string): string | null;
 /**
  * IsUsableKeyword is the ONE legality gate every wake candidate passes,
  * whichever path harvested it (frontmatter, file name, header, emphasis,
- * intent marker, Han run). Exported so external merges (the service
- * LlmRefiner) run endpoint vocabulary through this same gate, never a
- * second one. A keyword must be at least 2 chars, at most the
- * schema element cap, and few enough words to behave like a keyword, not a
- * sentence; must not be a generic house-format label (the TASK-001 audit
+ * intent marker, Han run, TASK-006 token harvest). Exported so external
+ * merges (the service LlmRefiner) run endpoint vocabulary through this
+ * same gate, never a second one. A keyword must be at least 2 chars, at
+ * most the schema element cap, and few enough words to behave like a
+ * keyword, not a sentence; must not be a generic house-format label (the
+ * TASK-001 audit
  * showed those dominating the corpus wake vocabulary); must not be entirely
  * Han function-word characters (the TASK-017 Han harvest mirrors the
  * analyzer-strip's whole-run noise rule); must open with a letter, balance

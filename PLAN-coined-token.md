@@ -71,7 +71,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ### Phase 3 — candidate (b): high-entropy wake keywords
 
-- [ ] [TASK-006-prototype-token-extraction](docs/PLAN-coined-token-TASK-006-prototype-token-extraction.md)
+- [x] [TASK-006-prototype-token-extraction](docs/PLAN-coined-token-TASK-006-prototype-token-extraction.md)
 - [ ] [TASK-007-measure-token-extraction](docs/PLAN-coined-token-TASK-007-measure-token-extraction.md)
 
 ### Refactor
@@ -95,6 +95,34 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Inserted-task log
 
+- TASK-006 COMPLETE (2026-11-15, prototype + offline replay, no live tier):
+  candidate (b) prototyped in `packages/core/src/triggers.ts` as
+  `harvestTokenCandidates` (maximal `[\p{L}\p{N}]` runs, lowercased,
+  letter-led, 16..64 chars, carrying a digit; stricter-than-legality rules
+  live in the harvest path only, `isUsableKeyword` untouched and still the
+  ONE gate every candidate passes) plus the `TriggerInput` flag
+  `harvestTokenKeywords` (default OFF; grep-verified no `packages/*/src`
+  reference outside `triggers.ts`, shipped extraction byte-identical,
+  pinned by an OFF byte-identity test; the shape's three deliberate copies
+  await TASK-009's single-home decision). Order decision: harvested tokens
+  append AFTER the Han runs, the death-first slot at the 96 capacity
+  (pinned by a capacity-order test). Offline replay (read-only in-process
+  pass over `/home/derek/.dsh/obsidian-mem`, indexer-identical enumeration,
+  heuristic tier only; 181 discovered, 145 indexed, 36 archived, 273
+  chunks): zero-wake 0/0, mean wake 6.9670 to 6.9744, max 32/32, chunks at
+  the 96 cap 0/0, distinct wake vocabulary 729 to 731, 2 chunks gained a
+  harvested token. HEADLINE for candidate (b)'s practical value: the real
+  corpus barely contains the population. 51,534 alnum runs, 445
+  occurrences (310 distinct) at 16+ chars, exactly TWO shaped:
+  `test18590756event` (Drupal kernel-test table prefix) and
+  `vNc486yldckda21h` (Storybook CSS-modules hash), both incidental
+  machine-minted strings; 308 letter-led no-digit; zero 16..64 hex-like
+  runs (the vault cites 7-char short SHAs, under the floor). Candidate (b)
+  costs nothing and buys nothing on this vault's natural traffic; only the
+  synthetic body-only-token probe (TASK-007's venue) can show an effect.
+  All numbers in findings §8(b). Gates: build 264 artifacts tree clean
+  with core lib carriers same-commit, offline tests green (triggers spec
+  39), lint green, prek green.
 - TASK-005 RESULT (2026-11-15, one RUN_LIVE invocation, 12 passed, in-file
   VITEST_EXIT=0, stamp 1794730202835): candidate (a) measured at unchanged
   knobs; both tables and the per-variant verdicts land in

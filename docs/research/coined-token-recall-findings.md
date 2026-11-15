@@ -448,9 +448,72 @@ kept moving after the baseline snapshot. This does not touch the A/B above
 (all comparisons are same-session same-server), but the committed baseline is
 aging: a label refresh belongs to the parent, not to this task.
 
-TASK-007 (candidate (b), token extraction into wake_keywords on the replay
-venue): placeholder. Measured values land here. Section 6 scopes (b) to
-body-only tokens: the file-slug path already carries title and filename tokens.
+### (b) token-shape wake harvest — prototype landed, offline replay measured (TASK-006, 2026-11-15); TASK-007 adds the live measurement under this block
+
+Prototype (this commit, `feat(core):` EXPERIMENT): `packages/core/src/triggers.ts`
+gains `harvestTokenCandidates(text)` and an opt-in `TriggerInput` field
+`harvestTokenKeywords` (default OFF; the service indexer never sets it,
+grep-verified: no `packages/*/src` reference outside `triggers.ts`).
+Harvest shape: maximal `[\p{L}\p{N}]` runs (the same token logic as the
+`wordPresent`/`INLINE_PATH` identifier guards), lowercased, letter-led,
+16..64 chars, carrying a digit; stricter-than-legality rules live in the
+harvest path only, every candidate still passes `isUsableKeyword`, the ONE
+legality gate. The three deliberate copies of the shape (this core one,
+bench-local `tokenShaped` in
+`packages/service/tests/integration/coined-token-recall.live.test.ts`, and
+`scripts/eval/recall-eval.mjs`) await TASK-009's single-home decision.
+Order decision, documented in the `extractWakeKeywords` docblock: harvested
+tokens append LAST, after the Han runs, so append-then-capColumn gives them
+the death-first slot at the 96 capacity; no author or Han source is ever
+evicted by the harvest. Tests: predicate accept/reject (letter-led, digit,
+15/16/64/65, glued-vs-punctuation boundaries), body-only-token fixture,
+OFF-flag byte-identity (same input, shipped output), capacity-order
+(Han run survives the cap slot, token dies).
+
+Offline replay (read-only in-process pass over `/home/derek/.dsh/obsidian-mem`
+with throwaway `/tmp/task006-replay/replay.mjs`, heuristic tier only, no
+LLM, no embedder, no Milvus, no sidecar touches; indexer-identical
+enumeration: walk minus dot-dirs/dotfiles/reserved names, archived notes
+skipped, `chunkMarkdown` on the raw file text, 128-chunk slice, `note.raw`
+as `noteMeta`). Snapshot: 181 discovered, 145 indexed files (36 archived),
+273 chunks (the live vault keeps drifting; TASK-005's snapshot found 194).
+
+| metric (273 chunks) | harvest OFF | harvest ON |
+| --- | --- | --- |
+| chunks with 0 wake keywords | 0 | 0 |
+| wake-array size mean / max | 6.9670 / 32 | 6.9744 / 32 |
+| chunks at the 96 capacity | 0 | 0 |
+| distinct wake vocabulary | 729 | 731 |
+| chunks with >=1 harvest candidate (predicate) | n/a | 2 |
+| chunks whose wake array gained a token (after legality, dedupe, cap) | n/a | 2 |
+
+Headline, stated plainly: the real corpus almost does not contain the
+candidate (b) population. Across 51,534 maximal `[\p{L}\p{N}]` runs in the
+replayed chunk texts (a second read-only pass), 445 occurrences (310
+distinct) are 16+ chars, and only TWO distinct runs carry the token shape:
+`test18590756event` (a Drupal kernel-test table prefix, inside backticks in
+`drupal/kernel-test-minted-field-schema.md`) and `vNc486yldckda21h` (a
+Storybook CSS-modules class hash in `guestwise/theme-playwright-harness.md`)
+. Neither is a coined token anyone meant to recall; both are incidental
+machine-minted strings. The rest of the 16+ population is 308 letter-led
+runs WITHOUT a digit (identifiers, long compounds), 0 digit-led runs with
+digits, and 0 hex-like 16..64-char runs: the vault's commit references are
+7-char short SHAs, below the 16 floor, so the expected commit-hash-like
+population does not exist in this corpus at all. Consequences: ON costs
+nothing measurable (wake vocabulary +2 of 729, no zero-wake or capacity
+movement, max array 32 against a 96 cap so capacity interference is
+structurally absent here), and ON buys nothing on natural traffic either,
+because a harvested token helps only when the query is or contains that
+token (§4 verdict scope: body-prose-only tokens; the file-slug path already
+carries title/filename tokens). Candidate (b)'s practical value on THIS
+vault is therefore ~zero; its only case worth measuring is the synthetic
+body-only-token note, which is exactly TASK-007's live venue probe.
+
+Gates for this task: `pnpm build` verify-emit 264 artifacts, tree clean
+with the `packages/core/lib/triggers.*` carriers committed in the same
+commit; offline `pnpm test` green (core triggers spec 39 passed inside);
+`pnpm lint` green; `prek run --files` green. No live-tier run (TASK-007
+owns it). Live vault untouched: reads only.
 
 ## 9. Gate record (this task)
 

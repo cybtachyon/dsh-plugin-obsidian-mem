@@ -38,10 +38,7 @@
  * @module dsh-plugin-obsidian-mem/ui
  */
 import type { Context } from '@deepseek-ai/cordis';
-import type { CardSettingsPatch, CardSettingsView, ObsidianMemStatus, VaultAddRequest, VaultEntry } from '../../service/lib/index.js';
-import type { AuditReport, AuditRequest } from '../../service/lib/audit.js';
-import type { DreamEngineResult, DreamRequest } from '../../service/lib/dream.js';
-import type { MemorySearchResult, SearchRequest } from '../../service/lib/search.js';
+import type { ObsidianMemStatus, RouteService } from '../../service/lib/index.js';
 /** The methods the route template dispatches. */
 export type RouteMethod = 'GET' | 'POST' | 'DELETE';
 /** RouteContract is one line of the card-facing API contract TASK-051 fetches against. */
@@ -132,23 +129,6 @@ export interface WebServerRoute {
     readonly path: string;
     readonly name: string;
     handler(req: IncomingLike, res: OutgoingLike): void | Promise<void>;
-}
-/**
- * RouteService is the seam slice the routes call. Declared here so the card
- * API is testable against a fake and the real `ObsidianMemService` only has
- * to keep satisfying it structurally.
- */
-export interface RouteService {
-    status(): ObsidianMemStatus;
-    listVaults(): VaultEntry[];
-    addVault(request: VaultAddRequest): VaultEntry;
-    removeVault(path: string): Promise<void>;
-    cardSettings(): CardSettingsView;
-    updateCardSettings(patch: CardSettingsPatch): Promise<CardSettingsView>;
-    resetCardSettings(): Promise<CardSettingsView>;
-    audit(request?: AuditRequest): Promise<AuditReport>;
-    dream(request?: DreamRequest): Promise<DreamEngineResult>;
-    search(request: SearchRequest): Promise<MemorySearchResult[]>;
 }
 /** RouteLogger is the named-logger slice the routes log failures through. */
 export interface RouteLogger {

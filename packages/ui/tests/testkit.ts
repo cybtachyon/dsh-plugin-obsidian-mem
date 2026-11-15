@@ -11,10 +11,10 @@
  */
 
 import { Buffer } from 'node:buffer'
-import type { IncomingLike, OutgoingLike, RouteService, ScheduleGateway, WebServerRoute } from '../src/index.ts'
+import type { IncomingLike, OutgoingLike, ScheduleGateway, WebServerRoute } from '../src/index.ts'
 import { ROUTES } from '../src/index.ts'
 import { GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
-import type { CardEditablePartial, CardSettingsPatch, CardSettingsView, ObsidianMemStatus, VaultEntry } from '../../service/lib/index.js'
+import type { CardEditablePartial, CardSettingsPatch, CardSettingsView, ObsidianMemStatus, RouteService, VaultEntry } from '../../service/lib/index.js'
 import type { AuditReport, AuditRequest } from '../../service/lib/audit.js'
 import type { DreamEngineResult, DreamRequest, DreamRunSummary } from '../../service/lib/dream.js'
 import type { MemorySearchResult, SearchRequest } from '../../service/lib/search.js'

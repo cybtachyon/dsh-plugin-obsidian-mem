@@ -24,9 +24,10 @@
 import { randomUUID } from 'node:crypto'
 import { approxTokens, wrapRecalled } from '../../core/lib/index.js'
 import { describeError } from '../../service/lib/errors.js'
+import type { MemoryEventsService } from '../../service/lib/index.js'
 import { IndexOfflineError } from '../../service/lib/search.js'
 import type { MemorySearchResult } from '../../service/lib/search.js'
-import type { HookLogger, LiveAgent, MemoryEventsService } from './host.js'
+import type { HookLogger, LiveAgent } from './host.js'
 import { makeNoticeMessage } from './host.js'
 import { sourceKeyFor, wakeTermsForSource, type SessionRegistry } from './sessions.js'
 

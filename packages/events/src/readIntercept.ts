@@ -29,11 +29,11 @@ import {
   classifyPath,
   normalizeExtension,
 } from '../../core/lib/index.js'
+import type { MemoryEventsService } from '../../service/lib/index.js'
 import type { MemorySearchResult } from '../../service/lib/search.js'
 import type {
   HookLogger,
   LiveAgent,
-  MemoryEventsService,
   ToolExecutionMirror,
   ToolResultEvents,
   ToolResultMirror,

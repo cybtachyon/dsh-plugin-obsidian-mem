@@ -17,7 +17,8 @@ import {
 } from '../../core/lib/index.js'
 import { DreamBlockedError, DreamBusyError } from '../../service/lib/dream.js'
 import type { DreamEngineResult, DreamPlan, DreamRequest } from '../../service/lib/dream.js'
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js'
+import type { MemoryService } from '../../service/lib/index.js'
+import type { JsonSchemaNode, ToolDefinition } from './host.js'
 import { asRecord, optionalEnum, optionalString } from './host.js'
 import {
   BudgetSectionSchema,

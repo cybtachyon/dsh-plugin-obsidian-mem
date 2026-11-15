@@ -10,7 +10,8 @@
  * memory_write's staleness guard consumes are the service's job.
  * @module dsh-plugin-obsidian-mem/tools/read
  */
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js';
+import type { MemoryService } from '../../service/lib/index.js';
+import type { JsonSchemaNode, ToolDefinition } from './host.js';
 /** Fast file read: one vault file, one small write. */
 export declare const READ_TIMEOUT_MS = 10000;
 /** The description the model sees for `memory_read`. */

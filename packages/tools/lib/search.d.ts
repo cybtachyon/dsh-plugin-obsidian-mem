@@ -10,7 +10,8 @@
  * only after the embedding model may have downloaded (hundreds of MB).
  * @module dsh-plugin-obsidian-mem/tools/search
  */
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js';
+import type { MemoryService } from '../../service/lib/index.js';
+import type { JsonSchemaNode, ToolDefinition } from './host.js';
 /** Cold start budget: model download plus Milvus-Lite first spawn. */
 export declare const SEARCH_TIMEOUT_MS = 300000;
 /** What to tell the agent when the index cannot answer. */

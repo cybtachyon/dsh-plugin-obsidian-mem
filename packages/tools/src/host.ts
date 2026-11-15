@@ -16,16 +16,6 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { NoteMeta } from '../../core/lib/index.js'
-import type { AuditReport, AuditRequest } from '../../service/lib/audit.js'
-import type { DreamEngineResult, DreamRequest } from '../../service/lib/dream.js'
-import type { MemorySearchResult, SearchRequest } from '../../service/lib/search.js'
-import type {
-  ObsidianMemReadResult,
-  ObsidianMemWriteResult,
-  ReadRegistryEntry,
-  VaultEntry,
-} from '../../service/lib/index.js'
 
 // The enforced JSON Schema subset (dsh-tools/json-schema): the host
 // validates every successful tool value against output.schema, so the
@@ -84,41 +74,6 @@ export interface ToolsSeam {
 export type MemoryToolScope = Context & {
   tools: ToolsSeam
   effect(execute: () => () => void, label?: string): unknown
-}
-
-/**
- * MemoryService is the ctx.obsidianMem slice the memory_* tools consume.
- * The real ObsidianMemService satisfies it structurally; tests inject a
- * fake of the same shape.
- */
-export interface MemoryService {
-  /** Idempotent lazy provisioning; the trigger call returns the notice. */
-  ensureMemoryAccess(): Promise<string | undefined>
-  /**
-   * Write-path gate (TASK-003): awaits only the fast core provisioning and
-   * boots the Milvus/indexer stack in the background; the trigger call
-   * returns the notice.
-   */
-  ensureWriteAccess(): Promise<string | undefined>
-  listVaults(): VaultEntry[]
-  read(absPath: string, options?: { offset?: number; limit?: number }): Promise<ObsidianMemReadResult>
-  search(request: SearchRequest): Promise<MemorySearchResult[]>
-  readRecord(absPath: string): ReadRegistryEntry | undefined
-  applyWrite(path: string, meta: NoteMeta, body: string): Promise<ObsidianMemWriteResult>
-  /** Read-only doctor pass (memory_audit); never provisions, never writes. */
-  audit(request?: AuditRequest): Promise<AuditReport>
-  /**
-   * Dream: `plan` answers the deterministic analysis; `run` answers
-   * {id, done} once the single-flight guard is armed. Busy and blocked
-   * arrive as DreamBusyError / DreamBlockedError.
-   */
-  dream(request?: DreamRequest): Promise<DreamEngineResult>
-  readonly config: {
-    budgets: {
-      searchTopK: number
-      readSectionTokens: number
-    }
-  }
 }
 
 // Argument parsing helpers: raw definitions receive `unknown` args, so

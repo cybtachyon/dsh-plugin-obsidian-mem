@@ -23,11 +23,12 @@ import type { AuditReport, AuditRequest } from '../../service/lib/audit.js'
 import type { DreamEngineResult, DreamRequest } from '../../service/lib/dream.js'
 import type { MemorySearchResult, SearchRequest } from '../../service/lib/search.js'
 import type {
+  MemoryService,
   ObsidianMemReadResult,
   ReadRegistryEntry,
   VaultEntry,
 } from '../../service/lib/index.js'
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from '../src/index.ts'
+import type { JsonSchemaNode, ToolDefinition } from '../src/index.ts'
 
 export type { NoteMeta }
 

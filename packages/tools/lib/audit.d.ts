@@ -12,7 +12,8 @@
  */
 import type { VaultConfig } from '../../core/lib/index.js';
 import type { AuditView } from '../../service/lib/audit.js';
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js';
+import type { MemoryService } from '../../service/lib/index.js';
+import type { JsonSchemaNode, ToolDefinition } from './host.js';
 import type { BudgetSectionValue } from './toolkit.js';
 /** Whole-store stat walk plus two live-index reads, capped below the dream. */
 export declare const AUDIT_TIMEOUT_MS = 30000;

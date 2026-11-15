@@ -87,7 +87,7 @@ adjudication recorded).
  - [x] [TASK-001-inventory](docs/PLAN-explicit-interfaces-TASK-001-inventory.md)
 
 ### Phase 2 — Placement moves (rule 3 as answered)
- - [ ] [TASK-002-service-views-implements](docs/PLAN-explicit-interfaces-TASK-002-service-views-implements.md)
+ - [x] [TASK-002-service-views-implements](docs/PLAN-explicit-interfaces-TASK-002-service-views-implements.md)
  - [ ] [TASK-003-session-registry-view](docs/PLAN-explicit-interfaces-TASK-003-session-registry-view.md)
  - [ ] [TASK-004-external-boundary-files](docs/PLAN-explicit-interfaces-TASK-004-external-boundary-files.md)
  - [ ] [TASK-005-indexer-launcher-views](docs/PLAN-explicit-interfaces-TASK-005-indexer-launcher-views.md)

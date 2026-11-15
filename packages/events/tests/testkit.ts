@@ -11,7 +11,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { GlobalMemorySource, SessionRegistryView, VaultEntry } from '../../service/lib/index.js'
+import type {
+  GlobalMemorySource,
+  MemoryEventsService,
+  SessionRegistryView,
+  VaultEntry,
+} from '../../service/lib/index.js'
 import type {
   ExactSectionRequest,
   MemorySearchResult,
@@ -24,7 +29,6 @@ import type {
   AssistantStreamPayload,
   InjectedUserMessage,
   MemoryEventsScope,
-  MemoryEventsService,
   PreStepDecision,
   PreStepPayload,
   StepMessage,

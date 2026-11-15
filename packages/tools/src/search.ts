@@ -19,7 +19,8 @@ import {
   TOOL_MEMORY_SEARCH,
 } from '../../core/lib/index.js'
 import { IndexOfflineError } from '../../service/lib/search.js'
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js'
+import type { MemoryService } from '../../service/lib/index.js'
+import type { JsonSchemaNode, ToolDefinition } from './host.js'
 import { asRecord, optionalInt, optionalString, requiredString } from './host.js'
 import { defineMemoryTool, makePresentCall, noticeHeader, withNotice } from './toolkit.js'
 

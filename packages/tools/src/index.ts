@@ -119,7 +119,6 @@ export type {
 } from './prompt.js'
 export type {
   JsonSchemaNode,
-  MemoryService,
   MemoryToolScope,
   ToolDefinition,
   ToolsSeam,

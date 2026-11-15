@@ -49,13 +49,13 @@ import {
   INTENTS_FILE,
   isIntentMarker,
 } from '../../core/lib/index.js'
+import type { MemoryEventsService } from '../../service/lib/index.js'
 import type { MemorySearchResult } from '../../service/lib/search.js'
 import type {
   AssistantStreamFrameMirror,
   AssistantStreamPayload,
   HookLogger,
   LiveAgent,
-  MemoryEventsService,
 } from './host.js'
 import { boundSummary } from './host.js'
 import type { SessionRegistry } from './sessions.js'

@@ -8,7 +8,8 @@
  * as `dream_running` / `dream_blocked` kind values, never throws.
  * @module dsh-plugin-obsidian-mem/tools/dream
  */
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js';
+import type { MemoryService } from '../../service/lib/index.js';
+import type { JsonSchemaNode, ToolDefinition } from './host.js';
 import type { BudgetSectionValue } from './toolkit.js';
 /** A launched run only waits for the agents gateway; plan is pure math. */
 export declare const DREAM_TIMEOUT_MS = 300000;

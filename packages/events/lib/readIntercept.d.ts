@@ -23,7 +23,8 @@
  * ensureMemoryAccess returns it.
  * @module dsh-plugin-obsidian-mem/events/readIntercept
  */
-import type { HookLogger, MemoryEventsService, ToolResultEvents } from './host.js';
+import type { MemoryEventsService } from '../../service/lib/index.js';
+import type { HookLogger, ToolResultEvents } from './host.js';
 import type { SessionRegistry } from './sessions.js';
 /** The harness Read tool's registry name (verified live: `read`). */
 export declare const HARNESS_READ_TOOL_NAME = "read";

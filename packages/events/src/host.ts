@@ -17,12 +17,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import type { GlobalMemorySource, SessionRegistryView, VaultEntry } from '../../service/lib/index.js'
-import type {
-  ExactSectionRequest,
-  MemorySearchResult,
-  SearchRequest,
-} from '../../service/lib/search.js'
+import type { MemoryEventsService } from '../../service/lib/index.js'
 
 // ---------------------------------------------------------------------------
 // Live agent mirror (verified against @deepseek-ai/dsh-agent runtime-types:
@@ -226,42 +221,6 @@ export interface ToolResultEvents {
     name: 'tools/result',
     listener: (exec: ToolExecutionMirror, result: ToolResultMirror) => undefined,
   ): () => boolean
-}
-
-/**
- * MemoryEventsService is the ctx.obsidianMem slice the lifecycle hooks
- * consume. The real ObsidianMemService satisfies it structurally; tests
- * inject a fake of the same shape.
- */
-export interface MemoryEventsService {
-  /** Idempotent lazy provisioning; the trigger call returns the notice. */
-  ensureMemoryAccess(): Promise<string | undefined>
-  listVaults(): VaultEntry[]
-  /** Shared vaults' global memory files for TASK-014's pinned session-start injection. */
-  globalMemorySources(): GlobalMemorySource[]
-  search(request: SearchRequest): Promise<MemorySearchResult[]>
-  /** Exact-section recall for the Read intercept (TASK-042). */
-  searchExactSections(request: ExactSectionRequest): Promise<MemorySearchResult[]>
-  /** Wires the events-owned SessionRegistry (TASK-040 seam). */
-  setSessionRegistry(view: SessionRegistryView | null): void
-  /**
-   * The dream orchestrator's live single-flight guard (PLAN-dream-isolation
-   * TASK-006): true only while a dream run is in flight; false before the
-   * engine exists. The launch-window half of the recall gate pairs it with
-   * SessionRegistry.isDreamLaunch.
-   */
-  dreamRunBusy(): boolean
-  readonly config: {
-    milvus: { dbPath: string }
-    budgets: {
-      turnStartRecallTokens: number
-      globalMemoryTokens: number
-      readSections: number
-      readSectionTokens: number
-      searchTopK: number
-      thinkShotsPerTurn: number
-    }
-  }
 }
 
 /** The scoped-inject scope: the Context plus the memory seam. */

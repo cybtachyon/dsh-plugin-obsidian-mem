@@ -94,6 +94,10 @@ export const nodeServiceFs = {
  * path on its fast core half; every memory-facing method (read, write,
  * search, addVault persistence) routes through one of them or owns its
  * explicit disk effect.
+ *
+ * The three view interfaces above are the declared contract each consumer
+ * package types against; the `implements` clause pins them to this class so
+ * drift is a build error, not a runtime surprise (TASK-002).
  */
 export class ObsidianMemService extends Service {
     /** The plugin config schema every mounted row validates against. */

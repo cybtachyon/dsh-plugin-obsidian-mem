@@ -203,7 +203,6 @@ export type {
   HookLogger,
   LiveAgent,
   MemoryEventsScope,
-  MemoryEventsService,
   ToolResultEvents,
 } from './host.js'
 export { guidanceLine, installTurnStart, nodeManifestFs } from './turnStart.js'

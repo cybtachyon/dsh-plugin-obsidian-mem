@@ -229,6 +229,99 @@ export interface IndexerLike {
     indexFile(vaultPath: string, relPath: string): Promise<boolean>;
     progress(): IndexProgress;
 }
+/**
+ * MemoryService is the ctx.obsidianMem slice the memory_* tools consume.
+ * The tools package types its handlers against it; tests inject a fake of
+ * the same shape. The class below carries the `implements` clause, so the
+ * view lives with its only implementation (PLAN-explicit-interfaces
+ * TASK-002, Q1: the interface follows the implementation's package).
+ */
+export interface MemoryService {
+    /** Idempotent lazy provisioning; the trigger call returns the notice. */
+    ensureMemoryAccess(): Promise<string | undefined>;
+    /**
+     * Write-path gate (TASK-003): awaits only the fast core provisioning and
+     * boots the Milvus/indexer stack in the background; the trigger call
+     * returns the notice.
+     */
+    ensureWriteAccess(): Promise<string | undefined>;
+    listVaults(): VaultEntry[];
+    read(absPath: string, options?: {
+        offset?: number;
+        limit?: number;
+    }): Promise<ObsidianMemReadResult>;
+    search(request: SearchRequest): Promise<MemorySearchResult[]>;
+    readRecord(absPath: string): ReadRegistryEntry | undefined;
+    applyWrite(path: string, meta: NoteMeta, body: string): Promise<ObsidianMemWriteResult>;
+    /** Read-only doctor pass (memory_audit); never provisions, never writes. */
+    audit(request?: AuditRequest): Promise<AuditReport>;
+    /**
+     * Dream: `plan` answers the deterministic analysis; `run` answers
+     * {id, done} once the single-flight guard is armed. Busy and blocked
+     * arrive as DreamBusyError / DreamBlockedError.
+     */
+    dream(request?: DreamRequest): Promise<DreamEngineResult>;
+    readonly config: {
+        budgets: {
+            searchTopK: number;
+            readSectionTokens: number;
+        };
+    };
+}
+/**
+ * MemoryEventsService is the ctx.obsidianMem slice the lifecycle hooks
+ * consume. The events package types its installs against it; tests inject
+ * a fake of the same shape. Declared with its implementation (TASK-002).
+ */
+export interface MemoryEventsService {
+    /** Idempotent lazy provisioning; the trigger call returns the notice. */
+    ensureMemoryAccess(): Promise<string | undefined>;
+    listVaults(): VaultEntry[];
+    /** Shared vaults' global memory files for TASK-014's pinned session-start injection. */
+    globalMemorySources(): GlobalMemorySource[];
+    search(request: SearchRequest): Promise<MemorySearchResult[]>;
+    /** Exact-section recall for the Read intercept (TASK-042). */
+    searchExactSections(request: ExactSectionRequest): Promise<MemorySearchResult[]>;
+    /** Wires the events-owned SessionRegistry (TASK-040 seam). */
+    setSessionRegistry(view: SessionRegistryView | null): void;
+    /**
+     * The dream orchestrator's live single-flight guard (PLAN-dream-isolation
+     * TASK-006): true only while a dream run is in flight; false before the
+     * engine exists. The launch-window half of the recall gate pairs it with
+     * SessionRegistry.isDreamLaunch.
+     */
+    dreamRunBusy(): boolean;
+    readonly config: {
+        milvus: {
+            dbPath: string;
+        };
+        budgets: {
+            turnStartRecallTokens: number;
+            globalMemoryTokens: number;
+            readSections: number;
+            readSectionTokens: number;
+            searchTopK: number;
+            thinkShotsPerTurn: number;
+        };
+    };
+}
+/**
+ * RouteService is the seam slice the `/obsidian-mem/*` routes call. The ui
+ * package types its handlers against it; tests inject a fake of the same
+ * shape. Declared with its implementation (TASK-002).
+ */
+export interface RouteService {
+    status(): ObsidianMemStatus;
+    listVaults(): VaultEntry[];
+    addVault(request: VaultAddRequest): VaultEntry;
+    removeVault(path: string): Promise<void>;
+    cardSettings(): CardSettingsView;
+    updateCardSettings(patch: CardSettingsPatch): Promise<CardSettingsView>;
+    resetCardSettings(): Promise<CardSettingsView>;
+    audit(request?: AuditRequest): Promise<AuditReport>;
+    dream(request?: DreamRequest): Promise<DreamEngineResult>;
+    search(request: SearchRequest): Promise<MemorySearchResult[]>;
+}
 /** The test seams; production mounts without any of them. */
 export interface ObsidianMemHooks {
     /** Home base for vault/db/state defaults; default os.homedir. */
@@ -261,8 +354,12 @@ export interface ObsidianMemHooks {
  * path on its fast core half; every memory-facing method (read, write,
  * search, addVault persistence) routes through one of them or owns its
  * explicit disk effect.
+ *
+ * The three view interfaces above are the declared contract each consumer
+ * package types against; the `implements` clause pins them to this class so
+ * drift is a build error, not a runtime surprise (TASK-002).
  */
-export declare class ObsidianMemService extends Service {
+export declare class ObsidianMemService extends Service implements MemoryService, MemoryEventsService, RouteService {
     /** The plugin config schema every mounted row validates against. */
     static Config: NonNullable<Plugin.Base<ResolvedObsidianMemConfig>['Config']>;
     /** The resolved config: schema defaults plus home-expanded paths. */

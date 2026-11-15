@@ -28,7 +28,8 @@
  * @module dsh-plugin-obsidian-mem/events/turnStart
  */
 import type { ManifestFs, WorkspaceManifest } from '../../core/lib/index.js';
-import type { HookLogger, LiveAgent, MemoryEventsService } from './host.js';
+import type { MemoryEventsService } from '../../service/lib/index.js';
+import type { HookLogger, LiveAgent } from './host.js';
 import { type SessionRegistry } from './sessions.js';
 /** Node ManifestFs over sync fs reads; unreadable paths answer null (skip). */
 export declare const nodeManifestFs: ManifestFs;

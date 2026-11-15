@@ -8,7 +8,8 @@
  * @module dsh-plugin-obsidian-mem/tools/register
  */
 
-import type { MemoryService, MemoryToolScope } from './host.js'
+import type { MemoryService } from '../../service/lib/index.js'
+import type { MemoryToolScope } from './host.js'
 import { createAuditTool } from './audit.js'
 import { createDreamTool } from './dream.js'
 import { createReadTool } from './read.js'

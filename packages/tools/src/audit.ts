@@ -24,7 +24,8 @@ import {
 import type { VaultConfig } from '../../core/lib/index.js'
 import { AUDIT_VIEWS } from '../../service/lib/audit.js'
 import type { AuditReport, AuditRequest, AuditView } from '../../service/lib/audit.js'
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js'
+import type { MemoryService } from '../../service/lib/index.js'
+import type { JsonSchemaNode, ToolDefinition } from './host.js'
 import { asRecord, optionalEnum, optionalInt } from './host.js'
 import {
   BudgetSectionSchema,

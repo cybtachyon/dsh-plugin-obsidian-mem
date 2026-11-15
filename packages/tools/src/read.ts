@@ -22,7 +22,8 @@ import {
   wrapRecalled,
 } from '../../core/lib/index.js'
 import { expandHomePath } from '../../service/lib/config.js'
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js'
+import type { MemoryService } from '../../service/lib/index.js'
+import type { JsonSchemaNode, ToolDefinition } from './host.js'
 import { asRecord, optionalInt, requiredString } from './host.js'
 import { defineMemoryTool, makePresentCall, noticeHeader, withNotice } from './toolkit.js'
 

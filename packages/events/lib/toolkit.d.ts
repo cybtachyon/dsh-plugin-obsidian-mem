@@ -20,8 +20,9 @@
  * rule; each listener for its own cheap filters).
  * @module dsh-plugin-obsidian-mem/events/toolkit
  */
+import type { MemoryEventsService } from '../../service/lib/index.js';
 import type { MemorySearchResult } from '../../service/lib/search.js';
-import type { HookLogger, LiveAgent, MemoryEventsService } from './host.js';
+import type { HookLogger, LiveAgent } from './host.js';
 import { type SessionRegistry } from './sessions.js';
 /** RunGuarded runs one listener body; a throw logs and stays contained. */
 export declare function runGuarded(logger: HookLogger, label: string, body: () => void): void;

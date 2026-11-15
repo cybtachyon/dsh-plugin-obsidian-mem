@@ -41,7 +41,8 @@
  * or dead index degrades to a warning, never a stalled stream.
  * @module dsh-plugin-obsidian-mem/events/thinkIntercept
  */
-import type { HookLogger, LiveAgent, MemoryEventsService } from './host.js';
+import type { MemoryEventsService } from '../../service/lib/index.js';
+import type { HookLogger, LiveAgent } from './host.js';
 import type { SessionRegistry } from './sessions.js';
 /** Completed-block search top K (task file: topK=2). */
 export declare const THINK_SEARCH_TOP_K = 2;

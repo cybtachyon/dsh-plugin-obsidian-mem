@@ -7,7 +7,8 @@
  * memory_audit, memory_dream.
  * @module dsh-plugin-obsidian-mem/tools/register
  */
-import type { MemoryService, MemoryToolScope } from './host.js';
+import type { MemoryService } from '../../service/lib/index.js';
+import type { MemoryToolScope } from './host.js';
 /** Register the model-facing tools against one scoped tools+seam scope. */
 export declare function registerMemoryTools(scope: MemoryToolScope, service: MemoryService): void;
 //# sourceMappingURL=register.d.ts.map

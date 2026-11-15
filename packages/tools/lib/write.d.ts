@@ -15,7 +15,8 @@
  * the git commit settle asynchronously afterwards.
  * @module dsh-plugin-obsidian-mem/tools/write
  */
-import type { JsonSchemaNode, MemoryService, ToolDefinition } from './host.js';
+import type { MemoryService } from '../../service/lib/index.js';
+import type { JsonSchemaNode, ToolDefinition } from './host.js';
 /** Bounds the guard ladder plus the atomic write; the process's first
  * call also bounds core provisioning. Index and git settle after return. */
 export declare const WRITE_TIMEOUT_MS = 10000;

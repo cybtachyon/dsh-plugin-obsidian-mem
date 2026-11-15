@@ -4,8 +4,11 @@
  * {@link DreamPlan} into the closed value; `run` launches the background
  * dream agent and answers as soon as the single-flight guard is armed,
  * attaching the swallowing catch to `done` (the engine logs its own
- * failures; the tool never awaits the run inline). Busy and blocked arrive
- * as `dream_running` / `dream_blocked` kind values, never throws.
+ * failures; the tool never awaits the run inline). The three `log_*`
+ * operations maintain the DREAMS.md diary (PLAN-dream-log-ops); their
+ * `contents` passes through verbatim. Busy, blocked, and log-guard
+ * rejections arrive as `dream_running` / `dream_blocked` /
+ * `log_read_required` / `log_stale` kind values, never throws.
  * @module dsh-plugin-obsidian-mem/tools/dream
  */
 import type { MemoryService } from '../../service/lib/index.js';
@@ -18,8 +21,8 @@ export declare const DREAM_TIMEOUT_MS = 300000;
  * usage timing and the scheduling note itself: there is no system-prompt
  * injection variant for dreaming (task canon).
  */
-export declare const DREAM_DESCRIPTION = "Plan or perform memory compaction over the memory vaults. Operation 'plan' (the default) is deterministic analysis with no model call: it returns a ranked candidate list (global notes when the global memory budget is over budget, never-read and unread-since-last-dream notes, near-duplicate clusters, oversized timeline notes), a numbered work plan of concrete memory_read and memory_write steps with file paths, and the global budget math. Operation 'run' launches a dedicated dream agent that carries out such a plan through the memory tools (merges near-duplicates, retires notes with archive=true, appends to the DREAMS.md diary) and returns immediately: the run continues in the background and the next memory_audit shows its findings. Use at the end of significant work or when memory_audit reports the global memory budget over. Automated dreaming can be scheduled: ask the user whether they want a DSH schedule or timer trigger for memory_dream (managed in the Obsidian Mem settings card).";
-/** Parameter schema; the default and the run-only rule live on them. */
+export declare const DREAM_DESCRIPTION = "Plan or perform memory compaction over the memory vaults. Operation 'plan' (the default) is deterministic analysis with no model call: it returns a ranked candidate list (global notes when the global memory budget is over budget, never-read and unread-since-last-dream notes, near-duplicate clusters, oversized timeline notes), a numbered work plan of concrete memory_read and memory_write steps with file paths, and the global budget math. Operation 'run' launches a dedicated dream agent that carries out such a plan through the memory tools (merges near-duplicates, retires notes with archive=true, appends to the DREAMS.md diary) and returns immediately: the run continues in the background and the next memory_audit shows its findings. Operations 'log_read', 'log_append', and 'log_edit' read and maintain that DREAMS.md diary directly. Use at the end of significant work or when memory_audit reports the global memory budget over. Automated dreaming can be scheduled: ask the user whether they want a DSH schedule or timer trigger for memory_dream (managed in the Obsidian Mem settings card).";
+/** Parameter schema; the default and the per-operation rules live on them. */
 export declare const DREAM_PARAMETERS: JsonSchemaNode;
 /** Closed output union keyed on kind. */
 export declare const DREAM_OUTPUT: JsonSchemaNode;
@@ -58,6 +61,24 @@ export type DreamValue = {
     message: string;
 } | {
     kind: 'dream_blocked';
+    message: string;
+} | {
+    kind: 'log_read';
+    path: string;
+    contents: string;
+} | {
+    kind: 'log_edited';
+    path: string;
+    message: string;
+} | {
+    kind: 'log_appended';
+    path: string;
+    message: string;
+} | {
+    kind: 'log_read_required';
+    message: string;
+} | {
+    kind: 'log_stale';
     message: string;
 } | {
     kind: 'failed';

@@ -52,7 +52,7 @@ See the Questionnaire section below for the recorded answers.
 
 ### Phase 2: Tool layer
 
- - [ ] [TASK-003-tool-schema-and-mapping](docs/PLAN-dream-log-ops-TASK-003-tool-schema-and-mapping.md)
+ - [x] [TASK-003-tool-schema-and-mapping](docs/PLAN-dream-log-ops-TASK-003-tool-schema-and-mapping.md)
 
 ### Phase 3: Tests
 

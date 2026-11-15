@@ -306,6 +306,8 @@ const READY_WAIT_MS = 300_000
 const SETTLE_BUDGET_MS = 900_000
 /** Progress trace interval while the settle pass waits. */
 const PROGRESS_TRACE_MS = 60_000
+/** SETTLE_POLL_INTERVAL_MS is the probe pace of every settle waitFor: the budgets above are minutes-wide, so a five-second poll keeps the milvus-lite child's log the only other chatter. */
+const SETTLE_POLL_INTERVAL_MS = 5_000
 /** PRINT_ROW_LIMIT caps one dumped result list in the log: a corpus-scale view answers with a row per chunk, and only the head plus the probe note's own row inform the read. */
 const PRINT_ROW_LIMIT = 20
 
@@ -2256,7 +2258,7 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         const entry = state?.files[noteRel]
         expect(entry, `no state entry for ${noteRel} yet`).toBeDefined()
       },
-      { timeout: SETTLE_BUDGET_MS, interval: 5_000 },
+      { timeout: SETTLE_BUDGET_MS, interval: SETTLE_POLL_INTERVAL_MS },
     )
     settleMs = performance.now() - settleStarted
 
@@ -2289,7 +2291,7 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
       () => {
         expect(readIndexState(scratchVault)?.files[wordRel], `no state entry for ${wordRel} yet`).toBeDefined()
       },
-      { timeout: SETTLE_BUDGET_MS, interval: 5_000 },
+      { timeout: SETTLE_BUDGET_MS, interval: SETTLE_POLL_INTERVAL_MS },
     )
     const entry = readIndexState(scratchVault)!.files[wordRel] as StateFileEntry
     console.log(`[coined-token] word control settled: ${wordRel} (${entry.chunkIds.length} chunks, word ${RUN_WORD})`)
@@ -2349,7 +2351,7 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         const seen = Object.keys(readIndexState(scratchVault)?.files ?? {}).length
         expect(seen, `state file holds ${seen} of ${expectedEntries} entries`).toBeGreaterThanOrEqual(expectedEntries)
       },
-      { timeout: SETTLE_BUDGET_MS, interval: 5_000 },
+      { timeout: SETTLE_BUDGET_MS, interval: SETTLE_POLL_INTERVAL_MS },
     )
 
     const files = readIndexState(scratchVault)!.files
@@ -3025,6 +3027,19 @@ const REPLAY_WORD = 'quibblesnort'
 /** ReplayRouteWidthCap bounds the two OFF-production views (their widened limit and ef) at production scale instead of requesting the whole collection: an explicit ceiling. It exceeds the current collection row count, so at this corpus the views stay exhaustive and the probe's raw scores are fully reportable (the row DUMPS are already capped at PRINT_ROW_LIMIT). */
 const REPLAY_ROUTE_WIDTH_CAP = 1_000
 
+/** REPLAY_MIN_NOTES_FLOOR is the loose sanity floor shared by the two venue pins (the copy pass carried notes; the baseline collection settled before the twin runs). The live vault carries hundreds of indexed notes, so 100 catches a mis-pointed copy or an unprovisioned collection; it never claims a corpus size. */
+const REPLAY_MIN_NOTES_FLOOR = 100
+
+// EVAL_SPAWN_MAX_BUFFER_BYTES and EVAL_SPAWN_TIMEOUT_MS are the budgets of
+// every spawned recall-eval child (spawnRecallEvalCell): the child prints a
+// per-query table for every labeled query, so its stdout buffer is large by
+// design, and one child is a full read-only sweep of the venue collection.
+const EVAL_SPAWN_MAX_BUFFER_BYTES = 32 * 1024 * 1024
+const EVAL_SPAWN_TIMEOUT_MS = 600_000
+
+/** EvalABItBudgetMs is the it()-level budget of the two replay A/B tests that each spawn FOUR recall-eval children in one pass (TASK-005 Part 2 eval side, TASK-007 Part 2 dual re-index). */
+const EVAL_A_B_IT_BUDGET_MS = 2_700_000
+
 /** REPLAY_GATE_VARIANTS is the TASK-005 A/B roster, production first (the same-session baseline every variant row compares against, per the TASK-005 measurement rules). */
 const REPLAY_GATE_VARIANTS = ['production', 'prefer-gated', 'token-bypass', 'prefer-gated-ungated-score'] as const
 type ReplayGateVariant = typeof REPLAY_GATE_VARIANTS[number]
@@ -3293,6 +3308,52 @@ interface EvalArtifact {
   probes?: readonly EvalArtifactProbe[]
 }
 
+/**
+ * SpawnRecallEvalCell runs one scripts/eval/recall-eval.mjs child against a
+ * venue server through the MEMLITE_JSON seam: the ONE shape every spawn
+ * call site shares (cwd, buffer and timeout budgets, the stdout/stderr
+ * echo, the exit-status pin) plus the shipped knob set assembled from the
+ * imported src/search.ts constants at this one site, so no call site can
+ * restate a tuning value. It answers the child's parsed artifact.
+ * `spawnLabel` rides the exit-status pin message; `gateVariant` stays
+ * omitted for the harness default production shape; `probeSpecs` are the
+ * SYNTHETIC id::query::expected rows riding the run outside the labeled
+ * aggregates.
+ */
+function spawnRecallEvalCell(options: {
+  spawnLabel: string
+  portFile: string
+  vaultPath: string
+  outPath: string
+  gateVariant?: string
+  probeSpecs?: readonly string[]
+}): EvalArtifact {
+  const spawned = spawnSync(process.execPath, ['scripts/eval/recall-eval.mjs',
+    '--mode', 'split-rrf',
+    '--wake-gate',
+    ...(options.gateVariant === undefined ? [] : ['--gate-variant', options.gateVariant]),
+    '--dense-radius', String(DENSE_SEARCH_RADIUS),
+    '--dense-range', String(DENSE_RANGE_MAX),
+    '--sparse-radius', String(SPARSE_SEARCH_RADIUS),
+    '--min-score', String(FUSED_SCORE_FLOOR),
+    '--vault-path', options.vaultPath,
+    ...(options.probeSpecs ?? []).flatMap((probeSpec) => ['--probe', probeSpec]),
+    '--out', options.outPath,
+  ], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, MEMLITE_JSON: options.portFile },
+    encoding: 'utf8',
+    maxBuffer: EVAL_SPAWN_MAX_BUFFER_BYTES,
+    timeout: EVAL_SPAWN_TIMEOUT_MS,
+  })
+  console.log(spawned.stdout)
+  if (spawned.stderr !== '') {
+    console.log(spawned.stderr)
+  }
+  expect(spawned.status, `${options.spawnLabel} exited ${spawned.status}`).toBe(0)
+  return JSON.parse(readFileSync(options.outPath, 'utf8')) as EvalArtifact
+}
+
 /** MissedLabelSet returns, per query id, the string relevant labels (no `*` prefix family) with no returned row at vault-relative path equality. Both artifacts store labels.relevant as plain strings and returned rows with source_path, so the comparison is data-only. */
 function missedLabelSet(artifact: EvalArtifact): Map<string, string[]> {
   const missed = new Map<string, string[]>()
@@ -3446,7 +3507,7 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
   })
 
   it('replay corpus: the copied vault plus planted probes settle in the sidecar state file', async () => {
-    expect(copiedRels.length, 'the copy pass carried notes').toBeGreaterThan(100)
+    expect(copiedRels.length, 'the copy pass carried notes').toBeGreaterThan(REPLAY_MIN_NOTES_FLOOR)
 
     // Provisioning starts the milvus-lite spawn and the full scan; there is no
     // executeWrite here, so this test owns the ensure call the scratch pass
@@ -3495,7 +3556,7 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
         const seen = Object.keys(readIndexState(REPLAY_VAULT_DIR)?.files ?? {}).length
         expect(seen, `state file holds ${seen} of ${expectedEntries} entries`).toBeGreaterThanOrEqual(expectedEntries)
       },
-      { timeout: SETTLE_BUDGET_MS, interval: 5_000 },
+      { timeout: SETTLE_BUDGET_MS, interval: SETTLE_POLL_INTERVAL_MS },
     )
 
     const files = readIndexState(REPLAY_VAULT_DIR)!.files
@@ -3657,29 +3718,12 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     // imported from src/search.ts (never restated), against the replay
     // server through the MEMLITE_JSON seam. rrf-k, top-k, and oversample ride
     // the script's own imported production defaults, so they are not passed.
-    const spawned = spawnSync(process.execPath, ['scripts/eval/recall-eval.mjs',
-      '--mode', 'split-rrf',
-      '--wake-gate',
-      '--dense-radius', String(DENSE_SEARCH_RADIUS),
-      '--dense-range', String(DENSE_RANGE_MAX),
-      '--sparse-radius', String(SPARSE_SEARCH_RADIUS),
-      '--min-score', String(FUSED_SCORE_FLOOR),
-      '--vault-path', REPLAY_VAULT_DIR,
-      '--out', REPLAY_EVAL_OUT,
-    ], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, MEMLITE_JSON: portFile },
-      encoding: 'utf8',
-      maxBuffer: 32 * 1024 * 1024,
-      timeout: 600_000,
+    const replay = spawnRecallEvalCell({
+      spawnLabel: 'recall-eval',
+      portFile,
+      vaultPath: REPLAY_VAULT_DIR,
+      outPath: REPLAY_EVAL_OUT,
     })
-    console.log(spawned.stdout)
-    if (spawned.stderr !== '') {
-      console.log(spawned.stderr)
-    }
-    expect(spawned.status, `recall-eval exited ${spawned.status}`).toBe(0)
-
-    const replay = JSON.parse(readFileSync(REPLAY_EVAL_OUT, 'utf8')) as EvalArtifact
     const baseline = JSON.parse(readFileSync(REPLAY_BASELINE_ARTIFACT, 'utf8')) as EvalArtifact
     expect(replay.aggregates.queries, 'the labeled query set ran whole').toBe(baseline.aggregates.queries)
     expect(replay.aggregates.relevantLabels, 'the label set is static between the two runs').toBe(22)
@@ -3703,32 +3747,17 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
 
     const artifacts = new Map<ReplayGateVariant, EvalArtifact>()
     for (const variant of REPLAY_GATE_VARIANTS) {
-      const out = replayEvalVariantOut(variant)
-      const spawned = spawnSync(process.execPath, ['scripts/eval/recall-eval.mjs',
-        '--mode', 'split-rrf',
-        '--wake-gate',
-        '--gate-variant', variant,
-        '--dense-radius', String(DENSE_SEARCH_RADIUS),
-        '--dense-range', String(DENSE_RANGE_MAX),
-        '--sparse-radius', String(SPARSE_SEARCH_RADIUS),
-        '--min-score', String(FUSED_SCORE_FLOOR),
-        '--vault-path', REPLAY_VAULT_DIR,
-        '--probe', `token-probe::${RUN_TOKEN}::${tokenRel}`,
-        '--probe', `word-probe::${REPLAY_WORD}::${wordRel}`,
-        '--out', out,
-      ], {
-        cwd: REPO_ROOT,
-        env: { ...process.env, MEMLITE_JSON: portFile },
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-        timeout: 600_000,
-      })
-      console.log(spawned.stdout)
-      if (spawned.stderr !== '') {
-        console.log(spawned.stderr)
-      }
-      expect(spawned.status, `recall-eval --gate-variant ${variant} exited ${spawned.status}`).toBe(0)
-      artifacts.set(variant, JSON.parse(readFileSync(out, 'utf8')) as EvalArtifact)
+      artifacts.set(variant, spawnRecallEvalCell({
+        spawnLabel: `recall-eval --gate-variant ${variant}`,
+        portFile,
+        vaultPath: REPLAY_VAULT_DIR,
+        outPath: replayEvalVariantOut(variant),
+        gateVariant: variant,
+        probeSpecs: [
+          `token-probe::${RUN_TOKEN}::${tokenRel}`,
+          `word-probe::${REPLAY_WORD}::${wordRel}`,
+        ],
+      }))
     }
 
     for (const [variant, artifact] of artifacts) {
@@ -3771,7 +3800,7 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     for (const [variant, moved] of movedCounts) {
       console.log(`[coined-token-replay] TASK-005 moved queries vs production: ${variant} = ${moved}`)
     }
-  }, 2_700_000)
+  }, EVAL_A_B_IT_BUDGET_MS)
 
   it('harvest (b) dual re-index: BASELINE vs TREATMENT wake stats, the body-token 2x2, and the 17 labeled queries on both collections (TASK-007 Part 2, Questionnaire A2)', async () => {
     // Questionnaire A2 in one invocation, ONE notes snapshot, two
@@ -3780,7 +3809,7 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     // byte twin of the SAME planted replay vault re-indexed through the
     // TASK-007 seam (harvestTokenKeywords ON) into its own scratch dbPath.
     // The twin dirs are torn down in afterAll; the baseline venue stays.
-    expect(entryCount, 'the baseline collection settled before the twin runs').toBeGreaterThan(100)
+    expect(entryCount, 'the baseline collection settled before the twin runs').toBeGreaterThan(REPLAY_MIN_NOTES_FLOOR)
     expect(collectionRows, 'the baseline row count is the parity target').toBeGreaterThan(0)
 
     const twinRels = copyNotesTree(REPLAY_VAULT_DIR, REPLAY_TREAT_VAULT_DIR)
@@ -3885,33 +3914,18 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
           ['harvest-on-production', 'production', portFileTreat, REPLAY_TREAT_VAULT_DIR],
           ['harvest-on-token-bypass', 'token-bypass', portFileTreat, REPLAY_TREAT_VAULT_DIR],
         ] as const) {
-          const out = join(REPLAY_PLAN_ROOT, `replay-eval-${REPLAY_STAMP}-${cell}.json`)
-          const spawned = spawnSync(process.execPath, ['scripts/eval/recall-eval.mjs',
-            '--mode', 'split-rrf',
-            '--wake-gate',
-            '--gate-variant', variant,
-            '--dense-radius', String(DENSE_SEARCH_RADIUS),
-            '--dense-range', String(DENSE_RANGE_MAX),
-            '--sparse-radius', String(SPARSE_SEARCH_RADIUS),
-            '--min-score', String(FUSED_SCORE_FLOOR),
-            '--vault-path', vaultDir,
-            '--probe', `token-probe::${RUN_TOKEN}::${tokenRel}`,
-            '--probe', `word-probe::${REPLAY_WORD}::${wordRel}`,
-            '--probe', `body-token-probe::${RUN_TOKEN}::${bodyRel}`,
-            '--out', out,
-          ], {
-            cwd: REPO_ROOT,
-            env: { ...process.env, MEMLITE_JSON: portFile },
-            encoding: 'utf8',
-            maxBuffer: 32 * 1024 * 1024,
-            timeout: 600_000,
-          })
-          console.log(spawned.stdout)
-          if (spawned.stderr !== '') {
-            console.log(spawned.stderr)
-          }
-          expect(spawned.status, `recall-eval ${cell} exited ${spawned.status}`).toBe(0)
-          artifacts.set(cell, JSON.parse(readFileSync(out, 'utf8')) as EvalArtifact)
+          artifacts.set(cell, spawnRecallEvalCell({
+            spawnLabel: `recall-eval ${cell}`,
+            portFile,
+            vaultPath: vaultDir,
+            outPath: join(REPLAY_PLAN_ROOT, `replay-eval-${REPLAY_STAMP}-${cell}.json`),
+            gateVariant: variant,
+            probeSpecs: [
+              `token-probe::${RUN_TOKEN}::${tokenRel}`,
+              `word-probe::${REPLAY_WORD}::${wordRel}`,
+              `body-token-probe::${RUN_TOKEN}::${bodyRel}`,
+            ],
+          }))
         }
         for (const [cell, artifact] of artifacts) {
           expect(artifact.aggregates.queries, `${cell}: the 17 labeled queries ran whole`).toBe(17)
@@ -3980,5 +3994,5 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     } finally {
       await treatClient.closeConnection().catch(() => undefined)
     }
-  }, 2_700_000)
+  }, EVAL_A_B_IT_BUDGET_MS)
 })

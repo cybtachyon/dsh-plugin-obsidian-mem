@@ -84,7 +84,7 @@ adjudication recorded).
 ## Task index
 
 ### Phase 1 — Ground truth
- - [ ] [TASK-001-inventory](docs/PLAN-explicit-interfaces-TASK-001-inventory.md)
+ - [x] [TASK-001-inventory](docs/PLAN-explicit-interfaces-TASK-001-inventory.md)
 
 ### Phase 2 — Placement moves (rule 3 as answered)
  - [ ] [TASK-002-service-views-implements](docs/PLAN-explicit-interfaces-TASK-002-service-views-implements.md)

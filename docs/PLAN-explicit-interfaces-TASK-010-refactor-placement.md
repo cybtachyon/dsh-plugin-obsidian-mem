@@ -1,6 +1,9 @@
 # TASK-010 — Refactor: review the Phase 2 placement moves (tasks 002-006)
 
-Review the files touched by the previous 5 commits and identify the following code risks:
+Review the files touched by the previous 5 commits and identify the following
+code risks. Pin: the 5 commits are the Phase 2 placement moves 796ecef,
+bddd2ba, 44fbfe4, fb871a7, fd1f37d (tasks 002-006); intervening plan-notes and
+closure-docs commits are not review subjects.
  - **Multiple Sources of Truth**: Same calculations done in multiple places.
  - **Duplicate Code**: Nearly-identical code in multiple methods.
  - **Bloaters**: Too many things done in a single method or class.

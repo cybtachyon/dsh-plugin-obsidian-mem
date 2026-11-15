@@ -30,6 +30,12 @@ Parent conventions for this review (as of 2026-11-15):
   module homes) for public-API stability, though no in-repo importer outside
   the service package uses either name. Adjudicate keeping vs dropping from
   the barrel surface as part of this review.
+- TASK-006 adjudication to review: `errorEnvelope` is exported from
+  packages/ui/src/index.ts with zero consumers outside the module itself
+  (client tests import only ROUTES/ROUTE_ERROR_CODES); its docblock claim
+  about card tests pinning it is not exercised. Same barrel-surface shape as
+  the TASK-005 pair; adjudicate keep vs drop here. TASK-006 deliberately kept
+  it as out of scope.
 
 DoD: adjudications recorded; any resolved risk committed (src + lib); gates
 green.

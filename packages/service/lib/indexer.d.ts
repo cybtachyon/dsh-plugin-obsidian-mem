@@ -158,6 +158,15 @@ export interface VaultIndexerOptions {
     env?: Record<string, string | undefined>;
     /** Workspace-manifest framework labels offered to trigger extraction. */
     frameworkVocabulary?: readonly string[];
+    /**
+     * EXPERIMENT (PLAN-coined-token TASK-007, candidate (b) measurement
+     * seam): forwards core's `harvestTokenKeywords` opt-in (core triggers,
+     * findings doc §8(b)) to `extractTriggers`, so a test collection can
+     * also harvest token-shaped alphanumerics into wake_keywords. Default
+     * OFF: `buildIndexer` (service.ts) never sets it, so the shipped
+     * extraction is unchanged and only measurement runs opt in.
+     */
+    harvestTokenKeywords?: boolean;
     collectionName?: string;
     /** Stat-sweep interval in ms; default POLL_INTERVAL_MS, 0 disables the sweep. */
     pollIntervalMs?: number;
@@ -188,6 +197,7 @@ export declare class VaultIndexer {
     private readonly watchFactory;
     private readonly llmRefiner;
     private readonly frameworkVocabulary;
+    private readonly harvestTokenKeywords;
     private readonly collectionName;
     private readonly pollIntervalMs;
     private readonly vaultKey;

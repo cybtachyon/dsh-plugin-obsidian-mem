@@ -141,6 +141,7 @@ export class VaultIndexer {
     watchFactory;
     llmRefiner;
     frameworkVocabulary;
+    harvestTokenKeywords;
     collectionName;
     pollIntervalMs;
     vaultKey;
@@ -176,6 +177,8 @@ export class VaultIndexer {
             log: this.log,
         });
         this.frameworkVocabulary = options.frameworkVocabulary ?? [];
+        // EXPERIMENT default OFF; see VaultIndexerOptions.harvestTokenKeywords.
+        this.harvestTokenKeywords = options.harvestTokenKeywords === true;
         this.collectionName = options.collectionName ?? MILVUS_COLLECTION;
         this.pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS;
         // The stored and hashed vault identity: config.vaultKey is the ONE
@@ -427,6 +430,10 @@ export class VaultIndexer {
                 ...(this.frameworkVocabulary.length > 0
                     ? { manifestVocabulary: { frameworks: this.frameworkVocabulary } }
                     : {}),
+                // The TASK-007 seam's whole footprint: the flag only ever reaches
+                // core when a measurement run set the option; false leaves the
+                // call byte-identical (core's OFF byte-identity test owns that).
+                ...(this.harvestTokenKeywords ? { harvestTokenKeywords: true } : {}),
             });
             triggers = await this.llmRefiner.refine(chunk.chunk_text, triggers);
             rows.push({

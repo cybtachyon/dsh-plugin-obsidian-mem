@@ -204,6 +204,28 @@
  * queries. The venue dirs of this run survive for TASK-007 (TASK-010 removes
  * the root).
  *
+ * TASK-007 (candidate (b) measurement, implemented below): the DECISION
+ * PROBE is a BODY-ONLY token note (BODY_ONLY_REL, neutral filename, token
+ * in body prose only; a token in the filename would ride the shipped
+ * file-slug wake path and the probe would measure nothing, the TASK-002b
+ * wake-shape lesson). Part 1 adds that note to the scratch seed lane and
+ * indexes a byte-identical twin of the settled scratch corpus into a
+ * second scratch dbPath through the TASK-007 indexer seam
+ * (IndexerManagerOptions.harvestTokenKeywords, default OFF everywhere in
+ * production wiring), then measures the body-only note both ways: stored
+ * wake_keywords membership, gate-predicate admission, the gated score vs
+ * the 4.75 floor, the six-view battery, the composed token-bypass shape,
+ * and the battery's collision acceptance sets on both collections. Part 2
+ * is the Questionnaire A2 dual re-index on the replay venue: the planted
+ * replay vault is indexed twice (BASELINE = the service's shipped
+ * extraction; TREATMENT = the twin re-indexed with the seam ON), the 17
+ * labeled queries plus synthetic probes run against BOTH servers in the
+ * same session (four recall-eval spawns: harvest on/off x production /
+ * token-bypass dispatch = the body-token 2x2), and the stored wake-array
+ * stats cross-check TASK-006's offline vocabulary prediction. The
+ * treatment twins and dbs are torn down with the run; the baseline venue
+ * dirs survive for TASK-010.
+ *
  * Collection gating lives in vitest.config.ts: `*.live.test.ts` files are
  * only collected with RUN_LIVE=1, so `pnpm test` stays green offline. The
  * describeLive mirror below is the guard for direct `vitest run <this
@@ -232,6 +254,9 @@ import type { MilvusClient } from '@zilliz/milvus2-sdk-node'
 
 import {
   DEFAULT_MODEL_ID,
+  GLOBAL_MEMORY_FILE_DEFAULT,
+  MILVUS_ARRAY_CAPACITIES,
+  MILVUS_ARRAY_ELEMENT_MAX_LENGTHS,
   MILVUS_COLLECTION,
   MILVUS_CONSISTENCY_LEVEL,
   MILVUS_FIELDS,
@@ -243,10 +268,12 @@ import {
 import { executeWrite } from '../../../tools/lib/write.js'
 import type { WriteValue } from '../../../tools/lib/write.js'
 import { createEmbedder } from '../../src/embedder.ts'
-import { indexStatePath } from '../../src/indexer.ts'
+import { indexStatePath, IndexerManager } from '../../src/indexer.ts'
+import type { IndexWriter } from '../../src/indexer.ts'
 import { readyMilvusClient } from '../../src/milvus/client.ts'
 import { MilvusLauncher, PORT_FILE_NAME } from '../../src/milvus/launcher.ts'
 import { assertOk } from '../../src/milvus/ok.ts'
+import { ensureCollection } from '../../src/milvus/schema.ts'
 import { ObsidianMemService } from '../../src/service.ts'
 import type { MilvusLauncherLike } from '../../src/service.ts'
 import {
@@ -1028,6 +1055,98 @@ function seedBatteryNotes(vaultPath: string, token: string, word: string): strin
     writeFileSync(absolute, batteryNoteBody(note, index))
   }
   return notes.map((note) => note.rel)
+}
+
+// ---------------------------------------------------------------------------
+// TASK-007 DECISION PROBE: the BODY-ONLY token note + the harvest-twin drive.
+// Candidate (b)'s whole claim is about the one token location the shipped
+// wake extraction misses (findings §6: the file-slug path already carries
+// title/filename tokens), so the probe note's token rides body prose ONLY:
+// neutral filename, neutral title, neutral description. Body length and
+// section shape mirror tokenProbeBody so the dense embedding sits in the
+// same family as the other probes; the difference is placement alone.
+
+/** BODY_ONLY_REL is the decision-probe note's vault-relative path in BOTH venues. Deliberately term-free: the battery's measured wake-shape contract (filename slugs and H2-and-deeper headers feed wake_keywords, never the H1 line) means a token in the name would be wake-keyed without the harvest and the probe would measure nothing. */
+const BODY_ONLY_REL = 'rotation/nightly-rotation-handoff-log.md'
+
+/** BodyOnlyTokenNote renders the decision-probe note: the proven frontmatter shape, the tokenProbeBody section family (so the dense score is comparable to the other probes), and the run token in body prose only. */
+function bodyOnlyTokenNote(token: string, corpusLines: readonly string[]): string {
+  const day = new Date(RUN_MS).toISOString().slice(0, 10)
+  return [
+    '---',
+    'index_title: "Nightly rotation handoff log"',
+    'index_description: "Rotation handoff log; the rotated value rides the body prose only.";',
+    'type: reference',
+    'archive: false',
+    `created: '${day}'`,
+    `updated: '${day}'`,
+    'read_count: 0',
+    '---',
+    '',
+    '# Nightly rotation handoff log',
+    '',
+    'Handoff artifact for the coined-token recall investigation',
+    '(PLAN-coined-token TASK-007). The DECISION PROBE is the',
+    'placement, not the term: every other token position (this',
+    'note\'s filename, its title, its index_description) is',
+    'deliberately free of the rotated stamp, which lives in this',
+    'body prose only, where',
+    `${token} sits as an ordinary alphanumeric term inside`,
+    'a paragraph of project-shaped prose.',
+    '',
+    '## What the probe stands for',
+    '',
+    'The investigation measures whether admitting a machine',
+    'stamp like',
+    `${token} into wake_keywords at index time (the candidate (b)`,
+    'harvest) lets a hybridSearch for the bare stamp reach a note',
+    'whose only signal is prose. This note is that reach test: it',
+    'carries no coined word anywhere, so a stage finding that',
+    'kills it cannot be explained away by a missing wake keyword',
+    'or by a vocabulary artifact.',
+    '',
+    ...corpusLines,
+    '',
+    '## Why this note exists',
+    '',
+    'Why: the plan needs a body-only token population measured on',
+    'two collections that differ in exactly one thing, the index-',
+    'time harvest flag, from a probe note shaped like the house',
+    'notes the failure was reported against, so the harvest',
+    'effect on wake membership and on the gated BM25 leg is read',
+    'directly, not inferred from the file-slug-carrying probes.',
+    '',
+    '## How the battery reads this note',
+    '',
+    'The instrumented pass queries this note with the bare token',
+    `${token} and prints six views on the harvest-OFF and the`,
+    'harvest-ON collections: the production banded dense route,',
+    'the same route with the radius band dropped, the gated',
+    'sparse route, the same route with the wake gate dropped, the',
+    'fused page under a zero floor, and the production-default',
+    'page. The token-bypass shape rides the same captures.',
+    '',
+    'How to apply: nothing; this note is a test artifact, delete it.',
+    '',
+  ].join('\n')
+}
+
+/** SeedBodyOnlyTokenNote writes the decision-probe note with plain fs on the seed lane (the startup full scan indexes it, like the distractors and battery notes) and returns its vault-relative path. */
+function seedBodyOnlyTokenNote(vaultPath: string, token: string, corpusLines: readonly string[]): string {
+  const absolute = join(vaultPath, BODY_ONLY_REL)
+  mkdirSync(dirname(absolute), { recursive: true })
+  writeFileSync(absolute, bodyOnlyTokenNote(token, corpusLines))
+  return BODY_ONLY_REL
+}
+
+/** GatedPathSet returns the vault-relative source paths the wake gate ADMITTED on the production sparse leg (one collection's gated rows for one query), as a set for cross-collection admission diffs. */
+function gatedPathSet(rows: readonly RawSearchRow[]): Set<string> {
+  return new Set(rows.map((row) => rowField(row, MILVUS_FIELDS.sourcePath) ?? ''))
+}
+
+/** SetDelta returns the members of `advanced` missing from `baseline`, sorted: the harvest-ON collection's admission gain per query. */
+function setDelta(advanced: ReadonlySet<string>, baseline: ReadonlySet<string>): string[] {
+  return [...advanced].filter((value) => !baseline.has(value)).sort()
 }
 
 /** BatteryCase is one committed battery label: the query text plus the expected-relevant and forbidden vault-relative paths. */
@@ -1986,7 +2105,7 @@ function h1TitleOf(absolutePath: string): string {
   return line.slice(2).trim()
 }
 
-describeLive('live coined-token scratch repro: corpus, probes, instrumented dispatch, gate variants, and the TASK-005 battery (PLAN-coined-token TASK-001/TASK-002/TASK-002b/TASK-004/TASK-005, RUN_LIVE=1)', () => {
+describeLive('live coined-token scratch repro: corpus, probes, instrumented dispatch, gate variants, the TASK-005 battery, and the TASK-007 harvest seam (PLAN-coined-token TASK-001/TASK-002/TASK-002b/TASK-004/TASK-005/TASK-007, RUN_LIVE=1)', () => {
   // One service for the whole file, so test 1 owns the write and test 2
   // rides the settle on the state file it converges to.
   let scratchVault = ''
@@ -2004,14 +2123,29 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
   let distractorRels: string[] = []
   /** TASK-005 Part 1: vault-relative paths of the seeded battery corpus. */
   let batteryRels: string[] = []
+  /** TASK-007: vault-relative path of the seeded body-only token note. */
+  let bodyOnlyRel = ''
   /** TASK-004: the TASK-002 instrumented reports, kept so the gate-variant pass fuses the SAME production capture instead of re-dispatching it. */
   let scratchReports: ProbeReport[] = []
+  /** TASK-007: the battery's collision-query capture on the shipped (harvest-OFF) collection, kept for the treatment collection's admission diff. */
+  let scratchCollisionReport: ProbeReport | null = null
   let settleMs = 0
+
+  // TASK-007 Part 1: the harvest-ON twin of the settled scratch corpus.
+  let scratchTreatVault = ''
+  let scratchTreatHome = ''
+  let scratchTreatDb = ''
+  let scratchTreatLauncher: MilvusLauncher | null = null
 
   beforeAll(async () => {
     scratchVault = mkdtempSync(join(tmpdir(), 'mem-cbtok-vault-'))
     homeDir = mkdtempSync(join(tmpdir(), 'mem-cbtok-home-'))
     dbDir = mkdtempSync(join(tmpdir(), 'mem-cbtok-db-'))
+    // The harvest twin is a plain sibling dir (under tmpdir, not inside
+    // scratchVault, whose watcher the service arms); torn down afterAll.
+    scratchTreatVault = mkdtempSync(join(tmpdir(), 'mem-cbtok-treat-vault-'))
+    scratchTreatHome = mkdtempSync(join(tmpdir(), 'mem-cbtok-treat-home-'))
+    scratchTreatDb = mkdtempSync(join(tmpdir(), 'mem-cbtok-treat-db-'))
 
     // The distractor corpus goes on disk BEFORE the service exists: the
     // indexer's startup full scan is what indexes it, and the write lane
@@ -2019,10 +2153,14 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
     distractorRels = seedDistractors(scratchVault, DISTRACTOR_COUNT)
     // TASK-005 Part 1: the committed battery notes join the same seed lane.
     batteryRels = seedBatteryNotes(scratchVault, RUN_TOKEN, RUN_WORD)
+    // TASK-007: the body-only decision probe joins the seed lane too, so it
+    // rides the same full-scan lane and counts in the settle arithmetic.
+    bodyOnlyRel = seedBodyOnlyTokenNote(scratchVault, RUN_TOKEN, CORPUS_LINES_SCRATCH)
     console.log(
       `[coined-token] seeded ${distractorRels.length} distractor notes`
       + ` (seed ${DISTRACTOR_SEED}${process.env.CBTOK_DISTRACTORS === undefined ? '' : `, CBTOK_DISTRACTORS override`})`
-      + ` + ${batteryRels.length} TASK-005 battery notes into ${scratchVault}`,
+      + ` + ${batteryRels.length} TASK-005 battery notes`
+      + ` + 1 TASK-007 body-only token note (${bodyOnlyRel}) into ${scratchVault}`,
     )
 
     service = new ObsidianMemService(
@@ -2060,15 +2198,23 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
     if (pid !== undefined && childAlive(pid)) {
       process.kill(pid, 'SIGKILL')
     }
+    // TASK-007: the harvest twin's lite child dies with the run too, and
+    // its dirs are scratch dirs, so they tear down here (the DoD's
+    // "scratch treatment dirs torn down").
+    const treatPid = scratchTreatLauncher?.ownedChild?.pid
+    if (treatPid !== undefined && childAlive(treatPid)) {
+      process.kill(treatPid, 'SIGKILL')
+    }
     // Plain fs removal: the scratch vault, home, and db die with the run.
-    for (const dir of [scratchVault, homeDir, dbDir]) {
+    for (const dir of [scratchVault, homeDir, dbDir, scratchTreatVault, scratchTreatHome, scratchTreatDb]) {
       rmSync(dir, { recursive: true, force: true })
     }
     console.log(
       `[coined-token] RESULT token ${RUN_TOKEN} | settle ${(settleMs / 1000).toFixed(1)} s`
       + ` | corpus ${distractorRels.length} distractors + 2 probes + ${batteryRels.length} battery notes`
-      + ` | note ${noteRel || '(never written)'}`
-      + ` | control ${wordRel || '(never written)'} (word ${RUN_WORD})`,
+      + ` + 1 body-only note | note ${noteRel || '(never written)'}`
+      + ` | control ${wordRel || '(never written)'} (word ${RUN_WORD})`
+      + ` | TASK-007 harvest twin torn down (db ${scratchTreatDb})`,
     )
   })
 
@@ -2173,12 +2319,20 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         expect(text.includes(term), `battery note ${rel} carries the probe term ${term}`).toBe(false)
       }
     }
+    // TASK-007 body-only note shape contract: the token rides the body
+    // prose (that is the note's whole point), the FILENAME is term-free
+    // (else the shipped file-slug wake path carries it and the probe
+    // measures nothing), and the coined word stays out.
+    const bodyText = readFileSync(join(scratchVault, bodyOnlyRel), 'utf8')
+    expect(bodyText.includes(RUN_TOKEN), 'the body-only note carries the run token in its body').toBe(true)
+    expect(bodyOnlyRel.includes(RUN_TOKEN), 'the body-only note path stays term-free').toBe(false)
+    expect(bodyText.includes(RUN_WORD), 'the body-only note carries no coined word').toBe(false)
 
     // Settle on the FULL file count, not on the two probes: at corpus scale
     // the BM25 leg measures against whatever the scan had indexed when the
     // instrumented pass starts, so the instrumented views are only readable
     // once the scan is done. Budget is the bench's minutes-wide window.
-    const expectedEntries = DISTRACTOR_COUNT + 2 + batteryRels.length
+    const expectedEntries = DISTRACTOR_COUNT + 2 + batteryRels.length + 1
     const settleStartedAt = Date.now()
     let lastProgressLogAt = Date.now()
     await vi.waitFor(
@@ -2199,13 +2353,14 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
     )
 
     const files = readIndexState(scratchVault)!.files
-    const missing = [...distractorRels, ...batteryRels].filter((rel) => files[rel] === undefined)
+    const missing = [...distractorRels, ...batteryRels, bodyOnlyRel].filter((rel) => files[rel] === undefined)
     expect(missing.slice(0, 5), `seeded notes still missing a state entry (${missing.length})`).toEqual([])
     const chunks = Object.values(files).reduce((total, entry) => total + entry.chunkIds.length, 0)
     console.log(
       `[coined-token] corpus settle +${((Date.now() - settleStartedAt) / 1000).toFixed(1)}s:`
       + ` ${Object.keys(files).length} state entries`
-      + ` (${DISTRACTOR_COUNT} distractors + 2 probes + ${batteryRels.length} battery notes, ${chunks} chunks)`
+      + ` (${DISTRACTOR_COUNT} distractors + 2 probes + ${batteryRels.length} battery notes`
+      + ` + 1 body-only note, ${chunks} chunks)`
       + ` | indexer ${JSON.stringify(service!.status().indexer)}`,
     )
   }, READY_WAIT_MS + SETTLE_BUDGET_MS)
@@ -2469,6 +2624,9 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         topK,
         corpusRows: rowCount,
       })
+      // TASK-007: keep the shipped-collection collision capture so the
+      // harvest-treatment pass can diff gate admission per query.
+      scratchCollisionReport = collisionReport
 
       const reports = await runGateVariants({
         client,
@@ -2555,6 +2713,262 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
       await client.closeConnection().catch(() => undefined)
     }
   }, READY_WAIT_MS)
+
+  it('harvest seam (b): the body-only token note against a harvest-ON twin of the scratch corpus (TASK-007 Part 1)', async () => {
+    // The treatment collection is a byte twin of the settled scratch corpus
+    // indexed through the TASK-007 seam (IndexerManagerOptions.
+    // harvestTokenKeywords, default OFF in every shipped wiring) into its
+    // own milvus-lite dbPath. The main scratch service IS the OFF control:
+    // same notes, same embedder, shipped extraction.
+    expect(scratchReports.length, 'the instrumented pass produced the OFF token/word captures').toBe(2)
+    expect(scratchCollisionReport, 'the battery pass produced the OFF collision capture').not.toBeNull()
+    expect(bodyOnlyRel, 'the body-only note rode the seed lane').not.toBe('')
+
+    // Twin the settled corpus. Dot dirs stay out by the eligibility rule,
+    // so the twin carries NO sidecar state file and its indexer treats
+    // every note as new against its own collection.
+    const twinRels = copyNotesTree(scratchVault, scratchTreatVault)
+    expect(twinRels.length, 'the twin carries every settled note')
+      .toBe(DISTRACTOR_COUNT + 2 + batteryRels.length + 1)
+
+    const treatStartedAt = Date.now()
+    const launcher = new MilvusLauncher({
+      config: { dataDir: scratchTreatDb },
+      homedir: () => scratchTreatHome,
+      readinessTimeoutMs: READY_WAIT_MS,
+      log: (message) => { console.warn(`[coined-token-harvest] ${message}`) },
+    })
+    scratchTreatLauncher = launcher
+    const started = await launcher.start()
+    expect(started.spawned, 'the harvest twin runs its own milvus-lite child').toBe(true)
+    const treatClient = await readyMilvusClient(started.address)
+    try {
+      await ensureCollection(treatClient, { dim: VECTOR_DIM_DEFAULT })
+      // THE SEAM in its only live use anywhere in the repo: an
+      // IndexerManager no production wiring builds. start() is never
+      // called (no watchers, no stat sweep); reindexAll is the whole
+      // drive, awaited to completion before any measurement runs.
+      const harvestManager = new IndexerManager({
+        vaults: [{ path: scratchTreatVault, mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }],
+        embedder: benchEmbedder,
+        // The write-slice cast is service.ts buildIndexer's own idiom.
+        writer: treatClient as unknown as IndexWriter,
+        harvestTokenKeywords: true,
+        log: (message) => { console.warn(`[coined-token-harvest] ${message}`) },
+      })
+      await harvestManager.reindexAll()
+
+      const address = service!.status().milvus.address
+      if (address === null) {
+        throw new Error(`the live service reported no milvus address (state ${service!.status().state})`)
+      }
+      const mainClient = await readyMilvusClient(address)
+      try {
+        const mainRows = Number(assertOk(await mainClient.count({ collection_name: MILVUS_COLLECTION }), 'count').data ?? 0)
+        const treatRows = Number(assertOk(await treatClient.count({ collection_name: MILVUS_COLLECTION }), 'count').data ?? 0)
+        const mainEntries = Object.keys(readIndexState(scratchVault)!.files).length
+        const treatEntries = Object.keys(readIndexState(scratchTreatVault)!.files).length
+        console.log(
+          `[coined-token] TASK-007 harvest twin: lite at ${started.address}, db ${scratchTreatDb}`
+          + ` | harvest reindex +${((Date.now() - treatStartedAt) / 1000).toFixed(1)}s`
+          + ` | OFF collection ${mainEntries} entries ${mainRows} rows`
+          + ` vs ON collection ${treatEntries} entries ${treatRows} rows`
+          + ` | same ${twinRels.length} notes | token ${RUN_TOKEN}`,
+        )
+        // PIN (corpus parity): the two collections differ in the extraction
+        // flag only, so note and row counts must agree exactly; any drift
+        // here would confound every number below.
+        expect(treatEntries, 'the harvest twin indexed every note').toBe(mainEntries)
+        expect(treatRows, 'the harvest twin holds one row per OFF-collection row').toBe(mainRows)
+
+        // --- wake membership: the harvest's indexed-time effect ---------
+        const tokenNeedle = RUN_TOKEN.toLowerCase()
+        const offStored = await storedWakeKeywords(mainClient, bodyOnlyRel)
+        const onStored = await storedWakeKeywords(treatClient, bodyOnlyRel)
+        console.log(
+          `[coined-token] TASK-007 wake membership for ${bodyOnlyRel}:`
+          + ` OFF array ${offStored.length} keys ${JSON.stringify(offStored)}`
+          + ` | ON array ${onStored.length} keys ${JSON.stringify(onStored)}`,
+        )
+        expect(
+          offStored.some((keyword) => keyword.toLowerCase() === tokenNeedle),
+          'harvest OFF: the shipped extraction leaves the body-only token un-keyed',
+        ).toBe(false)
+        expect(
+          onStored.some((keyword) => keyword.toLowerCase() === tokenNeedle),
+          'harvest ON: the token landed in the stored wake_keywords array',
+        ).toBe(true)
+
+        // --- the six-view battery, OFF control and ON treatment ---------
+        const topK = SEARCH_DEFAULT_TOP_K
+        const offSpec: ProbeSpec = { label: 'body-off', query: RUN_TOKEN, rel: bodyOnlyRel, absolute: join(scratchVault, bodyOnlyRel) }
+        const onSpec: ProbeSpec = { label: 'body-on', query: RUN_TOKEN, rel: bodyOnlyRel, absolute: join(scratchTreatVault, bodyOnlyRel) }
+        const bodyOff = await instrumentProbe({ client: mainClient, spec: offSpec, topK, corpusRows: mainRows })
+        const bodyOn = await instrumentProbe({ client: treatClient, spec: onSpec, topK, corpusRows: treatRows })
+        printSummary([...bodyOff.summary, ...bodyOn.summary])
+
+        const gateClause = `ARRAY_CONTAINS_ANY(${MILVUS_FIELDS.wakeKeywords}`
+        if (SPARSE_WAKE_GATE_ENABLED) {
+          // OFF control's gate clause EXISTS (the token is a legal query
+          // token) and the note simply has no membership in it.
+          expect(bodyOff.gatedExpr ?? '', 'OFF: the gate clause is present for the token query').toContain(gateClause)
+          expect(bodyOff.gatedExpr ?? '', 'OFF: the gate list quotes the token').toContain(`"${RUN_TOKEN}"`)
+          expect(bodyOn.gatedExpr ?? '', 'ON: the same gate clause rides the twin').toContain(gateClause)
+        }
+        expect(
+          locateRow(bodyOff.gatedSparseRows, offSpec).rank,
+          'OFF: the body-only note is NOT in the production gated row set',
+        ).toBeNull()
+        const onGated = locateRow(bodyOn.gatedSparseRows, onSpec)
+        expect(onGated.rank, 'ON: harvest membership puts the note in the gated row set').not.toBeNull()
+        console.log(
+          `[coined-token] TASK-007 gate + floor read for the body-only note:`
+          + ` OFF gated rank ${locateRow(bodyOff.gatedSparseRows, offSpec).rank ?? '-'} (no membership)`
+          + ` vs ON gated rank ${onGated.rank ?? '-'} raw ${formatOptionalScore(onGated.score)}`
+          + ` (client floor -score >= ${SPARSE_SEARCH_RADIUS})`
+          + ` | OFF gated raw ${formatOptionalScore(locateRow(bodyOff.gatedSparseRows, offSpec).score)}`,
+        )
+
+        const offSurfaced = bodyOff.productionPage.some((row) => row.source_path === offSpec.absolute)
+        const onSurfaced = bodyOn.productionPage.some((row) => row.source_path === onSpec.absolute)
+        const onFused = locateRow(bodyOn.unflooredFusedRows, onSpec)
+        const offFused = locateRow(bodyOff.unflooredFusedRows, offSpec)
+        console.log(
+          `[coined-token] TASK-007 production dispatch, harvest OFF vs ON:`
+          + ` OFF page ${bodyOff.productionPage.length} rows surfaced ${offSurfaced ? 'YES' : 'NO'}`
+          + ` (fused rank ${offFused.rank ?? '-'} score ${formatOptionalScore(offFused.score)})`
+          + ` | ON page ${bodyOn.productionPage.length} rows surfaced ${onSurfaced ? 'YES' : 'NO'}`
+          + ` (fused rank ${onFused.rank ?? '-'} score ${formatOptionalScore(onFused.score)})`,
+        )
+        // The gate-membership gain must not move the production page: the
+        // admitted row rides a floored score, so fusion never sees it. A
+        // surface flip here would mean the collapse did NOT bite.
+        expect(onSurfaced, 'harvest ON surfaces the body-only token at production dispatch exactly when harvest OFF does').toBe(offSurfaced)
+
+        // --- composed + control: the same captures under the bench modes --
+        const offVariants = await runGateVariants({
+          client: mainClient, logPrefix: 'coined-token-off', topK,
+          cases: [{ spec: offSpec, report: bodyOff }],
+        })
+        // The twin carries the full battery roster for the admission and
+        // collision comparison in one pass.
+        const tokenOn = await instrumentProbe({
+          client: treatClient,
+          spec: { label: 'token', query: RUN_TOKEN, rel: noteRel, absolute: join(scratchTreatVault, noteRel) },
+          topK,
+          corpusRows: treatRows,
+        })
+        const wordOn = await instrumentProbe({
+          client: treatClient,
+          spec: { label: 'word', query: RUN_WORD, rel: wordRel, absolute: join(scratchTreatVault, wordRel) },
+          topK,
+          corpusRows: treatRows,
+        })
+        const collisionOn = await instrumentProbe({
+          client: treatClient,
+          spec: {
+            label: 'collision',
+            query: BATTERY_COLLISION_QUERY,
+            rel: BATTERY_COLLISION_RELS[0] as string,
+            absolute: join(scratchTreatVault, BATTERY_COLLISION_RELS[0] as string),
+          },
+          topK,
+          corpusRows: treatRows,
+        })
+        const onReports = await runGateVariants({
+          client: treatClient, logPrefix: 'coined-token-on', topK,
+          cases: [
+            { spec: onSpec, report: bodyOn },
+            { spec: tokenOn.spec, report: tokenOn },
+            { spec: wordOn.spec, report: wordOn },
+            { spec: collisionOn.spec, report: collisionOn },
+          ],
+        })
+
+        // PIN (mirror warrant per collection): the bench production page
+        // reproduces hybridSearch's own page on the twin too.
+        for (const [report, source] of onReports.map((report) => [report, [bodyOn, tokenOn, wordOn, collisionOn]
+          .find((capture) => capture.spec.label === report.spec.label)] as const)) {
+          if (source === undefined) {
+            throw new Error(`${report.spec.label}: no production capture backs this twin case`)
+          }
+          expect(
+            outcomeOf(report, 'production').page.map((row) => String(row[MILVUS_FIELDS.chunkId])),
+            `${report.spec.label}: the fuseRrfMirror twin page reproduces the shipped page (chunk_ids)`,
+          ).toEqual(source.productionPage.map((result) => String(result.chunk_id)))
+        }
+        expect((byLabel(offVariants, 'body-off')).bypass, 'the OFF body-token case dispatches the gate-dropped shape').toBe(true)
+        expect((byLabel(onReports, 'body-on')).bypass, 'the ON body-token case dispatches the gate-dropped shape').toBe(true)
+
+        // Scratch 2x2: harvest on/off x production / token-bypass, bench
+        // dispatch on the SAME captures the SUMMARY tables above printed.
+        console.log('\n[coined-token] TASK-007 scratch 2x2 (body-only token query; sparse floor -score >= '
+          + `${SPARSE_SEARCH_RADIUS}, fused floor ${FUSED_SCORE_FLOOR.toFixed(6)}; bench pages mirror-pinned)`)
+        console.log('    harvest  dispatch       sparse rank  fused rank   fused score  page  surfaced')
+        for (const [variantReports, spec, label] of [
+          [offVariants, offSpec, 'OFF'] as const,
+          [onReports, onSpec, 'ON '] as const,
+        ]) {
+          const report = byLabel(variantReports, spec.label)
+          for (const mode of ['production', 'token-bypass'] as const) {
+            const outcome = outcomeOf(report, mode)
+            const sparse = locateRow(outcome.fed.map((candidate) => candidate.row), spec)
+            const fused = locateRow(outcome.fused, spec)
+            const page = locateRow(outcome.page, spec)
+            console.log(
+              `    ${label}      ${mode.padEnd(14)}`
+              + `  ${(sparse.rank === null ? '-' : String(sparse.rank)).padStart(10)}`
+              + `  ${(fused.rank === null ? '-' : String(fused.rank)).padStart(11)}`
+              + `  ${formatOptionalScore(fused.score).padStart(12)}`
+              + `  ${String(outcome.page.length).padStart(5)}`
+              + `  ${page.rank === null ? 'NO' : 'YES'}`,
+            )
+          }
+        }
+
+        // --- collision cost: does harvest membership widen gate reach? ---
+        // Per planted query, the ON collection's production gated row set
+        // minus the OFF collection's, by source_path. The battery's shape
+        // contract says the gain may only ever be the body-only note.
+        const offCollision = scratchCollisionReport as ProbeReport
+        const admissionDeltas = new Map<string, string[]>()
+        admissionDeltas.set('token-query', setDelta(
+          gatedPathSet(tokenOn.gatedSparseRows), gatedPathSet((scratchReports.find((r) => r.spec.label === 'token') as ProbeReport).gatedSparseRows),
+        ))
+        admissionDeltas.set('word-query', setDelta(
+          gatedPathSet(wordOn.gatedSparseRows), gatedPathSet((scratchReports.find((r) => r.spec.label === 'word') as ProbeReport).gatedSparseRows),
+        ))
+        admissionDeltas.set('collision-query', setDelta(
+          gatedPathSet(collisionOn.gatedSparseRows), gatedPathSet(offCollision.gatedSparseRows),
+        ))
+        console.log('\n[coined-token] TASK-007 gate admission deltas (harvest ON minus harvest OFF, production gated leg):')
+        for (const [query, delta] of admissionDeltas) {
+          console.log(`    ${query.padEnd(17)} +${delta.length} path(s) [${delta.join(', ') || 'none'}]`)
+        }
+        const forbiddenShape = new Set([...BATTERY_COLLISION_RELS, BATTERY_WAKE_CONTROL_REL])
+        const polluted = [...admissionDeltas.values()].flat().filter((path) => forbiddenShape.has(path))
+        expect(polluted, 'no collision-shape note gained wake membership through the harvest').toEqual([])
+        expect(
+          admissionDeltas.get('token-query'),
+          'the token-query admission gain is exactly the body-only note',
+        ).toEqual([bodyOnlyRel])
+        expect(admissionDeltas.get('word-query'), 'the word query gained no admission').toEqual([])
+        expect(admissionDeltas.get('collision-query'), 'the collision query gained no admission').toEqual([])
+
+        printBatterySummary(
+          'coined-token-on',
+          `(harvest-ON twin venue: ${DISTRACTOR_COUNT} distractors + 2 probes + ${batteryRels.length} battery notes + 1 body-only note, ${treatRows} rows;`
+          + ` sparse floor -score >= ${SPARSE_SEARCH_RADIUS}, fused floor ${FUSED_SCORE_FLOOR.toFixed(6)}, topK ${topK})`,
+          batteryCases(noteRel, wordRel),
+          onReports,
+        )
+      } finally {
+        await mainClient.closeConnection().catch(() => undefined)
+      }
+    } finally {
+      await treatClient.closeConnection().catch(() => undefined)
+    }
+  }, READY_WAIT_MS + SETTLE_BUDGET_MS)
 })
 
 // ---------------------------------------------------------------------------
@@ -2619,6 +3033,16 @@ type ReplayGateVariant = typeof REPLAY_GATE_VARIANTS[number]
 function replayEvalVariantOut(variant: string): string {
   return join(REPLAY_PLAN_ROOT, `replay-eval-${REPLAY_STAMP}-${variant}.json`)
 }
+
+// TASK-007 Part 2 (Questionnaire A2): the TREATMENT twin. The SAME planted
+// replay notes (a byte twin of this stamp's replay vault) re-indexed with
+// the harvest seam ON into a second scratch dbPath; the venue's own service
+// collection is the BASELINE (harvest OFF, shipped extraction). Unlike the
+// baseline venue dirs, which survive for TASK-010, these three twins are
+// torn down with the run (TASK-007's Definition of Done).
+const REPLAY_TREAT_VAULT_DIR = join(REPLAY_PLAN_ROOT, `replay-treatment-vault-${REPLAY_STAMP}`)
+const REPLAY_TREAT_HOME_DIR = join(REPLAY_PLAN_ROOT, `replay-treatment-home-${REPLAY_STAMP}`)
+const REPLAY_TREAT_DB_DIR = join(REPLAY_PLAN_ROOT, `replay-treatment-db-${REPLAY_STAMP}`)
 
 /** PrintGateVariantComparison prints the decision table: one row per variant, aggregates plus the two synthetic probe outcomes, each non-production row carrying its deltas against the same-session production row. */
 function printGateVariantComparison(artifacts: ReadonlyMap<ReplayGateVariant, EvalArtifact>): void {
@@ -2722,6 +3146,85 @@ function copyReplayNotes(source: string, dest: string): string[] {
     copyFileSync(join(source, rel), absolute)
   }
   return rels
+}
+
+/** CopyNotesTree fs-copies every eligible note from source into an EXISTING dest, preserving relative paths and NOT rebuilding dest. TASK-007's twin lane: copy a settled venue vault byte-for-byte (dot dirs stay out by the eligibility rule, so the twin carries no sidecar state file and its own indexer treats every note as new). Returns the copied vault-relative list. */
+function copyNotesTree(source: string, dest: string): string[] {
+  mkdirSync(dest, { recursive: true })
+  const walked = readdirSync(source, { recursive: true }) as string[]
+  const rels = walked.filter(isReplayEligible).sort()
+  for (const rel of rels) {
+    const absolute = join(dest, rel)
+    mkdirSync(dirname(absolute), { recursive: true })
+    copyFileSync(join(source, rel), absolute)
+  }
+  return rels
+}
+
+/** WakeStats is one collection's stored wake_keywords statistics, computed from every row in it (the same columns the search gate reads). */
+interface WakeStats {
+  rows: number
+  zeroWake: number
+  mean: number
+  max: number
+  atCap: number
+  vocabulary: number
+  vocabularySet: ReadonlySet<string>
+}
+
+/** WakeStatsOf reads every stored wake_keywords array in the collection through one read-only query and computes the stats TASK-007 cross-checks against TASK-006's offline replay prediction (array size mean/max, the 96-cap saturation count, and the distinct wake vocabulary). */
+async function wakeStatsOf(client: MilvusClient, label: string): Promise<WakeStats> {
+  const response = assertOk(await client.query({
+    collection_name: MILVUS_COLLECTION,
+    expr: `${MILVUS_FIELDS.sourcePath} != ""`,
+    output_fields: [MILVUS_FIELDS.chunkId, MILVUS_FIELDS.wakeKeywords],
+    consistency_level: MILVUS_CONSISTENCY_LEVEL,
+  } as unknown as SdkQueryRequest), `query all wake_keywords (${label})`) as { data?: unknown }
+  const data = Array.isArray(response.data) ? response.data : []
+  let sizesTotal = 0
+  let max = 0
+  let zeroWake = 0
+  let atCap = 0
+  const vocabulary = new Set<string>()
+  for (const row of data) {
+    const value = (row as Record<string, unknown>)[MILVUS_FIELDS.wakeKeywords]
+    const keywords = Array.isArray(value) ? value.map((keyword) => String(keyword)) : []
+    sizesTotal += keywords.length
+    max = Math.max(max, keywords.length)
+    if (keywords.length === 0) {
+      zeroWake += 1
+    }
+    if (keywords.length >= MILVUS_ARRAY_CAPACITIES.wakeKeywords) {
+      atCap += 1
+    }
+    for (const keyword of keywords) {
+      vocabulary.add(keyword)
+    }
+  }
+  const rows = data.length
+  return {
+    rows,
+    zeroWake,
+    mean: rows === 0 ? 0 : sizesTotal / rows,
+    max,
+    atCap,
+    vocabulary: vocabulary.size,
+    vocabularySet: vocabulary,
+  }
+}
+
+/** PrintWakeStats prints the per-collection stats table row pair the findings doc quotes. */
+function printWakeStats(baseline: WakeStats, treatment: WakeStats): void {
+  console.log('\n[coined-token-replay] TASK-007 stored wake-array stats (every row of each collection; capacity '
+    + `${MILVUS_ARRAY_CAPACITIES.wakeKeywords}, element cap ${MILVUS_ARRAY_ELEMENT_MAX_LENGTHS.wakeKeywords})`)
+  console.log('    collection            rows   zero-wake  mean    max   at-cap  distinct vocabulary')
+  for (const [label, stats] of [['BASELINE (harvest OFF)', baseline], ['TREATMENT (harvest ON)', treatment]] as const) {
+    console.log(
+      `    ${label.padEnd(24)} ${String(stats.rows).padStart(4)}  ${String(stats.zeroWake).padStart(8)}`
+      + `  ${stats.mean.toFixed(4).padStart(6)}  ${String(stats.max).padStart(3)}`
+      + `  ${String(stats.atCap).padStart(6)}  ${String(stats.vocabulary).padStart(18)}`,
+    )
+  }
 }
 
 /** ReplayProbeNote renders one planted probe note: the distractor generator's frontmatter shape (the one the indexer is proven to settle) plus a shared bench-house body. */
@@ -2842,17 +3345,21 @@ function printFidelityComparison(replay: EvalArtifact, baseline: EvalArtifact): 
 
 const describeReplay = process.env.CBTOK_REPLAY === '0' ? describe.skip : describeLive
 
-describeReplay('live coined-token replay venue: production copy, probes, battery, eval fidelity, and the TASK-005 gate-variant A/B (PLAN-coined-token TASK-003/TASK-005, RUN_LIVE=1)', () => {
+describeReplay('live coined-token replay venue: production copy, probes, battery, eval fidelity, the TASK-005 gate-variant A/B, and the TASK-007 harvest dual re-index (PLAN-coined-token TASK-003/TASK-005/TASK-007, RUN_LIVE=1)', () => {
   let service: ObsidianMemService | null = null
   let launcherRef: MilvusLauncher | null = null
   let copiedRels: string[] = []
   let sourceCount = 0
   let tokenRel = ''
   let wordRel = ''
+  /** TASK-007: vault-relative path of the planted body-only token note. */
+  let bodyRel = ''
   let entryCount = 0
   let collectionRows = 0
   /** TASK-005: the Part B probe captures, reused so the bench-side gate-variant pass fuses the SAME production dispatches instead of re-running them. */
   let replayProbeReports: ProbeReport[] = []
+  /** TASK-007 Part 2: the harvest-ON twin's lite child, killed in afterAll. */
+  let replayTreatLauncher: MilvusLauncher | null = null
 
   beforeAll(async () => {
     if (!existsSync(join(REPLAY_SOURCE_VAULT, 'GLOBAL.md'))) {
@@ -2875,11 +3382,14 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
       `Replay-vault control note carrying the coined word ${REPLAY_WORD}; delete-safe.`,
       wordProbeBody(REPLAY_WORD, CORPUS_LINES_REPLAY),
     ))
+    // TASK-007: the body-only decision probe joins the plant lane (neutral
+    // filename; token in body prose only).
+    bodyRel = seedBodyOnlyTokenNote(REPLAY_VAULT_DIR, RUN_TOKEN, CORPUS_LINES_REPLAY)
     console.log(
       `[coined-token-replay] venue built at ${REPLAY_VAULT_DIR} from the READ-ONLY ${REPLAY_SOURCE_VAULT}:`
       + ` find-count ${sourceCount} at snapshot, copied ${copiedRels.length} eligible notes`
       + ` (dot segments and reserved names the indexer never indexes stay out),`
-      + ` probes planted ${tokenRel} + ${wordRel}`,
+      + ` probes planted ${tokenRel} + ${wordRel} + ${bodyRel}`,
     )
 
     service = new ObsidianMemService(
@@ -2913,13 +3423,25 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     if (pid !== undefined && childAlive(pid)) {
       process.kill(pid, 'SIGKILL')
     }
-    // The venue SURVIVES on purpose: TASK-005/007 reuse these dirs and only
-    // TASK-010 removes /tmp/plan-coined-token/.
+    // TASK-007: the harvest twin's lite child dies with the run, and its
+    // three dirs are the run's ONLY teardown (the Definition of Done:
+    // scratch treatment dirs torn down). The baseline venue dirs survive
+    // untouched, removal owned by TASK-010.
+    const treatPid = replayTreatLauncher?.ownedChild?.pid
+    if (treatPid !== undefined && childAlive(treatPid)) {
+      process.kill(treatPid, 'SIGKILL')
+    }
+    for (const dir of [REPLAY_TREAT_DB_DIR, REPLAY_TREAT_VAULT_DIR, REPLAY_TREAT_HOME_DIR]) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+    // The BASELINE venue SURVIVES on purpose: TASK-005/007 rode these dirs
+    // and only TASK-010 removes /tmp/plan-coined-token/.
     console.log(
-      `[coined-token-replay] RESULT venue ${REPLAY_VAULT_DIR} (${copiedRels.length} copied notes + 2 probes)`
+      `[coined-token-replay] RESULT venue ${REPLAY_VAULT_DIR} (${copiedRels.length} copied notes + 3 planted)`
       + ` | state entries ${entryCount} | ${MILVUS_COLLECTION} rows ${collectionRows}`
       + ` | db ${REPLAY_DB_DIR} | home ${REPLAY_HOME_DIR}`
-      + ` | eval artifact ${REPLAY_EVAL_OUT}`,
+      + ` | eval artifact ${REPLAY_EVAL_OUT}`
+      + ` | TASK-007 harvest twin torn down (db ${REPLAY_TREAT_DB_DIR})`,
     )
   })
 
@@ -2943,13 +3465,21 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
         expect(text.includes(term), `copied note ${rel} carries the probe term ${term}`).toBe(false)
       }
     }
+    // TASK-007 body-only note shape contract (same pins as the scratch
+    // venue): the token rides the body prose, the FILENAME stays term-free
+    // (a token there would ride the shipped file-slug wake path and the
+    // probe would measure nothing), and the replay WORD stays out.
+    const bodyText = readFileSync(join(REPLAY_VAULT_DIR, bodyRel), 'utf8')
+    expect(bodyText.includes(RUN_TOKEN), 'the body-only note carries the run token in its body').toBe(true)
+    expect(bodyRel.includes(RUN_TOKEN), 'the body-only note path stays term-free').toBe(false)
+    expect(bodyText.includes(REPLAY_WORD), 'the body-only note carries no coined word').toBe(false)
 
     // Settle on the sidecar state file, then reconcile like the wake-gate
     // spec: report expected vs settled, and name every file that did not get
     // an entry. The copy filter already excludes what the indexer's walk
     // never indexes (dot segments, reserved names), so any miss here is the
     // indexer's own decision and stays visible in the log.
-    const expectedEntries = copiedRels.length + 2
+    const expectedEntries = copiedRels.length + 3
     const settleStartedAt = Date.now()
     let lastProgressLogAt = Date.now()
     await vi.waitFor(
@@ -2970,17 +3500,23 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
 
     const files = readIndexState(REPLAY_VAULT_DIR)!.files
     entryCount = Object.keys(files).length
-    const missing = [...copiedRels, tokenRel, wordRel].filter((rel) => files[rel] === undefined)
-    const extra = Object.keys(files).filter((rel) => !copiedRels.includes(rel) && rel !== tokenRel && rel !== wordRel)
+    const missing = [...copiedRels, tokenRel, wordRel, bodyRel].filter((rel) => files[rel] === undefined)
+    const extra = Object.keys(files).filter((rel) => !copiedRels.includes(rel) && rel !== tokenRel && rel !== wordRel && rel !== bodyRel)
     const chunks = Object.values(files).reduce((total, entry) => total + entry.chunkIds.length, 0)
     console.log(
       `[coined-token-replay] corpus settle +${((Date.now() - settleStartedAt) / 1000).toFixed(1)}s:`
-      + ` expected ${expectedEntries} (${copiedRels.length} copied + 2 probes), settled ${entryCount} entries,`
+      + ` expected ${expectedEntries} (${copiedRels.length} copied + 3 planted), settled ${entryCount} entries,`
       + ` ${chunks} chunks | missing ${JSON.stringify(missing)} | unexpected ${JSON.stringify(extra)}`
       + ` | indexer ${JSON.stringify(service!.status().indexer)}`,
     )
     expect(missing.slice(0, 10), `notes without a state entry (${missing.length})`).toEqual([])
     expect(extra.slice(0, 10), `unexpected state entries (${extra.length})`).toEqual([])
+    // The house-shape bodies chunk-split at headings into several section
+    // chunks (the planted token/word probes carry 4 each too); the exact
+    // count is not a property of the probe, the twin-parity row-count pin
+    // in the Part 2 pass is what guards it.
+    expect(files[bodyRel]?.chunkIds.length ?? 0, `the body-only probe ${bodyRel} indexed at least one chunk`)
+      .toBeGreaterThanOrEqual(1)
   }, READY_WAIT_MS + SETTLE_BUDGET_MS)
 
   it('replay battery: the shipped dispatch measured per stage on the production-parity corpus (TASK-003 Part B)', async () => {
@@ -3005,7 +3541,7 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
         + ` | fused floor ${FUSED_SCORE_FLOOR.toFixed(6)} | topK ${SEARCH_DEFAULT_TOP_K} oversample ${CANDIDATE_OVERSAMPLE}`,
       )
       expect(collectionRows, 'the replay collection holds at least one chunk per settled note')
-        .toBeGreaterThanOrEqual(copiedRels.length + 2)
+        .toBeGreaterThanOrEqual(copiedRels.length + 3)
 
       const reports = await instrumentRun({
         client,
@@ -3234,6 +3770,215 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     }
     for (const [variant, moved] of movedCounts) {
       console.log(`[coined-token-replay] TASK-005 moved queries vs production: ${variant} = ${moved}`)
+    }
+  }, 2_700_000)
+
+  it('harvest (b) dual re-index: BASELINE vs TREATMENT wake stats, the body-token 2x2, and the 17 labeled queries on both collections (TASK-007 Part 2, Questionnaire A2)', async () => {
+    // Questionnaire A2 in one invocation, ONE notes snapshot, two
+    // collections: BASELINE is this venue's own service collection
+    // (shipped extraction, harvest OFF, already settled); TREATMENT is a
+    // byte twin of the SAME planted replay vault re-indexed through the
+    // TASK-007 seam (harvestTokenKeywords ON) into its own scratch dbPath.
+    // The twin dirs are torn down in afterAll; the baseline venue stays.
+    expect(entryCount, 'the baseline collection settled before the twin runs').toBeGreaterThan(100)
+    expect(collectionRows, 'the baseline row count is the parity target').toBeGreaterThan(0)
+
+    const twinRels = copyNotesTree(REPLAY_VAULT_DIR, REPLAY_TREAT_VAULT_DIR)
+    expect(twinRels.length, 'the twin carries every baseline note (copied + 3 planted)')
+      .toBe(copiedRels.length + 3)
+
+    const treatStartedAt = Date.now()
+    const launcher = new MilvusLauncher({
+      config: { dataDir: REPLAY_TREAT_DB_DIR },
+      homedir: () => REPLAY_TREAT_HOME_DIR,
+      readinessTimeoutMs: READY_WAIT_MS,
+      log: (message) => { console.warn(`[coined-token-harvest] ${message}`) },
+    })
+    replayTreatLauncher = launcher
+    const started = await launcher.start()
+    expect(started.spawned, 'the harvest twin runs its own milvus-lite child').toBe(true)
+    const treatClient = await readyMilvusClient(started.address)
+    try {
+      await ensureCollection(treatClient, { dim: VECTOR_DIM_DEFAULT })
+      // THE SEAM's second and last live use; same discipline as the scratch
+      // twin (no start(), reindexAll awaited as the whole drive).
+      const harvestManager = new IndexerManager({
+        vaults: [{ path: REPLAY_TREAT_VAULT_DIR, mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }],
+        embedder: benchEmbedder,
+        writer: treatClient as unknown as IndexWriter,
+        harvestTokenKeywords: true,
+        log: (message) => { console.warn(`[coined-token-harvest] ${message}`) },
+      })
+      await harvestManager.reindexAll()
+
+      const address = service!.status().milvus.address
+      if (address === null) {
+        throw new Error(`the replay service reported no milvus address (state ${service!.status().state})`)
+      }
+      const baseClient = await readyMilvusClient(address)
+      try {
+        const treatEntries = Object.keys(readIndexState(REPLAY_TREAT_VAULT_DIR)!.files).length
+        const treatRows = Number(assertOk(await treatClient.count({ collection_name: MILVUS_COLLECTION }), 'count').data ?? 0)
+        console.log(
+          `[coined-token-replay] TASK-007 harvest twin: lite at ${started.address}, db ${REPLAY_TREAT_DB_DIR}`
+          + ` | harvest reindex +${((Date.now() - treatStartedAt) / 1000).toFixed(1)}s`
+          + ` | BASELINE ${entryCount} entries ${collectionRows} rows`
+          + ` vs TREATMENT ${treatEntries} entries ${treatRows} rows`
+          + ` | same ${twinRels.length} notes | token ${RUN_TOKEN}`,
+        )
+        // PIN (corpus parity): one notes snapshot, two collections that
+        // differ in the extraction flag only; counts must agree exactly.
+        expect(treatEntries, 'the harvest twin indexed every note').toBe(entryCount)
+        expect(treatRows, 'the harvest twin holds one row per BASELINE row').toBe(collectionRows)
+
+        // --- wake membership of the body-only note, collection to collection
+        const tokenNeedle = RUN_TOKEN.toLowerCase()
+        const baseStored = await storedWakeKeywords(baseClient, bodyRel)
+        const treatStored = await storedWakeKeywords(treatClient, bodyRel)
+        console.log(
+          `[coined-token-replay] TASK-007 wake membership for ${bodyRel}:`
+          + ` BASELINE ${JSON.stringify(baseStored)}`
+          + ` | TREATMENT ${JSON.stringify(treatStored)}`,
+        )
+        expect(
+          baseStored.some((keyword) => keyword.toLowerCase() === tokenNeedle),
+          'harvest OFF: the shipped extraction leaves the body-only token un-keyed',
+        ).toBe(false)
+        expect(
+          treatStored.some((keyword) => keyword.toLowerCase() === tokenNeedle),
+          'harvest ON: the token landed in the stored wake_keywords array',
+        ).toBe(true)
+
+        // --- stored wake-array stats + the TASK-006 cross-check ---------
+        const baseStats = await wakeStatsOf(baseClient, 'BASELINE')
+        const treatStats = await wakeStatsOf(treatClient, 'TREATMENT')
+        printWakeStats(baseStats, treatStats)
+        const harvestGain = setDelta(treatStats.vocabularySet, baseStats.vocabularySet)
+        const harvestLoss = setDelta(baseStats.vocabularySet, treatStats.vocabularySet)
+        const task006Names = ['test18590756event', 'vNc486yldckda21h']
+        const riding = task006Names.filter((name) => harvestGain.includes(name))
+        console.log(
+          `[coined-token-replay] TASK-007 vocabulary cross-check (TASK-006's offline replay predicted +~2 distinct on natural traffic):`
+          + ` harvest ON adds ${harvestGain.length} distinct keyword(s) [${harvestGain.join(', ') || 'none'}]`
+          + ` | removes ${harvestLoss.length} [${harvestLoss.slice(0, 10).join(', ') || 'none'}]`
+          + ` | TASK-006's named incidental tokens riding this corpus: ${riding.length} of ${task006Names.length}`
+          + ` [${riding.join(', ') || 'none'}]`
+          + ` | mean ${baseStats.mean.toFixed(4)} -> ${treatStats.mean.toFixed(4)}`
+          + ` | max ${baseStats.max} -> ${treatStats.max}`
+          + ` | at-cap ${baseStats.atCap} -> ${treatStats.atCap}`,
+        )
+        // PIN: the harvest only ever APPENDS (core's death-first order at
+        // the 96 cap, and this corpus sits far under it), so nothing may
+        // leave the vocabulary. The gain-set content is corpus drift and
+        // stays a printed line, not a pin.
+        expect(harvestLoss, 'the harvest removes no stored keyword').toEqual([])
+
+        // --- four eval spawns: harvest on/off x production/token-bypass --
+        const portFileBase = join(REPLAY_DB_DIR, PORT_FILE_NAME)
+        const portFileTreat = join(REPLAY_TREAT_DB_DIR, PORT_FILE_NAME)
+        expect(existsSync(portFileBase), `the baseline launcher wrote ${portFileBase}`).toBe(true)
+        expect(existsSync(portFileTreat), `the twin launcher wrote ${portFileTreat}`).toBe(true)
+        const artifacts = new Map<string, EvalArtifact>()
+        for (const [cell, variant, portFile, vaultDir] of [
+          ['harvest-off-production', 'production', portFileBase, REPLAY_VAULT_DIR],
+          ['harvest-off-token-bypass', 'token-bypass', portFileBase, REPLAY_VAULT_DIR],
+          ['harvest-on-production', 'production', portFileTreat, REPLAY_TREAT_VAULT_DIR],
+          ['harvest-on-token-bypass', 'token-bypass', portFileTreat, REPLAY_TREAT_VAULT_DIR],
+        ] as const) {
+          const out = join(REPLAY_PLAN_ROOT, `replay-eval-${REPLAY_STAMP}-${cell}.json`)
+          const spawned = spawnSync(process.execPath, ['scripts/eval/recall-eval.mjs',
+            '--mode', 'split-rrf',
+            '--wake-gate',
+            '--gate-variant', variant,
+            '--dense-radius', String(DENSE_SEARCH_RADIUS),
+            '--dense-range', String(DENSE_RANGE_MAX),
+            '--sparse-radius', String(SPARSE_SEARCH_RADIUS),
+            '--min-score', String(FUSED_SCORE_FLOOR),
+            '--vault-path', vaultDir,
+            '--probe', `token-probe::${RUN_TOKEN}::${tokenRel}`,
+            '--probe', `word-probe::${REPLAY_WORD}::${wordRel}`,
+            '--probe', `body-token-probe::${RUN_TOKEN}::${bodyRel}`,
+            '--out', out,
+          ], {
+            cwd: REPO_ROOT,
+            env: { ...process.env, MEMLITE_JSON: portFile },
+            encoding: 'utf8',
+            maxBuffer: 32 * 1024 * 1024,
+            timeout: 600_000,
+          })
+          console.log(spawned.stdout)
+          if (spawned.stderr !== '') {
+            console.log(spawned.stderr)
+          }
+          expect(spawned.status, `recall-eval ${cell} exited ${spawned.status}`).toBe(0)
+          artifacts.set(cell, JSON.parse(readFileSync(out, 'utf8')) as EvalArtifact)
+        }
+        for (const [cell, artifact] of artifacts) {
+          expect(artifact.aggregates.queries, `${cell}: the 17 labeled queries ran whole`).toBe(17)
+          expect(artifact.aggregates.relevantLabels, `${cell}: the label set is static between the four runs`).toBe(22)
+          expect(artifact.probes?.length ?? 0, `${cell}: all three synthetic probes rode the run`).toBe(3)
+          expect(artifact.server.rowCount, `${cell}: the collection answered`).toBe(collectionRows)
+        }
+
+        // --- the aggregates table: one row per cell ----------------------
+        console.log('\n[coined-token-replay] TASK-007 Part 2 harvest A/B (one notes snapshot, shipped knobs,'
+          + ` sparse floor -score >= ${SPARSE_SEARCH_RADIUS}, fused floor ${FUSED_SCORE_FLOOR.toFixed(6)};`
+          + ' probes ride outside the labeled aggregates)')
+        console.log(
+          '    cell                        recall-of-labeled  forbidden  forbRate  P@k   returned  token-probe word-probe body-token-probe',
+        )
+        const probeCell = (artifact: EvalArtifact, id: string): string => {
+          const probe = artifact.probes?.find((candidate) => candidate.id === id)
+          if (probe === undefined) {
+            return 'MISSING'
+          }
+          return probe.surfaced ? `Y@${probe.fusedPageRank ?? '?'}` : 'N'
+        }
+        for (const [cell, artifact] of artifacts) {
+          const agg = artifact.aggregates
+          console.log(
+            `    ${cell.padEnd(26)}`
+            + `  ${`${agg.relevantLabelHits}/${agg.relevantLabels}`.padStart(15)}`
+            + `  ${String(agg.forbidden).padStart(10)}`
+            + `  ${(agg.forbiddenRate ?? 0).toFixed(3).padStart(8)}`
+            + `  ${(agg.precisionAtK ?? 0).toFixed(3).padStart(6)}`
+            + `  ${String(agg.returned).padStart(9)}`
+            + `  ${probeCell(artifact, 'token-probe').padStart(12)}`
+            + `  ${probeCell(artifact, 'word-probe').padStart(10)}`
+            + `  ${probeCell(artifact, 'body-token-probe').padStart(17)}`,
+          )
+        }
+
+        // --- the DECISION 2x2 for the body-only token --------------------
+        console.log('\n[coined-token-replay] TASK-007 2x2: the body-only token probe at production dispatch')
+        console.log('    (surfaced? harvest OFF/ON rows x production/token-bypass columns, eval dispatch, shipped floors)')
+        console.log('    harvest \\ dispatch        production        token-bypass')
+        for (const harvest of ['harvest-off', 'harvest-on'] as const) {
+          const prod = probeCell(artifacts.get(`${harvest}-production`) as EvalArtifact, 'body-token-probe')
+          const bypass = probeCell(artifacts.get(`${harvest}-token-bypass`) as EvalArtifact, 'body-token-probe')
+          console.log(`    ${harvest.padEnd(24)}  ${prod.padEnd(18)}  ${bypass}`)
+        }
+
+        // --- labeled A/B deltas + row-level movement ---------------------
+        const movedProduction = printGateVariantRowDiffs(
+          artifacts.get('harvest-off-production') as EvalArtifact,
+          artifacts.get('harvest-on-production') as EvalArtifact,
+          'harvest ON vs OFF at production dispatch',
+        )
+        const movedBypass = printGateVariantRowDiffs(
+          artifacts.get('harvest-off-token-bypass') as EvalArtifact,
+          artifacts.get('harvest-on-token-bypass') as EvalArtifact,
+          'harvest ON vs OFF at token-bypass dispatch',
+        )
+        console.log(
+          `[coined-token-replay] TASK-007 moved labeled queries: production pair ${movedProduction},`
+          + ` token-bypass pair ${movedBypass} (of 17)`,
+        )
+      } finally {
+        await baseClient.closeConnection().catch(() => undefined)
+      }
+    } finally {
+      await treatClient.closeConnection().catch(() => undefined)
     }
   }, 2_700_000)
 })

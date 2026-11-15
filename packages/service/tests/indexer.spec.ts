@@ -897,6 +897,70 @@ describe('insert clamps to the schema column widths', () => {
 })
 
 /**
+ * TASK-007 seam (PLAN-coined-token candidate (b)): the
+ * VaultIndexerOptions.harvestTokenKeywords EXPERIMENT option is the ONE
+ * path by which the core token harvest reaches a real indexer's inserted
+ * rows. This pins the forwarding both directions on a body-only token
+ * note (the token sits in body prose only, so no shipped wake source can
+ * carry it): ON lands it in wake_keywords, the default leaves the row
+ * exactly as the shipped extraction wrote it. The default half mirrors
+ * core's OFF byte-identity test at this call site; the service wiring
+ * never sets the option (grep-verified in the TASK-007 commit message).
+ */
+describe('harvest seam (EXPERIMENT, candidate (b))', () => {
+  const BODY_TOKEN = 'seamtoken123abcdefghijklmnop'
+
+  function bodyOnlyTokenNote(): string {
+    return [
+      '---',
+      'index_title: Nightly rotation log',
+      'type: reference',
+      'archive: false',
+      '---',
+      '# Nightly rotation log',
+      '',
+      '## Rotation',
+      '',
+      `The rotated value for the 03:17 run was ${BODY_TOKEN}, recorded`,
+      'here because this note is the only place the swap is written',
+      'down, plain prose, nowhere a wake source could pick it up.',
+      '',
+    ].join('\n')
+  }
+
+  async function wakeKeywordsFor(harvest: boolean | undefined): Promise<string[]> {
+    const fs = new MemFs()
+    fs.add('/vault/nightly-rotation-log.md', bodyOnlyTokenNote(), 1)
+    const writer = stubWriter()
+    const indexer = new VaultIndexer({
+      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      embedder: fakeEmbedder({ vectorDim: 8 }),
+      writer: writer.writer,
+      fs,
+      log: () => undefined,
+      ...(harvest === undefined ? {} : { harvestTokenKeywords: harvest }),
+    })
+    await indexer.reindex()
+    const rows = writer.calls
+      .filter((call) => call.method === 'insert')
+      .flatMap((call) => call.request.data!)
+    expect(rows.length).toBeGreaterThan(0)
+    return rows.flatMap((row) => row[MILVUS_FIELDS.wakeKeywords] as string[])
+  }
+
+  it('ON lands a body-only token in the inserted wake_keywords', async () => {
+    const wake = await wakeKeywordsFor(true)
+    expect(wake).toContain(BODY_TOKEN)
+  })
+
+  it('the default (option absent) never harvests: the shipped array stays without it', async () => {
+    const wake = await wakeKeywordsFor(undefined)
+    expect(wake).not.toContain(BODY_TOKEN)
+    expect(wake.length).toBeGreaterThan(0)
+  })
+})
+
+/**
  * TASK-060: the run-loop error accounting the "offline, retry on the next
  * run" contract leans on. Each failure mode must count errors, keep the
  * state dirty (so the next diff re-dirties the file), and never lose data

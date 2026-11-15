@@ -515,6 +515,178 @@ commit; offline `pnpm test` green (core triggers spec 39 passed inside);
 `pnpm lint` green; `prek run --files` green. No live-tier run (TASK-007
 owns it). Live vault untouched: reads only.
 
+#### TASK-007 live measurement (2026-11-15): the 2x2, per-corpus wake stats, the labeled A/B, collision cost, and the verdict for (b)
+
+Venue: ONE `RUN_LIVE=1` invocation of the live file, 14 passed (8 scratch
++ 6 replay), in-file `VITEST_EXIT=0`, stamp 1794732460021 (log
+`/tmp/plan-coined-token/task007-live-1794732460021.log`; the immediately
+preceding stamp 1794732290159 failed on one of THIS task's own too-strict
+pins, `body-only probe indexed to exactly 1 chunk`, wrong because every
+house-shape planted note chunk-splits at its headings into 4 section
+chunks, the token and word probes included; every measurement had already
+passed there; the rerun is the recorded one). Token
+`cbtokmwhld9q11a1de640b791q9dlhwm`, scratch word `zomblethorn`, replay
+word `quibblesnort`. The body-only note is
+`rotation/nightly-rotation-handoff-log.md`: plain-fs write, neutral title
+"Nightly rotation handoff log", the token in body prose only (3 of its 4
+chunks), path term-free and word-free (shape pinned); it rode the seed
+lane, its entry counted in the settle arithmetic.
+
+The seam taken is option (a): a default-OFF `harvestTokenKeywords` option
+on the service `VaultIndexerOptions` (inherited by `IndexerManagerOptions`
+through the `Omit<...> & {vaults}` shape), forwarded to `extractTriggers`
+in `VaultIndexer.buildRows` only when true; `buildIndexer` (service.ts)
+never sets it, grep proof: `grep -rn harvestTokenKeywords packages/*/src`
+answers only `packages/core/src/triggers.ts` and the service `indexer.ts`
+itself; two offline pins in `packages/service/tests/indexer.spec.ts`
+(ON: the body-only token IS in the stored `wake_keywords` array; default:
+it is NOT). Option (b) alone was impossible: no existing option reached
+`extractTriggers`. The live twins still drive a second `IndexerManager`
+from the test (no `start()`, `reindexAll()` awaited as the whole drive,
+own milvus-lite child), a wiring that only became legal because of the
+option.
+
+Scratch Part 1 (162 notes: 150 distractors + 2 probes + 9 battery + 1
+body-only, 555 rows per collection): OFF control = the venue's own
+service (shipped extraction); ON = a byte twin of the settled vault
+re-indexed through the seam on its own child (`/tmp/mem-cbtok-treat-db-*`
++ vault + home, torn down in-file). Parity pinned: 162 entries, 555 rows
+on both sides.
+
+- Wake membership of the body-only row: OFF array 22 keys, no token; ON
+  array 25 keys, the token present in all 3 chunks carrying it.
+- Gate clause present for the token query on BOTH collections (the token
+  is a legal query token; the OFF note simply has no membership), pinned
+  from the merged `ARRAY_CONTAINS_ANY` expr.
+- Gated admission: OFF absent from the gated row set; ON rank 8, raw
+  `-score` 0.045422 against the 4.75 client floor. The admission-only
+  rescue is ~100x short of the floor, deeper than the 0.191370 constant
+  measured for the filename-carrying note (bigger gated subset).
+- New number worth pinning: the SAME row's PRE-GATE ungated BM25 is
+  4.214138, also under 4.75. A ~500-char body chunk loses the BM25
+  length-normalization race to the short token-carrier chunks; dropping
+  the gate does not hand the sparse route to a body-only token either.
+- Dense this draw: rank 1, 0.852746, band PASS (scratch draws float: the
+  failed stamp had the same note fused rank 3 at 0.015873, unsurfaced,
+  harvest irrelevant there too).
+- The bench 2x2 (body-token query; pages mirror-pinned against shipped
+  `hybridSearch` per collection; sparse rank = position among
+  floor-surviving fed rows):
+
+| harvest | dispatch | sparse rank | fused rank | fused score | page | surfaced |
+| --- | --- | --- | --- | --- | --- | --- |
+| OFF | production | - | 1 | 0.016393 | 2 | YES |
+| OFF | token-bypass | - | 4 | 0.016393 | 5 | YES |
+| ON | production | - | 1 | 0.016393 | 2 | YES |
+| ON | token-bypass | - | 4 | 0.016393 | 5 | YES |
+
+  Every cell's sparse rank is absent: the row NEVER feeds fusion via the
+  sparse route in any of the four shapes. Every YES rides the dense
+  route's single-route `1/61` contribution. Harvest ON changed no page:
+  surfaced-equality pinned ON == OFF at production dispatch.
+- Gate admission deltas (ON minus OFF, production gated leg, by
+  source_path): token-query +1 (exactly the body-only note), word-query
+  +0, collision-query +0. Collision cost on the gate: none; and the
+  harvest-ON twin's full committed battery table (planted-found,
+  forbidden appearances 1/2/2/1 across the collision query's four modes)
+  is byte-identical to the harvest-OFF venue's.
+- The probe question, answered with numbers: can (b) ALONE surface a
+  body-only token at production dispatch under the current floors? No.
+  The admitted gated score 0.045422 against floor 4.75 keeps the row out
+  of fusion (scratch; replay shows zero sparse survivors), the ON and OFF
+  production pages are identical, and the surface this venue's draw
+  showed came from the dense rank-1 draw alone, identical with harvest
+  OFF.
+
+Replay Part 2 (dual re-index, Questionnaire A2, one invocation, ONE notes
+snapshot): 181 copied + 3 planted = 184 entries / 285 rows. BASELINE =
+the venue's own service collection (harvest OFF); TREATMENT = a byte twin
+re-indexed through the seam on its own child (`/tmp/plan-coined-token/
+replay-treatment-db-1794732460921`, +9.2s; treatment dirs torn down, the
+baseline venue dirs survive for TASK-010). The `harvest-off-production`
+and `harvest-off-token-bypass` cells reproduce this session's TASK-005
+production and token-bypass artifacts' aggregates exactly, a venue-
+consistency check. Stored wake-array stats over every row of each
+collection (capacity 96, element cap 64):
+
+| collection | rows | zero-wake | mean | max | at-cap | distinct vocabulary |
+| --- | --- | --- | --- | --- | --- | --- |
+| BASELINE (harvest OFF) | 285 | 0 | 6.9333 | 32 | 0 | 744 |
+| TREATMENT (harvest ON) | 285 | 0 | 6.9509 | 32 | 0 | 746 |
+
+  Vocabulary additions are exactly the two TASK-006-named incidental
+  tokens `[test18590756event, vnc486yldckda21h]` (the second stored
+  lowercased, `vNc486yldckda21h` canonicalized by the legality gate; the
+  test's case-sensitive name match printed "1 of 2", a print artifact),
+  removals 0 (pinned). TASK-006's offline prediction, vocabulary +~2 of
+  729 with no capacity movement, stands confirmed live: +2 of 744, mean
+  +0.0176, max and zero-wake and at-cap unmoved. `RUN_TOKEN` adds no
+  vocabulary to the twin: the baseline already carries it through the
+  file-slug path (the planted probe filename), which is exactly the §4
+  scope note (the harvest's population is body-only tokens).
+
+The four eval cells (same session, per-collection `--vault-path`, shipped
+knobs 0.78 / 4.75 / 1/62 / topK 6 / oversample 2, 17 labeled queries plus
+3 synthetic probes riding outside the labeled aggregates):
+
+| cell | recall-of-labeled | forbidden | forbRate | P@k | returned | token-probe | word-probe | body-token-probe |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| harvest-off-production | 13/22 | 6 | 0.085 | 0.296 | 71 | Y@1 | Y@1 | Y@2 |
+| harvest-off-token-bypass | 13/22 | 6 | 0.085 | 0.296 | 71 | Y@1 | Y@1 | Y@3 |
+| harvest-on-production | 13/22 | 6 | 0.085 | 0.296 | 71 | Y@1 | Y@1 | Y@2 |
+| harvest-on-token-bypass | 13/22 | 6 | 0.085 | 0.296 | 71 | Y@1 | Y@1 | Y@3 |
+
+The 2x2 for the body-only token, eval dispatch: harvest-off Y@2 (prod) /
+Y@3 (bypass), harvest-on Y@2 (prod) / Y@3 (bypass). Harvest delta on the
+labeled aggregates: zero at both dispatch shapes; moved labeled queries:
+2 of 17 at the production pair and the SAME 2 at the token-bypass pair
+(`milvus-irrelevant-context`, `machinae-save-restore`, both pure
+in-page row-rank swaps between the two independent lite instances:
+twin-instance noise, not harvest, since both pairs moved identically).
+Route attribution from the artifacts' `routeCandidates`: the body chunk
+is dense rank 2 this draw (0.8515, behind the token-probe note's 0.8542)
+and that is the whole story in every cell; production cells show ZERO
+sparse survivors (the gated subset rescores under 4.75 on both
+collections; in TREATMENT the row is gate-ADMITTED, membership plus gate
+clause pinned, and still floors out, the §4 mechanism pair seen directly
+on the harvested row); bypass cells show 5 sparse survivors spanning
+4.88 to 7.29, all token-probe-carrier chunks, the body chunk among them
+in none (its ungated 4.214-class score, scratch-measured, sits under the
+floor). The `Y` is the dense route in all four cells, harvest or no
+harvest, gate or no gate.
+
+Verdict for (b), stated plainly: **(b) alone cannot surface a body-only
+token at production dispatch under the current knobs.** Harvest
+membership buys gate ADMISSION and nothing after it: the admitted row's
+gated score collapses (0.045 measured; zero survivors at replay parity)
+against the 4.75 floor, so the row never reaches fusion and the ON and
+OFF production pages are identical. **(b) composed with token-bypass
+buys nothing over bypass alone:** bypass drops the gate so the harvested
+membership is never consulted (the bypass cells are byte-identical
+harvest OFF vs ON), and the note's own ungated BM25 sits under the floor
+too, so bypass carries the body-only token on the dense route regardless
+of the harvest. **(b) costs nothing on natural traffic:** labeled
+aggregates identical at both dispatch shapes (13/22, 6, 0.085, 0.296,
+71), wake vocabulary +2 of 744 (both incidental machine strings, exactly
+TASK-006's offline prediction), mean array 6.9333 to 6.9509, no
+zero-wake or capacity movement, collision cost zero (no planted query
+gained any admission beyond the body-only note; scratch battery tables
+byte-identical). The wake array is not where a body-only token dies: the
+gated rescore and the two floors are, which is the §4 mechanism pair
+again, now measured on the harvested row itself.
+
+Gates for this task: `pnpm build` verify-emit 264 artifacts, tree clean
+with the `packages/service/lib/indexer.*` carriers committed in the same
+commit; offline `pnpm test` green (1122 passed 2 skipped, service indexer
+spec 40 to 42); `pnpm lint` green; the live file type-clean through the
+throwaway `tsconfig.testscheck` recipe (deleted after); `prek run
+--files` green; live run in-file `VITEST_EXIT=0`, 14 passed, two
+milvus-lite children at their own dbPaths, production port 42201
+untouched; treatment scratch dirs (`/tmp/mem-cbtok-treat-*`,
+`/tmp/plan-coined-token/replay-treatment-*`) torn down in-file, baseline
+venue dirs survive for TASK-010. Live vault untouched: reads only.
+
+
 ## 9. Gate record (this task)
 
 - Live gate: `RUN_LIVE=1 pnpm exec vitest run packages/service/tests/integration/coined-token-recall.live.test.ts`: 8 passed (5 scratch + 3 replay), both milvus-lite instances sequential, production port 42201 untouched.

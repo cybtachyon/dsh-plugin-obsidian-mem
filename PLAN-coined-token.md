@@ -72,7 +72,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 ### Phase 3 — candidate (b): high-entropy wake keywords
 
 - [x] [TASK-006-prototype-token-extraction](docs/PLAN-coined-token-TASK-006-prototype-token-extraction.md)
-- [ ] [TASK-007-measure-token-extraction](docs/PLAN-coined-token-TASK-007-measure-token-extraction.md)
+- [x] [TASK-007-measure-token-extraction](docs/PLAN-coined-token-TASK-007-measure-token-extraction.md)
 
 ### Refactor
 
@@ -95,6 +95,47 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Inserted-task log
 
+- TASK-007 RESULT (2026-11-15, one RUN_LIVE invocation, 14 passed, in-file
+  VITEST_EXIT=0, stamp 1794732460021): candidate (b) measured live, both
+  corpora, tables and verdict in findings §8(b). THE DECISION PROBE:
+  `rotation/nightly-rotation-handoff-log.md`, token in body prose only,
+  neutral filename and title, plain-fs write, rode the seed lane. Seam
+  taken: option (a), a default-OFF `harvestTokenKeywords` option on the
+  service `VaultIndexerOptions` (inherited by `IndexerManagerOptions`),
+  forwarded to `extractTriggers` only when true; `buildIndexer` never
+  sets it (grep proof); option (b) alone was impossible (no existing
+  option reached `extractTriggers`); twins driven from the test via a
+  second `IndexerManager` on own milvus-lite children; two offline
+  membership pins. Scratch: 162-entry byte twin re-indexed harvest ON
+  (162 entries 555 rows parity); wake membership OFF 22 keys no token,
+  ON 25 keys token in all 3 carrying chunks; gate clause present both,
+  admission delta exactly +1 (the body note) on the token query, +0 word,
+  +0 collision; admitted gated score 0.045422 vs floor 4.75, PRE-GATE
+  ungated 4.214138 also under the floor (a ~500-char body chunk loses
+  BM25 length normalization); bench 2x2 all four cells: sparse absent,
+  surface YES only via the dense rank-1 draw, identical harvest OFF vs
+  ON. Replay dual re-index (Questionnaire A2): BASELINE 184 entries 285
+  rows harvest OFF vs TREATMENT byte twin harvest ON, parity pinned;
+  wake stats mean 6.9333 to 6.9509, max 32/32, at-cap 0/0, vocabulary
+  744 to 746, the +2 exactly TASK-006's named incidental tokens
+  (lowercase canonicalization noted), removals 0; four eval cells
+  (harvest OFF/ON x production/token-bypass) identical labeled
+  aggregates (13/22, forb 6, 0.085, P@k 0.296, returned 71; moved
+  queries 2 of 17, the same twin-instance swap noise in both pairs);
+  body-token 2x2: Y@2 prod / Y@3 bypass, identical harvest OFF and ON,
+  attribution: dense rank 2 (0.8515) carries it, production sparse
+  survivors zero, bypass survivors 5 (4.88 to 7.29) none of them the
+  body chunk. VERDICT for (b): alone cannot surface a body-only token at
+  production dispatch (gated 0.045 vs 4.75, row never reaches fusion,
+  pages identical); composed with token-bypass buys nothing over bypass
+  alone (bypass never consults the gate, bypass cells byte-identical);
+  costs nothing on natural traffic (aggregates identical, vocabulary +2
+  of 744 both incidental, no capacity movement, zero collision cost).
+  Treatment dirs torn down in-file, baseline venue survives for TASK-010.
+  Gates: build 264 artifacts tree clean with `packages/service/lib/
+  indexer.*` carriers same-commit, offline tests 1122 passed 2 skipped
+  (indexer spec 40 to 42), lint green, testscheck type-clean (deleted
+  after), prek green.
 - TASK-006 COMPLETE (2026-11-15, prototype + offline replay, no live tier):
   candidate (b) prototyped in `packages/core/src/triggers.ts` as
   `harvestTokenCandidates` (maximal `[\p{L}\p{N}]` runs, lowercased,

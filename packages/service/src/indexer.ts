@@ -244,6 +244,15 @@ export interface VaultIndexerOptions {
   env?: Record<string, string | undefined>
   /** Workspace-manifest framework labels offered to trigger extraction. */
   frameworkVocabulary?: readonly string[]
+  /**
+   * EXPERIMENT (PLAN-coined-token TASK-007, candidate (b) measurement
+   * seam): forwards core's `harvestTokenKeywords` opt-in (core triggers,
+   * findings doc §8(b)) to `extractTriggers`, so a test collection can
+   * also harvest token-shaped alphanumerics into wake_keywords. Default
+   * OFF: `buildIndexer` (service.ts) never sets it, so the shipped
+   * extraction is unchanged and only measurement runs opt in.
+   */
+  harvestTokenKeywords?: boolean
   collectionName?: string
   /** Stat-sweep interval in ms; default POLL_INTERVAL_MS, 0 disables the sweep. */
   pollIntervalMs?: number
@@ -279,6 +288,7 @@ export class VaultIndexer {
   private readonly watchFactory: WatchFactory
   private readonly llmRefiner: LlmRefiner
   private readonly frameworkVocabulary: readonly string[]
+  private readonly harvestTokenKeywords: boolean
   private readonly collectionName: string
   private readonly pollIntervalMs: number
   private readonly vaultKey: string
@@ -316,6 +326,8 @@ export class VaultIndexer {
       log: this.log,
     })
     this.frameworkVocabulary = options.frameworkVocabulary ?? []
+    // EXPERIMENT default OFF; see VaultIndexerOptions.harvestTokenKeywords.
+    this.harvestTokenKeywords = options.harvestTokenKeywords === true
     this.collectionName = options.collectionName ?? MILVUS_COLLECTION
     this.pollIntervalMs = options.pollIntervalMs ?? POLL_INTERVAL_MS
     // The stored and hashed vault identity: config.vaultKey is the ONE
@@ -591,6 +603,10 @@ export class VaultIndexer {
         ...(this.frameworkVocabulary.length > 0
           ? { manifestVocabulary: { frameworks: this.frameworkVocabulary } }
           : {}),
+        // The TASK-007 seam's whole footprint: the flag only ever reaches
+        // core when a measurement run set the option; false leaves the
+        // call byte-identical (core's OFF byte-identity test owns that).
+        ...(this.harvestTokenKeywords ? { harvestTokenKeywords: true } : {}),
       })
       triggers = await this.llmRefiner.refine(chunk.chunk_text, triggers)
       rows.push({

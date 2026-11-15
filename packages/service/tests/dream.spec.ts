@@ -12,28 +12,45 @@
  * (PLAN-budget-rebaseline TASK-002), and the ok-path memory git commit
  * seam with its summary fold plus the launch-text git roots block
  * (PLAN-git-versioning TASK-006), and the launch prompt-isolation setup
- * handed to create (PLAN-dream-isolation TASK-002). Everything external is a fake:
+ * handed to create (PLAN-dream-isolation TASK-002), and the dream-log
+ * operations with their read-before-write guard plus the service.dream()
+ * routing (PLAN-dream-log-ops TASK-004). Everything external is a fake:
  * ServiceFs in memory, inventories as data, a fake agents gateway (whose
  * agent double answers ownEvents with a scripted transcript), a fake host
  * default-model route, faked vectors.
  */
 
 import { describe, expect, it } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
 
 import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, GLOBAL_MEMORY_FILE_DEFAULT, NOTE_TIMELINE_BYTES } from '../../core/lib/index.js'
 import type { NoteMeta } from '../../core/lib/index.js'
-import { DEFAULT_DREAM_PROMPT, DreamBlockedError, DreamBusyError, DreamOrchestrator, dreamPromptIsolationSetup, renderPromptTunables } from '../src/dream.ts'
+import { DEFAULT_DREAM_PROMPT, DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError, DreamOrchestrator, dreamPromptIsolationSetup, renderPromptTunables } from '../src/dream.ts'
 import type { DreamDeps, DreamVectorTarget } from '../src/dream.ts'
 import type { DreamAgentPromptScope, DreamAgentsGateway } from '../src/dream-gateways.ts'
 import { createdEntry, failedTurnError, fakeGateway, turnEndRecord } from './dream-testkit.ts'
-import type { AuditedNote, VaultInventory } from '../src/audit.ts'
-import type { ResolvedObsidianMemConfig } from '../src/config.ts'
-import type { ServiceFs } from '../src/service.ts'
+import type { AuditedNote, AuditFs, VaultInventory } from '../src/audit.ts'
+import type { ObsidianMemConfig, ResolvedObsidianMemConfig } from '../src/config.ts'
+import { ObsidianMemService } from '../src/service.ts'
+import type { ObsidianMemHooks, ServiceFs } from '../src/service.ts'
 
 const DB = '/data/mem-db'
 const SHARED = '/vault/shared'
 const READ_ONLY = '/vault/ro'
 const LAST_DREAM_ISO = '2026-06-01T12:00:00Z'
+const HOME = '/home/test'
+
+// The one DREAMS.md the log operations resolve (PLAN-dream-log-ops Q3):
+// <first existing shared vault>/.obsidian-mem/metadata/DREAMS.md.
+const DIARY = `${SHARED}/.obsidian-mem/metadata/DREAMS.md`
+const DIARY_TEXT = '# Dream Diary\n\n## 2026-11-02 Step 1: Post-Cognition\n\nMerged the near-duplicate cluster.\n'
+
+// Guard and resolution-failure messages from dream.ts, pinned verbatim:
+// the tool maps the two error classes to kind values and the plain Error
+// is the user-facing remedy text (PLAN-dream-log-ops TASK-001).
+const LOG_READ_REQUIRED = 'log_edit needs a preceding log_read of the dream log (run memory_dream with operation "log_read" first)'
+const LOG_STALE = 'the dream log changed since the last log_read; run log_read again and rebase the log_edit on its contents'
+const NO_SHARED_VAULT = 'the DREAMS.md dream log lives under the first shared vault\'s metadata dir, and no shared vault exists (register a shared vault first)'
 
 // ---------------------------------------------------------------------------
 // In-memory ServiceFs with a mutation ledger.
@@ -132,6 +149,16 @@ function brokenNote(vaultPath: string, name: string): AuditedNote {
   return { ...note(vaultPath, name), meta: null, malformed: '"bad frontmatter"' }
 }
 
+// goneInventory scripts a registered vault whose root is gone from disk
+// (facts.exists false): the removed-or-unmounted vault the log path seam
+// must skip.
+function goneInventory(vaultPath: string, mode: 'shared' | 'read-only'): VaultInventory {
+  return {
+    ...inventory(vaultPath, mode, []),
+    facts: { exists: false, rootIsDirectory: false, sidecarPresent: false, writable: false },
+  }
+}
+
 function inventory(vaultPath: string, mode: 'shared' | 'read-only', notes: AuditedNote[], globalFile: string = GLOBAL_MEMORY_FILE_DEFAULT): VaultInventory {
   return {
     vault: { path: vaultPath, mode, globalFile, source: 'settings' },
@@ -210,6 +237,57 @@ function deps(fixture: DepsOptions): DreamDeps {
       ;(fixture.logs ?? []).push(message)
     },
   }
+}
+
+// ---------------------------------------------------------------------------
+// Mini service harness for the dream() log routing (PLAN-dream-log-ops
+// TASK-004). Construction is side-effect free and the log operations touch
+// only the fs seams plus the vault registry, so no launcher, client,
+// embedder, or indexer is needed; ctx.get answers undefined for every host
+// service, so the agents gateway is unmounted and only `run` could ever
+// notice (the routing pins prove log requests never look at it).
+
+function fakeCtx() {
+  const ctx = {
+    reflect: { provide: () => () => {} },
+    logger: () => ({ info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }),
+    effect: (execute: () => () => unknown) => {
+      execute()
+      return () => {}
+    },
+    // Host ctx.get answers undefined for a service that is not mounted.
+    get: () => undefined,
+  }
+  return { ctx: ctx as unknown as Context }
+}
+
+function serviceHarness(options: { fs?: MemFs; config?: ObsidianMemConfig } = {}) {
+  const fs = options.fs ?? new MemFs({ dirs: [SHARED] })
+  const auditFs: AuditFs = {
+    exists: (path) => fs.exists(path),
+    stat: (path) => fs.exists(path) ? { sizeBytes: 0, mtimeMs: 0, directory: true, writable: true } : null,
+    readFile: (path) => fs.readFile(path),
+    // Empty tree: the routing pins never read note data.
+    listDirectory: () => [],
+  }
+  const hooks: ObsidianMemHooks = { homedir: () => HOME, fs, auditFs }
+  const config: ObsidianMemConfig = options.config ?? { vaults: [{ path: SHARED, mode: 'shared' }], milvus: { dbPath: DB } }
+  const service = new ObsidianMemService(fakeCtx().ctx, config, hooks)
+  return { fs, service }
+}
+
+// CaptureThrow runs fn, returns the thrown error, and fails the test when
+// nothing threw. The log guards mutate state on throw (they disarm), so
+// the assertions capture once instead of calling the guarded method per
+// matcher.
+function captureThrow(fn: () => unknown): unknown {
+  try {
+    fn()
+  }
+  catch (error: unknown) {
+    return error
+  }
+  throw new Error('expected the call to throw')
 }
 
 // ---------------------------------------------------------------------------
@@ -946,5 +1024,210 @@ describe('run: failed-turn detection from the session log (TASK-003)', () => {
     const hollowRun = await new DreamOrchestrator(deps({ gateway: hollowSession.gateway, logs: hollowLogs })).startRun().done
     expect(hollowRun.ok).toBe(true)
     expect(hollowLogs.some((entry) => entry.includes('failed-turn check skipped') && entry.includes('agent.session.ownEvents'))).toBe(true)
+  })
+})
+
+// PLAN-dream-log-ops TASK-004: the DREAMS.md diary operations on the
+// orchestrator and their read-before-write guard. Q2: a missing log reads
+// '' and still arms the guard. Append is unguarded and never refreshes
+// the armed hash, so a log_edit right after a self-append is stale. Edit
+// requires an armed read matching the bytes on disk; every throw and every
+// successful write disarms.
+describe('dream log: readDreamLog, appendDreamLog, editDreamLog', () => {
+  it('log_read answers the exact text and the first existing shared vault path', () => {
+    const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
+    const inventories = [
+      goneInventory('/vault/gone', 'shared'),
+      inventory(READ_ONLY, 'read-only', []),
+      inventory(SHARED, 'shared', []),
+    ]
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories }))
+    expect(orchestrator.readDreamLog()).toEqual({ path: DIARY, contents: DIARY_TEXT })
+    // A read stays pure: no parent dir created, nothing written.
+    expect(fs.mutations).toEqual([])
+  })
+
+  it('log_read on a missing log answers empty contents and arms the guard, so the next log_edit creates the log (Q2)', () => {
+    const fs = new MemFs()
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])] }))
+    expect(orchestrator.readDreamLog()).toEqual({ path: DIARY, contents: '' })
+    const created = '## 2026-11-03 Dream\n'
+    expect(orchestrator.editDreamLog(created)).toEqual({
+      path: DIARY,
+      message: `replaced the dream log at ${DIARY} with ${String(created.length)} characters`,
+    })
+    expect(fs.files.get(DIARY)).toBe(created)
+    expect(fs.mutations).toContain(`mkdirp ${SHARED}/.obsidian-mem/metadata`)
+  })
+
+  it('log_append creates a missing log with its parent dir and never needs a preceding log_read', () => {
+    const fs = new MemFs()
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])] }))
+    const section = '## 2026-11-03 Step 0: Pre-Sync\n'
+    expect(orchestrator.appendDreamLog(section)).toEqual({
+      path: DIARY,
+      message: `appended ${String(section.length)} characters to the dream log at ${DIARY}`,
+    })
+    expect(fs.files.get(DIARY)).toBe(section)
+    expect(fs.mutations).toContain(`mkdirp ${SHARED}/.obsidian-mem/metadata`)
+  })
+
+  it('log_append newline-separates the old text without touching it', () => {
+    // Separator rules: add one when the existing text lacks a trailing
+    // newline, never double one, and an empty log takes the text verbatim.
+    const cases: Array<readonly [string, string]> = [
+      ['old text', 'old text\nnew line'],
+      ['old text\n', 'old text\nnew line'],
+      ['', 'new line'],
+    ]
+    for (const [existing, expected] of cases) {
+      const fs = new MemFs({ files: { [DIARY]: existing } })
+      const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])] }))
+      orchestrator.appendDreamLog('new line')
+      expect(fs.files.get(DIARY)).toBe(expected)
+    }
+  })
+
+  it('log_append never refreshes the armed hash: a log_edit right after a self-append is stale', () => {
+    const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])] }))
+    orchestrator.readDreamLog()
+    orchestrator.appendDreamLog('appended section\n')
+    // The append moved the bytes under the armed hash, even though the
+    // orchestrator wrote them itself: the edit must re-read.
+    const thrown = captureThrow(() => orchestrator.editDreamLog('whole rewrite'))
+    expect(thrown).toBeInstanceOf(DreamLogStaleError)
+    expect((thrown as Error).message).toBe(LOG_STALE)
+    expect(fs.files.get(DIARY)).toBe(`${DIARY_TEXT}appended section\n`)
+    // The stale throw disarmed: only a re-read rebases the edit.
+    orchestrator.readDreamLog()
+    expect(orchestrator.editDreamLog('whole rewrite').message).toBe(`replaced the dream log at ${DIARY} with ${String('whole rewrite'.length)} characters`)
+    expect(fs.files.get(DIARY)).toBe('whole rewrite')
+  })
+
+  it('log_edit with no armed log_read throws DreamLogReadRequiredError and writes nothing', () => {
+    const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])] }))
+    const thrown = captureThrow(() => orchestrator.editDreamLog('rewrite'))
+    expect(thrown).toBeInstanceOf(DreamLogReadRequiredError)
+    expect((thrown as Error).message).toBe(LOG_READ_REQUIRED)
+    expect(fs.files.get(DIARY)).toBe(DIARY_TEXT)
+    expect(fs.mutations).toEqual([])
+  })
+
+  it('log_read then log_edit writes the contents verbatim, whitespace kept, then disarms the guard', () => {
+    const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])] }))
+    const replacement = '  # Dream Diary\n\n\t## merged section  \n\n\n  '
+    orchestrator.readDreamLog()
+    expect(orchestrator.editDreamLog(replacement)).toEqual({
+      path: DIARY,
+      message: `replaced the dream log at ${DIARY} with ${String(replacement.length)} characters`,
+    })
+    expect(fs.files.get(DIARY)).toBe(replacement)
+    // A successful write disarms: a second edit needs a fresh read.
+    expect(captureThrow(() => orchestrator.editDreamLog('again'))).toBeInstanceOf(DreamLogReadRequiredError)
+    expect(fs.files.get(DIARY)).toBe(replacement)
+  })
+
+  it('log_edit after an outside change throws DreamLogStaleError, writes nothing, and disarms the guard', () => {
+    const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])] }))
+    orchestrator.readDreamLog()
+    fs.writeFile(DIARY, 'tampered by an outside writer')
+    const thrown = captureThrow(() => orchestrator.editDreamLog('rewrite'))
+    expect(thrown).toBeInstanceOf(DreamLogStaleError)
+    expect((thrown as Error).message).toBe(LOG_STALE)
+    expect(fs.files.get(DIARY)).toBe('tampered by an outside writer')
+    // Disarmed, not just refused: the retry without a read is a missing
+    // read, not another stale report.
+    expect(captureThrow(() => orchestrator.editDreamLog('rewrite'))).toBeInstanceOf(DreamLogReadRequiredError)
+  })
+
+  it('the read guard is per-orchestrator-instance state', () => {
+    const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
+    const inventories = [inventory(SHARED, 'shared', [])]
+    const reader = new DreamOrchestrator(deps({ fs, inventories }))
+    const other = new DreamOrchestrator(deps({ fs, inventories }))
+    reader.readDreamLog()
+    // Another instance's read cannot arm this one's guard.
+    expect(captureThrow(() => other.editDreamLog('rewrite'))).toBeInstanceOf(DreamLogReadRequiredError)
+    other.readDreamLog()
+    expect(other.editDreamLog('rewrite').message).toContain('replaced the dream log')
+    expect(fs.files.get(DIARY)).toBe('rewrite')
+  })
+
+  it('with no shared vault every log operation throws a plain Error naming the missing shared vault and writes nothing', () => {
+    // dreamLogPath stays unresolved for a registry with no shared vault
+    // and for one whose only shared vault is gone from disk.
+    for (const inventories of [[inventory(READ_ONLY, 'read-only', [])], [goneInventory('/vault/gone', 'shared')]]) {
+      const fs = new MemFs()
+      const orchestrator = new DreamOrchestrator(deps({ fs, inventories }))
+      for (const operation of [
+        () => orchestrator.readDreamLog(),
+        () => orchestrator.appendDreamLog('append'),
+        () => orchestrator.editDreamLog('edit'),
+      ]) {
+        const thrown = captureThrow(operation)
+        expect(thrown).toBeInstanceOf(Error)
+        expect((thrown as Error).name).toBe('Error')
+        expect((thrown as Error).message).toBe(NO_SHARED_VAULT)
+      }
+      expect(fs.files.size).toBe(0)
+      expect(fs.mutations).toEqual([])
+    }
+  })
+
+  it('a log operation never arms the single-flight guard and never touches the agents gateway', () => {
+    const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
+    const recorder = fakeGateway()
+    const orchestrator = new DreamOrchestrator(deps({ fs, inventories: [inventory(SHARED, 'shared', [])], gateway: recorder.gateway }))
+    orchestrator.readDreamLog()
+    expect(orchestrator.busy).toBe(false)
+    orchestrator.appendDreamLog('## step\n')
+    expect(orchestrator.busy).toBe(false)
+    orchestrator.readDreamLog()
+    expect(orchestrator.editDreamLog('# Dream Diary\n').message).toContain('replaced the dream log')
+    expect(orchestrator.busy).toBe(false)
+    expect(recorder.created).toEqual([])
+    expect(recorder.calls).toEqual([])
+  })
+})
+
+// PLAN-dream-log-ops TASK-002's routing, pinned at the seam: the total
+// switch over request.operation means a log request reaches the engine's
+// log methods (never startRun) on the ONE lazily built orchestrator, so
+// the read guard survives across dream() calls while the busy seam stays
+// false. The harness ctx.get answers undefined for every host service: an
+// unmounted agents gateway is exactly what a blocked run would report, so
+// a successful log routing here proves only `run` consults it.
+describe('dream log: service.dream() routing', () => {
+  it('routes log_read, log_edit, and log_append to the orchestrator and answers the discriminated results', async () => {
+    const fs = new MemFs({ dirs: [SHARED], files: { [DIARY]: DIARY_TEXT } })
+    const { service } = serviceHarness({ fs })
+    expect(await service.dream({ operation: 'log_read' })).toEqual({ operation: 'log_read', path: DIARY, contents: DIARY_TEXT })
+    // The armed read survived into the next dream() call: one lazy engine.
+    expect(await service.dream({ operation: 'log_edit', contents: 'new diary\n' })).toEqual({
+      operation: 'log_edit',
+      path: DIARY,
+      message: `replaced the dream log at ${DIARY} with ${String('new diary\n'.length)} characters`,
+    })
+    expect(await service.dream({ operation: 'log_append', contents: '## step 0\n' })).toEqual({
+      operation: 'log_append',
+      path: DIARY,
+      message: `appended ${String('## step 0\n'.length)} characters to the dream log at ${DIARY}`,
+    })
+    expect(fs.files.get(DIARY)).toBe('new diary\n## step 0\n')
+    expect(service.dreamRunBusy()).toBe(false)
+  })
+
+  it('routes a log_edit with no preceding log_read to the read guard and keeps the busy seam false', async () => {
+    const fs = new MemFs({ dirs: [SHARED], files: { [DIARY]: DIARY_TEXT } })
+    const { service } = serviceHarness({ fs })
+    const thrown = await service.dream({ operation: 'log_edit', contents: 'rewrite' }).catch((error: unknown) => error)
+    expect(thrown).toBeInstanceOf(DreamLogReadRequiredError)
+    expect((thrown as Error).message).toBe(LOG_READ_REQUIRED)
+    expect(fs.files.get(DIARY)).toBe(DIARY_TEXT)
+    expect(service.dreamRunBusy()).toBe(false)
   })
 })

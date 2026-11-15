@@ -131,10 +131,11 @@ export class MemoryGitError extends Error {
     }
 }
 /**
- * CreateGitRunner builds the default GitRunner: it forks the git binary
- * through execFile with argv arrays (never a shell string), bound to
- * defaultCwd unless a call overrides it. A non-zero exit resolves as a
- * result; only a git that never started (a missing binary) rejects.
+ * CreateGitRunner as GitRunner (callable alias) over child_process
+ * execFile: forks the git binary through execFile with argv arrays (never
+ * a shell string), bound to defaultCwd unless a call overrides it. A
+ * non-zero exit resolves as a result; only a git that never started (a
+ * missing binary) rejects.
  * @param defaultCwd - the directory commands run in unless opts.cwd says otherwise.
  * @param program - the git binary to fork; only tests pass a stand-in.
  */

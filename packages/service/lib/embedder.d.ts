@@ -77,10 +77,10 @@ export interface EmbedderOptions {
 /** Texts handed to the pipeline in one call. */
 export declare const EMBED_BATCH_SIZE = 32;
 /**
- * CreateEmbedder builds an Embedder whose pipeline loads on first use.
- * Concurrent embed calls share one pipeline load (single-flight) and one
- * serialized inference queue, so an embedding burst never starts several
- * onnxruntime sessions or reentrantly calls one pipeline.
+ * CreateEmbedder as Embedder over a lazily loaded transformers.js
+ * pipeline. Concurrent embed calls share one pipeline load (single-flight)
+ * and one serialized inference queue, so an embedding burst never starts
+ * several onnxruntime sessions or reentrantly calls one pipeline.
  */
 export declare function createEmbedder(options?: EmbedderOptions): Embedder;
 /**

@@ -15,12 +15,12 @@
  * at bundle time; the shapes they describe are the routes' own answers.
  * @module dsh-plugin-obsidian-mem/client/api
  */
-import type { ObsidianMemStatus, ScheduleCatalogRow } from '../../ui/lib/index.js';
+import type { ScheduleCatalogRow } from '../../ui/lib/index.js';
 import type { VaultMode } from '../../core/lib/index.js';
 import type { AuditReport, AuditView } from '../../service/lib/audit.js';
 import type { DreamPlan } from '../../service/lib/dream.js';
 import type { MemorySearchResult } from '../../service/lib/search.js';
-import type { CardEditablePartial, CardSettingsView, VaultEntry } from '../../service/lib/index.js';
+import type { CardEditablePartial, CardSettingsView, ObsidianMemStatus, VaultEntry } from '../../service/lib/index.js';
 /**
  * ERROR_CODES mirrors the ROUTE_ERROR_CODES entries the card branches on
  * (a subset; tests/api.spec.ts asserts every value exists in the ui

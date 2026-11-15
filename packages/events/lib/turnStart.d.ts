@@ -31,7 +31,11 @@ import type { ManifestFs, WorkspaceManifest } from '../../core/lib/index.js';
 import type { MemoryEventsService } from '../../service/lib/index.js';
 import type { HookLogger, LiveAgent } from './host.js';
 import { type SessionRegistry } from './sessions.js';
-/** Node ManifestFs over sync fs reads; unreadable paths answer null (skip). */
+/**
+ * nodeManifestFs as ManifestFs over node:fs sync reads; unreadable paths
+ * answer null (skip). The interface stays core-owned (TASK-006 A3
+ * direction adjudication: core's scanWorkspace signature owns it).
+ */
 export declare const nodeManifestFs: ManifestFs;
 /** Constructor dependencies; `manifestFs` and `newMessageId` are test seams. */
 export interface TurnStartDeps {

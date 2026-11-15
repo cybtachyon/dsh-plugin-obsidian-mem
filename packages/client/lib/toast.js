@@ -10,10 +10,11 @@ import { react } from './react.js';
 /** How long an accepted-action toast stays up before the hold timer unmounts it. */
 export const TOAST_HOLD_MS = 4_000;
 /**
- * UseToast owns the toast message state, the TOAST_HOLD_MS auto-dismiss
- * timer, and the renderToast call (the Toast's own onDone and the timer both
- * clear it). The owner renders `node` wherever the toast belongs and calls
- * `show` when an accepted action earns one.
+ * UseToast as ToastHandle over React state: owns the toast message state,
+ * the TOAST_HOLD_MS auto-dismiss timer, and the renderToast call (the
+ * Toast's own onDone and the timer both clear it). The owner renders `node`
+ * wherever the toast belongs and calls `show` when an accepted action earns
+ * one.
  */
 export function useToast() {
     const [message, setMessage] = react.useState(null);

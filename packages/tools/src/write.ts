@@ -363,7 +363,7 @@ export function renderWrite(value: WriteValue): string {
   return `${notice}${value.message}`
 }
 
-/** Build the memory_write definition for one service seam. */
+/** Build the memory_write ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createWriteTool(service: MemoryService): ToolDefinition {
   return defineMemoryTool({
     name: TOOL_MEMORY_WRITE,

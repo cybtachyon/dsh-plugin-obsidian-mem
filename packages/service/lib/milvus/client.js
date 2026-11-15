@@ -76,8 +76,10 @@ export async function readyMilvusClient(address, timeoutMs = MILVUS_REQUEST_TIME
     return client;
 }
 /**
- * ProbeFor opens a real short-timeout probe client for launcher attach
- * checks and readiness polling.
+ * ProbeFor as MilvusProbe over a live Milvus SDK client: opens a real
+ * short-timeout probe client for launcher attach checks and readiness
+ * polling; the returned literal forwards the SDK client's version, health,
+ * connectPromise, and close members (no cast keyword).
  */
 export function probeFor(address, timeoutMs = PROBE_TIMEOUT_MS) {
     const client = createMilvusClient(address, timeoutMs);

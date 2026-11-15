@@ -33,7 +33,11 @@ import { describeError } from '../../service/lib/errors.js';
 import { firstUserText } from './host.js';
 import { sourceKeyFor } from './sessions.js';
 import { collectFreshSources, deliverProvisionNotice, fireAndForget, injectNotice, isRecallSuppressed, logSearchFailure, markSourceInjected, messageIdFactory, retainProvisionNotice, runGuarded, sessionWorkspaceCwd, } from './toolkit.js';
-/** Node ManifestFs over sync fs reads; unreadable paths answer null (skip). */
+/**
+ * nodeManifestFs as ManifestFs over node:fs sync reads; unreadable paths
+ * answer null (skip). The interface stays core-owned (TASK-006 A3
+ * direction adjudication: core's scanWorkspace signature owns it).
+ */
 export const nodeManifestFs = {
     listDirectory(path) {
         try {

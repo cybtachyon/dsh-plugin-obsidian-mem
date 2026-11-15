@@ -188,7 +188,7 @@ export interface ServiceFs {
         mtimeMs: number;
     } | null;
 }
-/** Node implementation of ServiceFs over node:fs. */
+/** nodeServiceFs as ServiceFs over node:fs. */
 export declare const nodeServiceFs: ServiceFs;
 /**
  * MemoryService is the ctx.obsidianMem slice the memory_* tools consume.

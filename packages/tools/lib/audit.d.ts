@@ -104,6 +104,6 @@ export declare function firstSharedVaultPath(vaults: readonly VaultConfig[], hom
  * appended instructions point at; every other section ignores it.
  */
 export declare function renderAudit(value: AuditValue, vaults?: readonly VaultConfig[]): string;
-/** Build the memory_audit definition for one service seam. */
+/** Build the memory_audit ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export declare function createAuditTool(service: MemoryService): ToolDefinition;
 //# sourceMappingURL=audit.d.ts.map

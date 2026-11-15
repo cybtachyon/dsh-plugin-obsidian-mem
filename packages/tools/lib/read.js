@@ -155,7 +155,7 @@ export function renderRead(value) {
             return `${notice}${value.message}`;
     }
 }
-/** Build the memory_read definition for one service seam. */
+/** Build the memory_read ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createReadTool(service) {
     return defineMemoryTool({
         name: TOOL_MEMORY_READ,

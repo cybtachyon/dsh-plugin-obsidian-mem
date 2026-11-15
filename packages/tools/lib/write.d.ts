@@ -72,6 +72,6 @@ export type WriteValue = {
 export declare function executeWrite(service: MemoryService, args: unknown): Promise<WriteValue>;
 /** Model-facing rendering of one memory_write value. */
 export declare function renderWrite(value: WriteValue): string;
-/** Build the memory_write definition for one service seam. */
+/** Build the memory_write ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export declare function createWriteTool(service: MemoryService): ToolDefinition;
 //# sourceMappingURL=write.d.ts.map

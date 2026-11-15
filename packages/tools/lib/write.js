@@ -308,7 +308,7 @@ export function renderWrite(value) {
     // The five remaining refusals all carry their full instruction.
     return `${notice}${value.message}`;
 }
-/** Build the memory_write definition for one service seam. */
+/** Build the memory_write ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createWriteTool(service) {
     return defineMemoryTool({
         name: TOOL_MEMORY_WRITE,

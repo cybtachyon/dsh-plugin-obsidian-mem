@@ -46,6 +46,6 @@ export type ReadValue = {
 export declare function executeRead(service: MemoryService, args: unknown): Promise<ReadValue>;
 /** Model-facing rendering of one memory_read value. */
 export declare function renderRead(value: ReadValue): string;
-/** Build the memory_read definition for one service seam. */
+/** Build the memory_read ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export declare function createReadTool(service: MemoryService): ToolDefinition;
 //# sourceMappingURL=read.d.ts.map

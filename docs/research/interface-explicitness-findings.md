@@ -463,7 +463,11 @@ already committed with their src). The live tier is excluded offline as usual
   This is the re-export-alias pattern the verification guidelines forbid for moved
   declarations; TASK-006 repoints the client status import to its producing package
   (already in that task list). The `ScheduleCatalogRow` row is ui-owned, so only the
-  trailing-export style is unusual, not the direction.
+  trailing-export style is unusual, not the direction. TASK-006 CLOSED:
+  client/api.ts now type-imports `ObsidianMemStatus` from
+  `packages/service/src/service.ts` through the service barrel; the ui trailing
+  row keeps only ui-owned `ScheduleCatalogRow` (plus the `errorEnvelope` value
+  export) and no longer names the service-owned type.
 - Narrow logger slices are declared per consuming package on purpose: `HookLogger`
   (events/host.ts:273; info/warn/debug) and `RouteLogger` (ui/index.ts:277; warn/info)
   both mirror pieces of the host `ctx.logger(...)` object under different names and

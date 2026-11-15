@@ -233,7 +233,7 @@ export function renderDream(value) {
     lines.push('', `Prompt: ${value.prompt.length} chars (editable at the plugin dream-prompt.md; omitted here).`);
     return lines.join('\n');
 }
-/** Build the memory_dream definition for one service seam. */
+/** Build the memory_dream ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createDreamTool(service) {
     return defineMemoryTool({
         name: TOOL_MEMORY_DREAM,

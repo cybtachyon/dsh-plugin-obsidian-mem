@@ -200,7 +200,7 @@ function indent(text: string): string {
   return text.split('\n').map((line) => `   ${line}`).join('\n')
 }
 
-/** Build the memory_search definition for one service seam. */
+/** Build the memory_search ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createSearchTool(service: MemoryService): ToolDefinition {
   return defineMemoryTool({
     name: TOOL_MEMORY_SEARCH,

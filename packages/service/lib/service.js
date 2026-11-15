@@ -61,7 +61,7 @@ const EMBEDDER_CARD_SETTINGS_KEYS = ['vectorDim', 'model.id', 'model.cacheDir'];
 export const TEARDOWN_FLUSH_TIMEOUT_MS = 60_000;
 /** Upper bound on stored chunk vectors pulled per candidate note. */
 const DREAM_VECTOR_QUERY_LIMIT = 16;
-/** Node implementation of ServiceFs over node:fs. */
+/** nodeServiceFs as ServiceFs over node:fs. */
 export const nodeServiceFs = {
     exists: (path) => existsSync(path),
     realpath: (path) => realpathSync(path),
@@ -197,6 +197,8 @@ export class ObsidianMemService extends Service {
                 .filter((entry) => entry.mode === VAULT_MODE_SHARED)
                 .map((entry) => entry.path),
             exists: (path) => this.fs.exists(path),
+            // log: this.log as VaultGitLog over the service logger: the
+            // warn/error slice the manager speaks.
             log: this.log,
             ...(hooks.gitRunner === undefined ? {} : { gitRunner: hooks.gitRunner }),
         });
@@ -926,11 +928,12 @@ export class ObsidianMemService extends Service {
                 // Same enumeration the audit walks: one inventory, two consumers.
                 inventories: () => this.listVaults().map((entry) => inventoryVault(entry, this.auditFs)),
                 globalIndex: () => this.globalMemoryIndex(),
-                // Reflection casts (no `unknown` hop): the wrapped external types
-                // are the host `agents` and `agentDefaultModel` service objects,
-                // read structurally through their gateway mirrors
-                // (dream-gateways.ts); ctx.get answers undefined for an
-                // unmounted service, so no try/catch.
+                // agentsGateway as DreamAgentsGateway over ctx.get('agents') and
+                // defaultAgentOptions as DreamDefaultModelGateway over
+                // ctx.get('agentDefaultModel'): reflection casts (no `unknown`
+                // hop), the host service objects read structurally through their
+                // gateway mirrors (dream-gateways.ts); ctx.get answers undefined
+                // for an unmounted service, so no try/catch.
                 agentsGateway: () => this.ctx.get('agents'),
                 defaultAgentOptions: () => this.ctx.get('agentDefaultModel')?.currentSelection() ?? undefined,
                 noteVectors: (targets) => this.fetchNoteVectors(targets),
@@ -1125,6 +1128,9 @@ export class ObsidianMemService extends Service {
     loadRegistry() {
         if (this.registry !== null)
             return this.registry;
+        // probe as FsProbe over this.fs: the two existence reads core
+        // resolveVaults performs (FsProbe stays core-owned; TASK-006 A3
+        // direction adjudication).
         const probe = {
             exists: (path) => this.fs.exists(path),
             realpath: (path) => this.fs.realpath(path),
@@ -1473,7 +1479,9 @@ export class ObsidianMemService extends Service {
     settingsFilePath() {
         return join(this.settingsDirPath(), SETTINGS_FILE_NAME);
     }
-    // The VaultFs view of the service seam for core's provisioning helpers.
+    // vaultFs as VaultFs over this.fs: the view core's provisioning helpers
+    // receive (VaultFs stays core-owned; TASK-006 A3 direction
+    // adjudication).
     vaultFs() {
         return {
             exists: (path) => this.fs.exists(path),

@@ -125,8 +125,10 @@ export interface MilvusProbe {
 export type ProbeFactory = (address: string) => MilvusProbe
 
 /**
- * ProbeFor opens a real short-timeout probe client for launcher attach
- * checks and readiness polling.
+ * ProbeFor as MilvusProbe over a live Milvus SDK client: opens a real
+ * short-timeout probe client for launcher attach checks and readiness
+ * polling; the returned literal forwards the SDK client's version, health,
+ * connectPromise, and close members (no cast keyword).
  */
 export function probeFor(address: string, timeoutMs = PROBE_TIMEOUT_MS): MilvusProbe {
   const client = createMilvusClient(address, timeoutMs)

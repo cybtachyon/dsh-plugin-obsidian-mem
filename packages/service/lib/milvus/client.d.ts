@@ -91,8 +91,10 @@ export interface MilvusProbe {
 /** ProbeFactory opens a short-lived probe against host:port. */
 export type ProbeFactory = (address: string) => MilvusProbe;
 /**
- * ProbeFor opens a real short-timeout probe client for launcher attach
- * checks and readiness polling.
+ * ProbeFor as MilvusProbe over a live Milvus SDK client: opens a real
+ * short-timeout probe client for launcher attach checks and readiness
+ * polling; the returned literal forwards the SDK client's version, health,
+ * connectPromise, and close members (no cast keyword).
  */
 export declare function probeFor(address: string, timeoutMs?: number): MilvusProbe;
 //# sourceMappingURL=client.d.ts.map

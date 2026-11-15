@@ -52,7 +52,11 @@ import {
   sessionWorkspaceCwd,
 } from './toolkit.js'
 
-/** Node ManifestFs over sync fs reads; unreadable paths answer null (skip). */
+/**
+ * nodeManifestFs as ManifestFs over node:fs sync reads; unreadable paths
+ * answer null (skip). The interface stays core-owned (TASK-006 A3
+ * direction adjudication: core's scanWorkspace signature owns it).
+ */
 export const nodeManifestFs: ManifestFs = {
   listDirectory(path) {
     try {

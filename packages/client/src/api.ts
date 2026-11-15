@@ -16,12 +16,12 @@
  * @module dsh-plugin-obsidian-mem/client/api
  */
 
-import type { ObsidianMemStatus, ScheduleCatalogRow } from '../../ui/lib/index.js'
+import type { ScheduleCatalogRow } from '../../ui/lib/index.js'
 import type { VaultMode } from '../../core/lib/index.js'
 import type { AuditReport, AuditView } from '../../service/lib/audit.js'
 import type { DreamPlan } from '../../service/lib/dream.js'
 import type { MemorySearchResult } from '../../service/lib/search.js'
-import type { CardEditablePartial, CardSettingsView, VaultEntry } from '../../service/lib/index.js'
+import type { CardEditablePartial, CardSettingsView, ObsidianMemStatus, VaultEntry } from '../../service/lib/index.js'
 import {
   PATH_AUDIT,
   PATH_DREAM_PLAN,

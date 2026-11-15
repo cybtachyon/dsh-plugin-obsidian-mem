@@ -16,10 +16,11 @@ export interface ToastHandle {
     show(text: string): void;
 }
 /**
- * UseToast owns the toast message state, the TOAST_HOLD_MS auto-dismiss
- * timer, and the renderToast call (the Toast's own onDone and the timer both
- * clear it). The owner renders `node` wherever the toast belongs and calls
- * `show` when an accepted action earns one.
+ * UseToast as ToastHandle over React state: owns the toast message state,
+ * the TOAST_HOLD_MS auto-dismiss timer, and the renderToast call (the
+ * Toast's own onDone and the timer both clear it). The owner renders `node`
+ * wherever the toast belongs and calls `show` when an accepted action earns
+ * one.
  */
 export declare function useToast(): ToastHandle;
 //# sourceMappingURL=toast.d.ts.map

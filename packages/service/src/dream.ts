@@ -708,8 +708,9 @@ export class DreamOrchestrator {
   }
 
   /**
-   * ApplyDreamScoring is the deterministic post-pass: relevancy is bumped
-   * to the target from frontmatter read evidence newer than the PREVIOUS
+   * ApplyDreamScoring assembles the private DreamScoring state record in a
+   * deterministic post-pass: relevancy is bumped to the target from
+   * frontmatter read evidence newer than the PREVIOUS
    * stamp, tracked-but-unaccessed notes decay one step (floor 0), archive
    * candidates are flagged only, and only THEN is lastDreamAt stamped.
    */

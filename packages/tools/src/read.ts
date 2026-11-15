@@ -196,7 +196,7 @@ export function renderRead(value: ReadValue): string {
   }
 }
 
-/** Build the memory_read definition for one service seam. */
+/** Build the memory_read ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createReadTool(service: MemoryService): ToolDefinition {
   return defineMemoryTool({
     name: TOOL_MEMORY_READ,

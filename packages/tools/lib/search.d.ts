@@ -50,6 +50,6 @@ export type SearchValue = {
 export declare function executeSearch(service: MemoryService, args: unknown): Promise<SearchValue>;
 /** Model-facing rendering of one memory_search value. */
 export declare function renderSearch(value: SearchValue): string;
-/** Build the memory_search definition for one service seam. */
+/** Build the memory_search ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export declare function createSearchTool(service: MemoryService): ToolDefinition;
 //# sourceMappingURL=search.d.ts.map

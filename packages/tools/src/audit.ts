@@ -456,7 +456,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
 }
 
-/** Build the memory_audit definition for one service seam. */
+/** Build the memory_audit ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createAuditTool(service: MemoryService): ToolDefinition {
   return defineMemoryTool({
     name: TOOL_MEMORY_AUDIT,

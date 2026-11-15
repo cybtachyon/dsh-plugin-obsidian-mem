@@ -94,6 +94,7 @@ export interface IntentsFs {
   readFile(path: string): string | null
 }
 
+/** nodeIntentsFs as IntentsFs over node:fs; an unreadable file answers null. */
 const nodeIntentsFs: IntentsFs = {
   readFile(path) {
     try {
@@ -153,6 +154,8 @@ export function installThinkIntercept(deps: ThinkInterceptDeps): () => void {
     }
     return intentsTerms
   }
+  // watcher as ThinkWatcher: the per-install state record the frame
+  // listener and the block pipeline share.
   const watcher: ThinkWatcher = { deps, stateByAttempt, warnOnce, sleepBlocks: 0, intentsTerms: intentsTermsOnce }
 
   const listener = (payload: AssistantStreamPayload): void => {

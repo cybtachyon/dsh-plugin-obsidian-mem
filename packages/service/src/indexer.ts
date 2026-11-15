@@ -150,7 +150,7 @@ export interface IndexerFs {
   mkdirp(path: string): void
 }
 
-/** Node implementation of IndexerFs over node:fs. */
+/** nodeIndexerFs as IndexerFs over node:fs. */
 export const nodeIndexerFs: IndexerFs = {
   listDirectory(path) {
     try {
@@ -201,7 +201,7 @@ export type WatchListener = (fileName: string | null) => void
  */
 export type WatchFactory = (path: string, listener: WatchListener) => WatchHandle | null
 
-/** Node recursive fs.watch implementation of WatchFactory. */
+/** nodeWatchFactory as WatchFactory (callable alias) over node:fs fsWatch. */
 export const nodeWatchFactory: WatchFactory = (path, listener) => {
   try {
     const watcher = fsWatch(path, { recursive: true }, (_event, fileName) => {
@@ -216,6 +216,7 @@ export const nodeWatchFactory: WatchFactory = (path, listener) => {
         // already closed
       }
     })
+    // WatchHandle literal: close() releases the FSWatcher.
     return { close: () => { watcher.close() } }
   } catch {
     return null

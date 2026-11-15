@@ -25,10 +25,10 @@ const PROBE_TEXT = 'obsidian-mem embedder startup probe';
 // `normalize` is load-bearing and lives in one place (TRANSFORMERS_PIPELINE_OPTIONS).
 const { pooling, normalize } = TRANSFORMERS_PIPELINE_OPTIONS;
 /**
- * CreateEmbedder builds an Embedder whose pipeline loads on first use.
- * Concurrent embed calls share one pipeline load (single-flight) and one
- * serialized inference queue, so an embedding burst never starts several
- * onnxruntime sessions or reentrantly calls one pipeline.
+ * CreateEmbedder as Embedder over a lazily loaded transformers.js
+ * pipeline. Concurrent embed calls share one pipeline load (single-flight)
+ * and one serialized inference queue, so an embedding burst never starts
+ * several onnxruntime sessions or reentrantly calls one pipeline.
  */
 export function createEmbedder(options = {}) {
     const modelId = options.modelId ?? DEFAULT_MODEL_ID;

@@ -73,7 +73,8 @@ export interface MemoryToolSpec<V> {
     presentCall: (args: unknown) => GenericCallView;
 }
 /**
- * DefineMemoryTool assembles the verified registration shape every
+ * DefineMemoryTool as ToolDefinition over a MemoryToolSpec argument:
+ * assembles the verified registration shape every
  * memory_* tool shares: render wraps one text block around render(value),
  * and execute's value passes through unchanged for the host's schema
  * validation. The (value as V) cast lands here once: the host types

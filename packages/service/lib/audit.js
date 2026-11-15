@@ -29,7 +29,7 @@ import { indexStatePath, MAX_FILES_PER_VAULT } from './indexer.js';
  * append the completion-checkpoint instructions (TASK-008/TASK-009).
  */
 export const AUDIT_VIEWS = ['full', 'topStale', 'oldestUnread', 'checkpoint'];
-/** Node implementation of {@link AuditFs} over node:fs. */
+/** nodeAuditFs as AuditFs over node:fs. */
 export const nodeAuditFs = {
     exists: (path) => existsSync(path),
     stat(path) {

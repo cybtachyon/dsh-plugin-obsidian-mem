@@ -42,7 +42,7 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { AUDIT_MAX_LIMIT, DREAM_PROMPT_FILE, isVaultMode, VAULT_MODES } from '../../core/lib/index.js'
 import { OBSIDIAN_MEM_SEAM } from '../../service/lib/index.js'
-import type { CardEditablePartial, CardSettingsPatch, ObsidianMemStatus, RouteService, VaultAddRequest } from '../../service/lib/index.js'
+import type { CardEditablePartial, CardSettingsPatch, RouteService, VaultAddRequest } from '../../service/lib/index.js'
 import { AUDIT_VIEWS } from '../../service/lib/audit.js'
 import type { AuditView } from '../../service/lib/audit.js'
 import { DreamBlockedError, DreamBusyError } from '../../service/lib/dream.js'
@@ -72,7 +72,8 @@ export interface RouteContract {
 }
 
 /**
- * ROUTES is the single card contract: every `/obsidian-mem/*` endpoint with
+ * ROUTES are RouteContract rows over the static route table: the single
+ * card contract, every `/obsidian-mem/*` endpoint with
  * its method and answer shape. The registration derives its route records
  * (paths plus method maps) from this list, and the card and its tests import
  * it, so the fetched paths and the registered paths cannot drift.
@@ -208,7 +209,7 @@ export interface ErrorEnvelope {
   error: { code: string, message: string }
 }
 
-/** ErrorEnvelopeOf builds the `{ error: { code, message } }` answer. */
+/** errorEnvelope as ErrorEnvelope over a static shape: builds the `{ error: { code, message } }` answer. */
 function errorEnvelope(code: string, message: string): ErrorEnvelope {
   return { error: { code, message } }
 }
@@ -445,7 +446,8 @@ async function readBody(req: IncomingLike): Promise<Record<string, unknown>> {
 }
 
 /**
- * DefineRoute builds the one webServer record for one path: trust fence first
+ * DefineRoute as WebServerRoute over a route spec and handler map: builds
+ * the one webServer record for one path: trust fence first
  * (the `connection` service's rejection answered as-is, skipped when the
  * composition carries none), then method dispatch against the declared
  * method map (a method it omits answers 405 with the declared methods as
@@ -639,6 +641,9 @@ interface ScheduleRuns {
  * `schedule_unavailable` while the profile carries no schedule service.
  */
 function scheduleRuns(deps: RouteDeps): ScheduleRuns {
+  // gateway as ScheduleGateway accessor: hands back the host `schedule`
+  // service object unchanged through scheduleGatewayOf's reflection read;
+  // a profile without one raises the 503 the runs answer.
   const gateway = (): ScheduleGateway => {
     const service = scheduleGatewayOf(deps.ctx)
     if (service === undefined) {
@@ -859,7 +864,8 @@ function routeHandlers(deps: RouteDeps): Map<string, RouteRun> {
 }
 
 /**
- * BuildRoutes turns {@link ROUTES} into one webServer record per path: the
+ * BuildRoutes turns {@link ROUTES} into one {@link WebServerRoute} record
+ * per path (each literal built by {@link defineRoute}): the
  * contract's methods (in contract order, which becomes the `allow` header)
  * joined through the {@link routeHandlers} map. An endpoint the handlers do
  * not cover throws at build time, which cordis reports as the ui fiber
@@ -934,12 +940,13 @@ export function apply(ctx: Context): void {
 }
 
 /**
- * The dreaming trigger trio's structural gateway type plus the envelope and
- * contract surface TASK-051's card mirrors; exported so the card tests pin
- * them against the routes.
+ * The shared error envelope factory plus the dreaming trigger trio's
+ * catalog row shape the card mirrors; exported so the card tests pin them
+ * against the routes. The status payload comes from its producing package
+ * (service), not this barrel (TASK-006 repoint).
  */
 export { errorEnvelope }
-export type { ObsidianMemStatus, ScheduleCatalogRow }
+export type { ScheduleCatalogRow }
 
 const plugin = { name, inject, apply }
 export default plugin

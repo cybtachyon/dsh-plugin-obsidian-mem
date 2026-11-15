@@ -67,6 +67,6 @@ export type DreamValue = {
 export declare function executeDream(service: MemoryService, args: unknown): Promise<DreamValue>;
 /** Model-facing rendering of one memory_dream value. */
 export declare function renderDream(value: DreamValue): string;
-/** Build the memory_dream definition for one service seam. */
+/** Build the memory_dream ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export declare function createDreamTool(service: MemoryService): ToolDefinition;
 //# sourceMappingURL=dream.d.ts.map

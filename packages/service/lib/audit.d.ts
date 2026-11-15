@@ -227,7 +227,7 @@ export interface AuditFs {
         directory: boolean;
     }> | null;
 }
-/** Node implementation of {@link AuditFs} over node:fs. */
+/** nodeAuditFs as AuditFs over node:fs. */
 export declare const nodeAuditFs: AuditFs;
 /** Everything the engine reads of the live index; injected so status stays sync. */
 export interface AuditDeps {

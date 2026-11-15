@@ -56,6 +56,7 @@ export const THINK_SLEEP_BLOCKS_AFTER_INJECTION = 1;
 const INTENTS_TERMS_MAX = 120;
 const THINK_OPEN = '<think>';
 const THINK_CLOSE = '</think>';
+/** nodeIntentsFs as IntentsFs over node:fs; an unreadable file answers null. */
 const nodeIntentsFs = {
     readFile(path) {
         try {
@@ -83,6 +84,8 @@ export function installThinkIntercept(deps) {
         }
         return intentsTerms;
     };
+    // watcher as ThinkWatcher: the per-install state record the frame
+    // listener and the block pipeline share.
     const watcher = { deps, stateByAttempt, warnOnce, sleepBlocks: 0, intentsTerms: intentsTermsOnce };
     const listener = (payload) => {
         // Emit dispatch runs listeners raw; nothing may escape this one.

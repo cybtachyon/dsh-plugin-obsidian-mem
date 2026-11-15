@@ -288,7 +288,7 @@ export function renderDream(value: DreamValue): string {
   return lines.join('\n')
 }
 
-/** Build the memory_dream definition for one service seam. */
+/** Build the memory_dream ToolDefinition from its MemoryToolSpec literal for one service seam. */
 export function createDreamTool(service: MemoryService): ToolDefinition {
   return defineMemoryTool({
     name: TOOL_MEMORY_DREAM,

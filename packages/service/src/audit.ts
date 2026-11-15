@@ -257,7 +257,7 @@ export interface AuditFs {
   listDirectory(path: string): Array<{ name: string; directory: boolean }> | null
 }
 
-/** Node implementation of {@link AuditFs} over node:fs. */
+/** nodeAuditFs as AuditFs over node:fs. */
 export const nodeAuditFs: AuditFs = {
   exists: (path) => existsSync(path),
   stat(path) {

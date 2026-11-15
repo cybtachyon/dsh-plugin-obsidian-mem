@@ -66,7 +66,7 @@ export const POLL_INTERVAL_MS = 30_000;
 export const MAX_FILES_PER_VAULT = 2000;
 /** Hard cap on chunks indexed per file; later sections are dropped. */
 export const MAX_CHUNKS_PER_FILE = 128;
-/** Node implementation of IndexerFs over node:fs. */
+/** nodeIndexerFs as IndexerFs over node:fs. */
 export const nodeIndexerFs = {
     listDirectory(path) {
         try {
@@ -103,7 +103,7 @@ export const nodeIndexerFs = {
         mkdirSync(path, { recursive: true });
     },
 };
-/** Node recursive fs.watch implementation of WatchFactory. */
+/** nodeWatchFactory as WatchFactory (callable alias) over node:fs fsWatch. */
 export const nodeWatchFactory = (path, listener) => {
     try {
         const watcher = fsWatch(path, { recursive: true }, (_event, fileName) => {
@@ -119,6 +119,7 @@ export const nodeWatchFactory = (path, listener) => {
                 // already closed
             }
         });
+        // WatchHandle literal: close() releases the FSWatcher.
         return { close: () => { watcher.close(); } };
     }
     catch {

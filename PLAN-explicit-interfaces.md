@@ -91,7 +91,7 @@ adjudication recorded).
  - [x] [TASK-003-session-registry-view](docs/PLAN-explicit-interfaces-TASK-003-session-registry-view.md)
  - [x] [TASK-004-external-boundary-files](docs/PLAN-explicit-interfaces-TASK-004-external-boundary-files.md)
  - [x] [TASK-005-indexer-launcher-views](docs/PLAN-explicit-interfaces-TASK-005-indexer-launcher-views.md)
- - [ ] [TASK-006-literal-seam-docblocks](docs/PLAN-explicit-interfaces-TASK-006-literal-seam-docblocks.md)
+ - [x] [TASK-006-literal-seam-docblocks](docs/PLAN-explicit-interfaces-TASK-006-literal-seam-docblocks.md)
 
 ### Phase 3 — Implements sweep (rule 1)
  - [ ] [TASK-007-implements-service](docs/PLAN-explicit-interfaces-TASK-007-implements-service.md)

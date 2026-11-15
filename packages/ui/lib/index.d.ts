@@ -38,7 +38,7 @@
  * @module dsh-plugin-obsidian-mem/ui
  */
 import type { Context } from '@deepseek-ai/cordis';
-import type { ObsidianMemStatus, RouteService } from '../../service/lib/index.js';
+import type { RouteService } from '../../service/lib/index.js';
 import type { ObsidianMemRouteScope, RouteLogger, ScheduleCatalogRow, WebServerRoute } from './host.js';
 /** The methods the route template dispatches. */
 export type RouteMethod = 'GET' | 'POST' | 'DELETE';
@@ -51,7 +51,8 @@ export interface RouteContract {
     readonly description: string;
 }
 /**
- * ROUTES is the single card contract: every `/obsidian-mem/*` endpoint with
+ * ROUTES are RouteContract rows over the static route table: the single
+ * card contract, every `/obsidian-mem/*` endpoint with
  * its method and answer shape. The registration derives its route records
  * (paths plus method maps) from this list, and the card and its tests import
  * it, so the fetched paths and the registered paths cannot drift.
@@ -90,7 +91,7 @@ export interface ErrorEnvelope {
         message: string;
     };
 }
-/** ErrorEnvelopeOf builds the `{ error: { code, message } }` answer. */
+/** errorEnvelope as ErrorEnvelope over a static shape: builds the `{ error: { code, message } }` answer. */
 declare function errorEnvelope(code: string, message: string): ErrorEnvelope;
 /**
  * RouteError is a route failure that carries its own status and stable code,
@@ -109,7 +110,8 @@ interface RouteDeps {
     readonly log: RouteLogger;
 }
 /**
- * BuildRoutes turns {@link ROUTES} into one webServer record per path: the
+ * BuildRoutes turns {@link ROUTES} into one {@link WebServerRoute} record
+ * per path (each literal built by {@link defineRoute}): the
  * contract's methods (in contract order, which becomes the `allow` header)
  * joined through the {@link routeHandlers} map. An endpoint the handlers do
  * not cover throws at build time, which cordis reports as the ui fiber
@@ -133,12 +135,13 @@ export declare const inject: string[];
  */
 export declare function apply(ctx: Context): void;
 /**
- * The dreaming trigger trio's structural gateway type plus the envelope and
- * contract surface TASK-051's card mirrors; exported so the card tests pin
- * them against the routes.
+ * The shared error envelope factory plus the dreaming trigger trio's
+ * catalog row shape the card mirrors; exported so the card tests pin them
+ * against the routes. The status payload comes from its producing package
+ * (service), not this barrel (TASK-006 repoint).
  */
 export { errorEnvelope };
-export type { ObsidianMemStatus, ScheduleCatalogRow };
+export type { ScheduleCatalogRow };
 declare const plugin: {
     name: string;
     inject: string[];

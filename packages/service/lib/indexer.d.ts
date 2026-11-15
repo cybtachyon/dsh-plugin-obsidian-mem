@@ -114,7 +114,7 @@ export interface IndexerFs {
     /** Creates the directory and any missing parents. */
     mkdirp(path: string): void;
 }
-/** Node implementation of IndexerFs over node:fs. */
+/** nodeIndexerFs as IndexerFs over node:fs. */
 export declare const nodeIndexerFs: IndexerFs;
 /** Handle returned by a WatchFactory; close() releases the OS watch. */
 export interface WatchHandle {
@@ -129,7 +129,7 @@ export type WatchListener = (fileName: string | null) => void;
  * unattributable change (rescan the vault).
  */
 export type WatchFactory = (path: string, listener: WatchListener) => WatchHandle | null;
-/** Node recursive fs.watch implementation of WatchFactory. */
+/** nodeWatchFactory as WatchFactory (callable alias) over node:fs fsWatch. */
 export declare const nodeWatchFactory: WatchFactory;
 /** Options for one VaultIndexer. */
 export interface VaultIndexerOptions {

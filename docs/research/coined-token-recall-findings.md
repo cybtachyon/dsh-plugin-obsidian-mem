@@ -451,7 +451,7 @@ aging: a label refresh belongs to the parent, not to this task.
 #### Landing (2026-11-15, TASK-009, Questionnaire A1: "land the winner if it clears current floors")
 
 **token-bypass LANDED in production** (`packages/service/src/search.ts`,
-this commit; the sha is recorded by TASK-010's Results): while
+landing commit `3eec052`, recorded by TASK-010): while
 `SPARSE_WAKE_GATE_ENABLED`, `sparseWakeGateExpr` OMITS the gate clause for
 a query whose usable gate tokens
 (`sparseWakeFilterTokens(sparseQueryTokens(query))`) are non-empty and

@@ -81,7 +81,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 ### Phase 4 — verdict and whole-repo verification
 
 - [x] [TASK-009-verdict-and-landing](docs/PLAN-coined-token-TASK-009-verdict-and-landing.md)
-- [ ] [TASK-010-verification](docs/PLAN-coined-token-TASK-010-verification.md)
+- [x] [TASK-010-verification](docs/PLAN-coined-token-TASK-010-verification.md)
 
 ## Task dependencies
 
@@ -362,4 +362,168 @@ Review target: the files touched by the seven commits 08bb707..dae595c (the live
 - **Magic Numbers: RESOLVED.** Every repeated literal the seven diffs introduced in the bench is now named: `EVAL_SPAWN_MAX_BUFFER_BYTES` + `EVAL_SPAWN_TIMEOUT_MS` (the 3x spawn options), `SETTLE_POLL_INTERVAL_MS` (4x settle pace), `EVAL_A_B_IT_BUDGET_MS` (the two four-spawn it() budgets), `REPLAY_MIN_NOTES_FLOOR` (the two venue sanity floors). Already named at introduction: `TOKEN_SHAPE_MIN_LENGTH` (bench, eval), `TOKEN_KEYWORD_MIN_LENGTH`/`TOKEN_KEYWORD_MAX_LENGTH`/`HAS_DIGIT` (core), `DISTRACTOR_COUNT`/`DISTRACTOR_SEED`, `REPLAY_ROUTE_WIDTH_CAP`, the budget constants. WAIVED singletons: per-test vitest budgets that appear once and take their context from the test title and call shape (house precedent: async-write-bench's inline `}, 60_000)`; this file already composes `READY_WAIT_MS + SETTLE_BUDGET_MS` where composition is the point); synthetic-corpus content literals (isoDay month/day spreads, the generator's prime stride) are data, not behavior knobs; the spec-tier 15/16/64/65 bounds are the pinned values themselves.
 - **Overengineering: WAIVED (helpers earn their keep).** Call-site counts answer >= 2 for every bench helper checked (setDelta 6, formatOptionalScore 13, batteryTokenRels/batteryWordRels 4, withExpr 3, positiveIntFromEnv/unbandedDense/corpusWide/h1TitleOf/dataShape 2); no classes and no single-line indirections exist in the touched files. The eval harness's `sparseLeg` helper is itself TASK-005's dedupe of its two prior inline search blocks. The core harvest plus the (b) seam are measured experimental code pending TASK-009's ship-or-revert, not speculative scaffolding.
 
-(filled by TASK-010)
+### TASK-010 verification (2026-11-15, post-landing; live stamp 1794735113915)
+
+The plan's final gate pass. Every number below is MEASURED in this task; the
+live numbers are POST-LANDING (commit `3eec052`) and are quoted as their own
+labeled lines, never diff-compared against the TASK-004/005/007-era recorded
+tables, which the bench header names as pre-landing production.
+
+Offline gates (all fresh in this task, tree clean throughout):
+
+- `pnpm build` BUILD_EXIT=0: `wrote dsh/client.js (59263 bytes)`,
+  `verify-emit: 264 tsc artifacts intact across 6 packages; 3 prompt carriers
+  byte-exact`; `git status --porcelain` after the build: 0 lines (tree clean).
+- `pnpm test` TEST_EXIT=0: `Test Files  54 passed | 1 skipped (55)`,
+  `Tests  1133 passed | 2 skipped (1135)` (the live file stays uncollected
+  offline).
+- `pnpm test:coverage` COV_EXIT=0 (thresholds met), `All files` totals against
+  the vitest.config.ts floors (lines 85 / functions 85 / branches 78 /
+  statements 85): Stmts 94.72, Branch 88.27, Funcs 93.03, Lines 94.92.
+- `pnpm lint` LINT_EXIT=0 (`eslint .`, silent).
+- AGENTS.md import-specifier grep `grep -rn "from '\.\{1,2\}/[^']*\.tsx\?'"
+  packages/*/src`: printed nothing (exit 1, no match).
+- `prek run --files` PREK_EXIT=0 over the 23 non-lib paths `git log --name-only
+  82f7065..HEAD` shows the plan touched (10 TASK docs, the findings doc, the
+  committed replay artifact, PLAN-coined-token.md, core `src/triggers.ts` +
+  `tests/triggers.spec.ts`, service `src/indexer.ts` + `src/search.ts` +
+  `tests/indexer.spec.ts` + `tests/search.spec.ts` + the live bench,
+  `scripts/eval/recall-eval.mjs` + `scripts/eval/README.md`): trailing
+  whitespace Passed, end-of-file-fixer Passed, added-large-files Passed,
+  jactionlint Skipped (no workflow files staged). The 12 `packages/*/lib`
+  carriers (core `triggers.*`, service `indexer.*`, service `search.*`) were
+  committed with their src in the task commits, per the lib-is-tracked rule.
+
+Live verification — ONE invocation, no failure, no pin fix needed:
+`RUN_LIVE=1 pnpm exec vitest run
+packages/service/tests/integration/coined-token-recall.live.test.ts` →
+`Test Files  1 passed (1)`, `Tests  14 passed (14)` (8 scratch + 6 replay),
+Duration 147.75s; `VITEST_EXIT=0` captured in the run log file
+(`/tmp/live_task010_run1.log`), not from a job-stream claim. Venues this
+stamp: scratch 150 distractors + 2 probes + 9 battery notes + 1 body-only note
+= 162 entries 555 rows; replay 181 copied + 3 planted = 184 entries 287 rows.
+
+Post-landing watch-list verdicts:
+
+- (a) PASS, instrumented SUMMARY token rows are now the bypassed answer.
+  Scratch token: `sparse gated raw -6.918981 at rank 1 vs pre-gate raw
+  -6.918981` (identical: the production sparse leg IS the ungated answer, at
+  the ungated scale, floor 4.75 PASS; pre-landing this row sat near 0.19 and
+  FLOORED) with its production capture expr printed
+  `gated sparse expr (verbatim)  <none>` while the word capture kept
+  `ARRAY_CONTAINS_ANY(wake_keywords, ["zomblethorn"])`. Replay token: `-7.304930`
+  gated == `-7.304930` pre-gate, PASS ≥ 4.75, while the replay word stayed
+  gated (`-0.192432` FLOORED vs pre-gate `-8.341566`). Scale note: this stamp
+  measured 6.92 (scratch) / 7.30 (replay), the same ungated scale as the
+  recorded 8.2-to-9.8 family (BM25 magnitude moves with corpus and token text).
+  Production page equals the token-bypass page in both venues: scratch
+  `token production 1 11 4 gated 1 1 0.032266 4 YES` == `token token-bypass 1
+  11 4 gated 1 1 0.032266 4 YES`; replay `token production 1 7 5 gated 1 1
+  0.032522 2 YES` == the `token-bypass` row; word and prose rows are identical
+  across production and token-bypass too (the bypass is shape-scoped).
+- (b) PASS, TASK-007 scratch 2x2 pairs now IDENTICAL (both bypass). Body-token
+  query rows: `OFF production - 5 0.015385 4 NO` == `OFF token-bypass - 5
+  0.015385 4 NO` and `ON production - 5 0.015385 4 NO` == `ON token-bypass - 5
+  0.015385 4 NO`. The replay eval 2x2 agrees: all four cells (harvest
+  off/on × production/token-bypass) read `13/22 6 0.085 0.282 71` with
+  `token-probe Y@1` in every cell (harvest-off-production included),
+  body-token-probe `N` in every cell, and moved labeled queries `production
+  pair 3, token-bypass pair 3` (the same three queries, twin-instance swap
+  noise).
+- (c) PASS, TASK-005 replay A/B production row rides the bypass for the token
+  and leaves labeled traffic untouched. Token probe in the production row:
+  `probe token-probe: surfaced YES fused-page-rank=1`, its page rows flagged
+  `both` routes, and the production-row artifact records
+  `routeCandidates.sparse` = 5 rows at the ungated scale (top `-7.304930`).
+  Dispatch-shape grep over that artifact's own query texts through the shipped
+  merge point: `sparseWakeGateExpr(base, <token probe>, true)` carries NO
+  `ARRAY_CONTAINS_ANY(wake_keywords` clause, `sparseWakeGateExpr(base,
+  <labeled query>, true)` carries it, and the shipped predicate fires on 0 of
+  the 17 labeled query texts (matching the token-bypass artifact echo
+  `tokenBypassCoverage {"queries":17,"firing":0,"firingQueryIds":[]}`).
+  Labeled aggregates sit at the session baseline: production row
+  `queries=17 returned=71 relevant=20 acceptable=24 forbidden=6
+  precision@k=0.282 forbidden-rate=0.085 recall-of-labeled=13/22`, equal to
+  this session's Part C row (the pin asserting it passed), and same-session
+  production-vs-token-bypass artifacts are identical on 17/17 labeled
+  sparse-candidate lists and 17/17 returned pages; `moved queries vs
+  production: token-bypass = 0` (prefer-gated 11, prefer-gated-ungated-score
+  13, both dispatch shapes unchanged from TASK-005's rulings).
+- (d) PASS, the TASK-009 explicit gated measurement searches ran live for the
+  first time (`searchWith` over `buildFilterExpr({wakeKeywords:
+  sparseWakeFilterTokens(sparseQueryTokens(RUN_TOKEN))})`):
+  `OFF gated rank - (no membership) vs ON gated rank 8 raw -0.045422 (client
+  floor -score >= 4.75)` — the harvest-OFF gated search EXCLUDES the body-only
+  note (rank null, pinned), the harvest-ON gated search ADMITS it (rank 8,
+  pinned non-null, then floored against 4.75). Membership and admission agree:
+  `OFF array 22 keys` without the token vs `ON array 25 keys` carrying it in
+  all 3 chunks, admission deltas `token-query +1
+  [rotation/nightly-rotation-handoff-log.md]`, `word-query +0`,
+  `collision-query +0`.
+- (e) PASS, Part C fidelity printed against the committed 2026-11-13 baseline:
+  `missed-label sets DIFFER (baseline total missed 7, replay total missed 9)`,
+  the two DIFF rows still the stale renamed label paths
+  (`lib-tracked-build-contract`, `typecheck-test-trees`), corpus rows `replay
+  287 vs baseline 213`. No token-shaped labeled query fired: the coverage echo
+  is `0 of 17 [none]` and a read-only pass over the 17
+  `scripts/eval/queries-labels.mjs` query texts finds 0 token-shaped queries
+  (all natural language). Aging baseline: findings §8(a) follow-up (ii).
+- (f) PASS, recorded tables are not diff-compared and post-landing numbers are
+  their own labeled lines. The bench's dated landing note states the recorded
+  production-mode tables describe pre-landing production; a grep of the bench
+  finds no pin comparing this run to any recorded literal (`0.032522`,
+  `8.540029`, `0.296`, `4.214138`, `0.045422`, `0.191370` appear nowhere in
+  the code), and the only cross-run comparison the harness makes is Part C's
+  labeled-query fidelity print against the committed 2026-11-13 artifact. The
+  numbers in this block carry this run's stamp 1794735113915.
+
+Scratch cleanup (plan-owned artifacts only), verified:
+
+- Removed `/tmp/plan-coined-token/` (67 entries: 11 replay-db venue stamps,
+  the replay vault/home/treatment dirs, and every replay-eval artifact),
+  `/tmp/mem-cbtok-db-4odPFM`, `-home-Ca9H8r`, `-vault-ekCg7x`,
+  `-treat-db-6WEDkr`, `-treat-db-oIxhAf`, `-treat-db-XMlmRb`,
+  `/tmp/task006-replay/`, `/tmp/cbtok-task004/`. After the removal
+  `ls -d` on all four targets: `No such file or directory` (each).
+- Nothing outside /tmp was touched:
+  `git -C /home/derek/src/machinae-game status --porcelain` shows 11 lines
+  both before and after, exactly the pre-existing
+  ` D dsh-bench/async-write-bench-*` deletions, unchanged. The live vault is
+  not a git-tracked workspace of this plan; the only post-session-start
+  writes under `/home/derek/.dsh/obsidian-mem` are other host sessions'
+  `obsidian-mem: memory_write` commits (5e147be 01:28:01, 00473cb 01:27:20),
+  and the bench never registers that vault or its dbPath (scratch tmp homes
+  and tmp dbPaths throughout).
+- The committed replay eval artifact
+  `docs/research/eval-coined-token-replay-split-d078-s475-k60-m016129-wakegate.json`
+  stays as evidence (80083 bytes).
+- Loose plan-era run logs outside the named cleanup scope were left in place:
+  `/tmp/cbtok-150.log`, `/tmp/cbtok-300.log`, `/tmp/cbtok-smoke-3.log`,
+  `/tmp/cbtok-task002.log`, `/tmp/cbtok-task002-final.log`,
+  `/tmp/cbtok-task002-run2.log`.
+
+Pre-existing issues recorded (none caused by the landing, none fixed here):
+
+- Positive-control drift: this stamp the scratch WORD control surfaced NO at
+  production dispatch (`word outcome: production page 2 rows | surfaced NO`,
+  dense rank 3, fused 0.015873 under the 0.016129 floor). That is the §4
+  dense-rank-2 cutoff landing on the control for one draw; no pin covers the
+  control's surface and TASK-002b-era draws surfaced it.
+- Teardown noise unchanged from pre-landing: 2 ×
+  `[coined-token-harvest] milvus-lite child ... exited unexpectedly
+  (code=null signal=SIGKILL); index offline until respawn (attempt 1)`, the
+  same count in the pre-landing TASK-007 run log.
+- Bench print-label staleness (cosmetic, from `3eec052`): the per-mode header
+  derives `| wake clause kept` from the bench mode's own gate decision, so the
+  `mode production` line for a token-shaped query reads "kept" while its
+  observed leg line reads `expr=<none>` (the shipped dispatch already dropped
+  the clause). The expr text and every pin are correct; only the header word
+  lags.
+- Part C baseline aging (recorded as findings §8(a) follow-up (ii)): missed
+  label sets differ 7 vs 9 with the 2 stale renamed label paths; a label
+  refresh is parent work.
+
+Plan summary: token-bypass shipped at `3eec052` with 0/17 labeled-traffic
+change (this run: 17/17 labeled pages identical same-session, 0 moved queries);
+candidate (b) measured null, kept as the pinned default-OFF §8(b) fixture;
+findings doc = docs/research/coined-token-recall-findings.md.

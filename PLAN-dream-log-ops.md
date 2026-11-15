@@ -61,7 +61,7 @@ See the Questionnaire section below for the recorded answers.
 
 ### Phase 4: Verification
 
- - [ ] [TASK-006-gate-sweep](docs/PLAN-dream-log-ops-TASK-006-gate-sweep.md)
+ - [x] [TASK-006-gate-sweep](docs/PLAN-dream-log-ops-TASK-006-gate-sweep.md)
 
 ## Task dependencies
 

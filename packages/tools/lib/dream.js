@@ -148,6 +148,13 @@ function mapResult(result) {
     if (result.operation === 'plan') {
         return mapPlan(result.plan);
     }
+    if (result.operation !== 'run') {
+        // PLAN-dream-log-ops interim: TASK-001 widened the engine union with
+        // the log operations and TASK-003 maps them here; this tool face still
+        // parses only plan/run, so one cannot arrive, and the branch only
+        // keeps the mapping total over the union.
+        return failedValue(TOOL_MEMORY_DREAM, new Error(`dream operation '${result.operation}' is not routed by the memory_dream tool yet`));
+    }
     // The run continues without this call: the engine logs its own failures,
     // and an unwatched rejection of `done` would surface as a host-level
     // unhandled rejection. Attach the swallow, keep the summary for nothing.

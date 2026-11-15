@@ -35,6 +35,7 @@ import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import {
   ARCHIVE_HISTORY_SUFFIX,
+  contentHash,
   datedCommitMessage,
   dbStateDir,
   DEGRADATION_STEP,
@@ -90,7 +91,10 @@ Ground rules:
  - After each step, append a dated section "## <YYYY-MM-DD> Step <N>: <step
    name>" to \`DREAMS.md\` in the first shared vault's ${PLUGIN_METADATA_REL}/
    directory.
-   Use the \`read\` and \`edit\` tools ONLY for this file, as it is not a memory.
+   Maintain it with \`memory_dream\` instead of file tools: read it with
+   \`operation: 'log_read'\`, add a section with \`operation:
+   'log_append'\` and \`contents\`, and rewrite the whole log with
+   \`operation: 'log_edit'\` and \`contents\` only after a \`log_read\`.
    The diary is a plain file log: never treat it as a memory note and
    never write a memory note into it.
 
@@ -184,15 +188,24 @@ Here is the work plan for Step 1:
 // ---------------------------------------------------------------------------
 // Public shapes.
 
-/** One dreaming request; `plan` never calls a model, `run` launches one. */
+/**
+ * One dreaming request; `plan` never calls a model, `run` launches one, and
+ * the three `log_*` operations maintain the DREAMS.md diary in place of the
+ * file tools (PLAN-dream-log-ops).
+ */
 export interface DreamRequest {
-  operation?: 'plan' | 'run'
+  operation?: 'plan' | 'run' | 'log_edit' | 'log_read' | 'log_append'
   /**
    * Per-run model override; empty counts as unset and falls through to
    * config dreaming.model, then the host default model. It never changes
    * the provider route, which only the host default supplies.
    */
   model?: string
+  /**
+   * The string a `log_edit` writes as the whole dream log or a `log_append`
+   * appends to it. Ignored by every other operation.
+   */
+  contents?: string
 }
 
 /** A note the plan proposes work for. */
@@ -255,6 +268,9 @@ export interface DreamRunHandle {
 export type DreamEngineResult
   = { operation: 'plan', plan: DreamPlan }
   | { operation: 'run', id: string, done: Promise<DreamRunSummary> }
+  | { operation: 'log_read', path: string, contents: string }
+  | { operation: 'log_edit', path: string, message: string }
+  | { operation: 'log_append', path: string, message: string }
 
 /** Thrown when a second run arrives while one is in flight. */
 export class DreamBusyError extends Error {
@@ -269,6 +285,22 @@ export class DreamBlockedError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'DreamBlockedError'
+  }
+}
+
+/** Thrown by a log_edit that arrives with no preceding log_read (PLAN-dream-log-ops). */
+export class DreamLogReadRequiredError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'DreamLogReadRequiredError'
+  }
+}
+
+/** Thrown by a log_edit whose recorded read no longer matches the bytes on disk. */
+export class DreamLogStaleError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'DreamLogStaleError'
   }
 }
 
@@ -538,6 +570,9 @@ export class DreamOrchestrator {
   private readonly deps: DreamDeps
   private state: 'idle' | 'running' = 'idle'
   private lastSummaryValue: DreamRunSummary | null = null
+  // The read-before-write guard for editDreamLog: the hash of the bytes the
+  // last readDreamLog answered with, null when no read arms an edit.
+  private lastDreamLogRead: { contentHash: string } | null = null
 
   constructor(deps: DreamDeps) {
     this.deps = deps
@@ -590,6 +625,56 @@ export class DreamOrchestrator {
   /** Last dream stamp (<dbDir>/state/state.json), null when never. */
   lastDreamAt(): number | null {
     return readLastDreamAt(this.deps.fs, this.deps.config.milvus.dbPath)
+  }
+
+  /**
+   * ReadDreamLog answers the DREAMS.md diary for auditing and arms the
+   * log_edit guard with the hash of the returned contents. A missing log
+   * answers '' and still arms the guard, so the edit that follows creates
+   * the file (PLAN-dream-log-ops Q2).
+   */
+  readDreamLog(): { path: string, contents: string } {
+    const path = this.requireDreamLogPath()
+    const contents = this.deps.fs.readFile(path) ?? ''
+    this.lastDreamLogRead = { contentHash: contentHash(contents) }
+    return { path, contents }
+  }
+
+  /**
+   * AppendDreamLog adds contents to the diary separated by a newline,
+   * creating the file and its parent dir when missing. No read guard: an
+   * append is additive and never overwrites bytes it has not seen.
+   */
+  appendDreamLog(contents: string): { path: string, message: string } {
+    const path = this.requireDreamLogPath()
+    const existing = this.deps.fs.readFile(path) ?? ''
+    const separator = existing === '' || existing.endsWith('\n') ? '' : '\n'
+    this.deps.fs.mkdirp(dirname(path))
+    this.deps.fs.writeFile(path, `${existing}${separator}${contents}`)
+    return { path, message: `appended ${String(contents.length)} characters to the dream log at ${path}` }
+  }
+
+  /**
+   * EditDreamLog replaces the whole diary with contents verbatim under the
+   * read-before-write rule the edit and memory_write tools enforce: no
+   * armed read throws DreamLogReadRequiredError; bytes that changed since
+   * the armed read throw DreamLogStaleError and disarm the guard, so the
+   * retry must read again. A successful write also disarms it.
+   */
+  editDreamLog(contents: string): { path: string, message: string } {
+    const path = this.requireDreamLogPath()
+    if (this.lastDreamLogRead === null) {
+      throw new DreamLogReadRequiredError('log_edit needs a preceding log_read of the dream log (run memory_dream with operation "log_read" first)')
+    }
+    const onDisk = this.deps.fs.readFile(path) ?? ''
+    if (contentHash(onDisk) !== this.lastDreamLogRead.contentHash) {
+      this.lastDreamLogRead = null
+      throw new DreamLogStaleError('the dream log changed since the last log_read; run log_read again and rebase the log_edit on its contents')
+    }
+    this.deps.fs.mkdirp(dirname(path))
+    this.deps.fs.writeFile(path, contents)
+    this.lastDreamLogRead = null
+    return { path, message: `replaced the dream log at ${path} with ${String(contents.length)} characters` }
   }
 
   /**
@@ -789,23 +874,36 @@ export class DreamOrchestrator {
     this.deps.fs.writeFile(path, `${JSON.stringify(record, null, 2)}\n`)
   }
 
-  // Diary fallback (ext seedDreamsDiary): create-once only, so the agent's
-  // own appended sections are never touched. The diary sits in the vault's
-  // sidecar dir (PLAN-vault-layout); parents are created here because a
-  // pre-TASK-013 vault may not have `.obsidian-mem/metadata/` on disk yet.
-  private seedDreamsDiary(id: string): void {
-    const shared = this.deps.inventories().filter((inventory) => inventory.vault.mode === VAULT_MODE_SHARED && inventory.facts.exists)
-    const first = shared[0]
-    if (first === undefined) {
-      return
+  // The one DREAMS.md the log operations and the diary seed share
+  // (PLAN-dream-log-ops Q3): <first existing shared vault>/<sidecar
+  // metadata dir>/DREAMS.md, resolved through core's metadataDir layout
+  // constant. Undefined when no shared vault exists on disk.
+  private dreamLogPath(): string | undefined {
+    const first = this.deps.inventories().find((inventory) => inventory.vault.mode === VAULT_MODE_SHARED && inventory.facts.exists)
+    return first === undefined ? undefined : join(metadataDir(first.vault.path), DREAMS_FILE)
+  }
+
+  // The log operations all fail the same way when the path cannot resolve.
+  private requireDreamLogPath(): string {
+    const path = this.dreamLogPath()
+    if (path === undefined) {
+      throw new Error('the DREAMS.md dream log lives under the first shared vault\'s metadata dir, and no shared vault exists (register a shared vault first)')
     }
-    const sidecar = metadataDir(first.vault.path)
-    const diary = join(sidecar, DREAMS_FILE)
-    if (this.deps.fs.exists(diary)) {
+    return path
+  }
+
+  // Diary fallback (ext seedDreamsDiary): create-once only, so the agent's
+  // own appended sections are never touched. The path comes from the same
+  // dreamLogPath seam the log operations read. Parents are created here
+  // because a pre-TASK-013 vault may not have `.obsidian-mem/metadata/` on
+  // disk yet.
+  private seedDreamsDiary(id: string): void {
+    const diary = this.dreamLogPath()
+    if (diary === undefined || this.deps.fs.exists(diary)) {
       return
     }
     const day = new Date().toISOString().slice(0, 10)
-    this.deps.fs.mkdirp(sidecar)
+    this.deps.fs.mkdirp(dirname(diary))
     this.deps.fs.writeFile(diary, [
       '# Dream Diary',
       '',

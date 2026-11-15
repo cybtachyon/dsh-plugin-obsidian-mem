@@ -124,6 +124,42 @@ remain in `packages/service`.
   `VaultGitManager`, `LlmRefiner`, and the two Milvus error classes are
   unchanged.
 
+### TASK-008 CLOSED — the events class row above (2026-11-15)
+
+No code change: the task re-verified the landed clause at the
+post-Phase-2 tree and re-probed the events satisfied set, confirming no
+clause beyond `SessionRegistryView` remains in `packages/events`.
+
+- Class inventory: `grep -rn "^\(export \)\?\(abstract \)\?class "
+  packages/events/src` returns exactly one production class,
+  `SessionRegistry` (sessions.ts:226), and the only `implements` clause
+  in `packages/events/src` is the TASK-003 row's landed half,
+  `SessionRegistry implements SessionRegistryView`. No class
+  expressions exist in the tier, matching section 1's baseline method.
+- Re-probe: the TASK-001 implements-form probe re-run over the 1 events
+  class x 186 exported interfaces (186 pairs; every diagnostic lands on
+  a pair line as a TS2420 member-missing or TS2559 weak-type rejection;
+  zero non-pair diagnostics; scratch probe files deleted, git status
+  empty after). The satisfied set is exactly the 2 pairs the table
+  records: `SessionRegistryView` (intended view, clause landed) and
+  `WatchHandle` (incidental `close()` collision, left undeclared), and
+  nothing else.
+- Exclusions held: `WatchHandle` has zero references in
+  `packages/events/src` (the pair is probe-only); `HookLogger`
+  (events/host.ts:232) and `RouteLogger` (ui/host.ts:55) remain
+  per-package host mirrors with zero cross-references into each
+  other's package, not converged, per the section-6 note.
+- Line drift since the `d228aea` snapshot rows, recorded so the table
+  stays readable: `SessionRegistry` 223 -> 226; the events `HookLogger`
+  section-6 line 273 -> 232 (TASK-002 moved `MemoryEventsService` out
+  of `events/host.ts`); the class-table `SessionRegistryView` anchor
+  (service.ts:231) is superseded by the TASK-003 home
+  `packages/core/src/session-registry-view.ts:22`.
+- Gates at closure: build/test/lint exits 0 (verify-emit 280 artifacts,
+  `dsh/client.js` 59263 bytes unchanged, tree clean after build; 54
+  passed | 1 skipped files of 55; 1132 passed | 2 skipped tests of
+  1134, equal to the TASK-007 baseline), so no lib carrier moved.
+
 ## 2. Interface inventory with placement adjudication
 
 Answered rules: implemented (production code; test fakes excluded) in 2+ packages ->

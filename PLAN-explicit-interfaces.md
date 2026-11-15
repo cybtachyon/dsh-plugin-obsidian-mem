@@ -95,7 +95,7 @@ adjudication recorded).
 
 ### Phase 3 — Implements sweep (rule 1)
  - [x] [TASK-007-implements-service](docs/PLAN-explicit-interfaces-TASK-007-implements-service.md)
- - [ ] [TASK-008-implements-events](docs/PLAN-explicit-interfaces-TASK-008-implements-events.md)
+ - [x] [TASK-008-implements-events](docs/PLAN-explicit-interfaces-TASK-008-implements-events.md)
  - [ ] [TASK-009-implements-core-ui-client-tools](docs/PLAN-explicit-interfaces-TASK-009-implements-core-ui-client-tools.md)
 
 ### Phase 4 — Refactor reviews

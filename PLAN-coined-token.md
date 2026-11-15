@@ -61,7 +61,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 - [x] [TASK-001-scratch-repro-scaffold](docs/PLAN-coined-token-TASK-001-scratch-repro-scaffold.md)
 - [x] [TASK-002-instrument-dispatch-stages](docs/PLAN-coined-token-TASK-002-instrument-dispatch-stages.md)
-- [ ] [TASK-002b-scale-corpus-to-repro](docs/PLAN-coined-token-TASK-002b-scale-corpus-to-repro.md)
+- [x] [TASK-002b-scale-corpus-to-repro](docs/PLAN-coined-token-TASK-002b-scale-corpus-to-repro.md)
 - [ ] [TASK-003-pin-failure-stage](docs/PLAN-coined-token-TASK-003-pin-failure-stage.md)
 
 ### Phase 2 — candidate (a): wake-gate softening
@@ -92,6 +92,24 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Inserted-task log
 
+- TASK-002b COMPLETE (2026-11-14, live battery, one RUN_LIVE invocation per
+  size): scaling the scratch corpus still does NOT reproduce the failure at
+  either plan size. 150 distractors + 2 probes (152 state entries, 533
+  collection rows) and 300 + 2 (302 entries, 1058 rows) both put the token on
+  the production page at rank 1 on its dense leg alone (banded dense 0.843524
+  and 0.854870 against the 0.78 radius), and the coined-word control surfaces
+  identically. The corpus-scale half of the hypothesis DID land: the ungated
+  sparse score grows with the corpus (1.01 two-note, 8.568 at 533 rows, 9.800
+  at 1058) and clears the 4.75 floor, while the gated score sits at 0.191760
+  at every size. So the wake gate floored the sparse leg for BOTH probes with
+  term shape irrelevant, and what keeps the token alive is the dense route.
+  The rewritten house-shape probe bodies measured dense 0.84 to 0.85 against a
+  distractor field at 0.82 to 0.83, which kills the body-length dilution
+  hypothesis at this scale. Consequence for Phase 2 and Phase 3: candidates
+  (a) and (b) both act on a route that is already dead for the positive
+  control too, so on this corpus neither can explain a token-only failure; the
+  token-versus-word difference lives on the dense leg, or in a corpus shape the
+  scratch corpus still lacks.
 - TASK-002b (2026-11-14, from TASK-002 findings): the 2-note scratch
   corpus does NOT reproduce the failure (token surfaces via dense rank 1
   at 0.827; sparse dies for BOTH probes at 0.41 gated / 0.97-1.01

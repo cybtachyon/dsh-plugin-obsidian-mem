@@ -60,6 +60,54 @@
  * search.ts stays byte-identical (Questionnaire A3): this pass measures the
  * shipped dispatch, it does not alter it.
  *
+ * TASK-002b (corpus scale, implemented below): the 2-note scratch corpus does
+ * not reproduce the reported failure, because a corpus that small hands a
+ * unique term no BM25 IDF mass. The vault is therefore seeded BEFORE the
+ * service is constructed: DISTRACTOR_COUNT deterministic synthetic project
+ * notes (plan default 150, `CBTOK_DISTRACTORS` overrides the count for the
+ * one-size-up sweep; DISTRACTOR_SEED pins the generator, so one seed is one
+ * byte-identical corpus). They are fictional-platform notes in the house shape
+ * (frontmatter, an H1, two or three headed sections, the mandated Why and How
+ * to apply lines, a fenced block on the guardrail-shaped templates), spread
+ * over per-system subdirectories, none carrying either probe term. Plain fs
+ * writes feed the indexer's startup full scan, and the scratch service mounts
+ * `git.enabled: false` so the throwaway vault stays git-free. Both probe notes
+ * now carry the bench-note house shape (multi-section body, Why / How to
+ * apply, probe term in title, description, filename, and body prose) so the
+ * battery measures the long-chunk dense score instead of assuming it, and a
+ * corpus settle test holds the pass until the sidecar state file reaches
+ * DISTRACTOR_COUNT + 2 entries. Views 2 and 4 widen the route candidate window
+ * to the whole corpus (limit, plus ef on the dense leg: candidate-width knobs,
+ * not score knobs) so the probe's raw score stays visible at scale; the
+ * production views stay as dispatched.
+ *
+ * MEASURED OUTCOME (RUN_LIVE evidence, one invocation per corpus size; the
+ * token is per-run, so its dense score is run-specific and never a rerun
+ * comparison):
+ * - 150 distractors + 2 probes (152 state entries, 533 collection rows): the
+ *   token SURFACED on the production page at rank 1 (fused 0.016393) on its
+ *   dense leg alone (banded dense 0.843524 > radius 0.78), and the word
+ *   control surfaced the same way (dense 0.854481). The sparse leg died for
+ *   BOTH probes with the corpus-scale IDF shape the gate story predicted:
+ *   gated -score 0.191760 token / 0.192827 word against pre-gate -score
+ *   8.567857 / 8.595943, so full-corpus IDF clears the 4.75 floor while the
+ *   gate's filtered-subset rescore pins both terms near 0.19. No token-versus
+ *   word divergence.
+ * - 300 distractors + 2 probes (302 entries, 1058 rows): same shape, token
+ *   dense 0.854870 and surfaced YES, gated 0.191760 / 0.192827 against
+ *   pre-gate 9.800315 / 9.832383. Still no divergence.
+ * - Ruled out here: the body-length hypothesis (house-shaped probe bodies
+ *   measure dense 0.84 to 0.85 against a distractor field at 0.82 to 0.83, so
+ *   the longer body did not push either probe under the radius), and any
+ *   wake-gate story unique to the token (the gate collapses the coined word's
+ *   sparse leg by the same factor of forty-five). Reproduced at this scale,
+ *   on the other hand, is the size-dependent half: the ungated sparse score
+ *   grows with the corpus (1.01 at two rows, 8.57 at 533, 9.80 at 1058) and
+ *   crosses the 4.75 floor, while the gated score does not move at all. What
+ *   the scratch corpus still does not hold is whatever makes a production
+ *   token lose its DENSE leg, which is the only route left once the sparse
+ *   leg is floored.
+ *
  * Collection gating lives in vitest.config.ts: `*.live.test.ts` files are
  * only collected with RUN_LIVE=1, so `pnpm test` stays green offline. The
  * describeLive mirror below is the guard for direct `vitest run <this
@@ -68,9 +116,9 @@
  * @module dsh-plugin-obsidian-mem/service/tests/integration/coined-token-recall
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir as osHomedir, tmpdir } from 'node:os'
-import { basename, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import type { MilvusClient } from '@zilliz/milvus2-sdk-node'
@@ -120,6 +168,8 @@ const READY_WAIT_MS = 300_000
 const SETTLE_BUDGET_MS = 900_000
 /** Progress trace interval while the settle pass waits. */
 const PROGRESS_TRACE_MS = 60_000
+/** PRINT_ROW_LIMIT caps one dumped result list in the log: a corpus-scale view answers with a row per chunk, and only the head plus the probe note's own row inform the read. */
+const PRINT_ROW_LIMIT = 20
 
 // The coined token: see the header for the shape and its rationale.
 const RUN_MS = Date.now()
@@ -135,6 +185,33 @@ const RUN_TOKEN = `cbtok${STAMP36}${RUN_MS.toString(16)}${STAMP36.split('').reve
  * scratch note carries this one exactly like the token note carries that.
  */
 const RUN_WORD = 'zomblethorn'
+
+/** PositiveIntFromEnv reads a positive-integer override, falling back when unset; a malformed value throws so a typo cannot silently seed a tiny corpus. */
+function positiveIntFromEnv(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === '') {
+    return fallback
+  }
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`corpus-size override ${JSON.stringify(value)} must be a positive integer`)
+  }
+  return parsed
+}
+
+/**
+ * DISTRACTOR_COUNT is the TASK-002b corpus scale: this many synthetic project
+ * notes are written into the scratch vault with plain fs BEFORE the service
+ * exists, so the indexer's startup full scan is what indexes them. The 2-note
+ * corpus of TASK-002 hands a unique term no BM25 IDF mass (sparse died at
+ * 0.41 gated / 0.97-1.01 ungated for BOTH probes against the 4.75 floor), so
+ * it cannot reproduce the reported failure. `CBTOK_DISTRACTORS` overrides the
+ * plan's 150 for the one-size-up sweep the acceptance asks for when 150 shows
+ * no token-vs-word divergence.
+ */
+const DISTRACTOR_COUNT = positiveIntFromEnv(process.env.CBTOK_DISTRACTORS, 150)
+
+/** DISTRACTOR_SEED pins the corpus generator: one seed reproduces one byte-identical corpus, so a rerun of the same size is comparable. */
+const DISTRACTOR_SEED = 20_261_115
 
 // One warm-cached embedder backs the service (G13 discipline copied from
 // the bench): the cache is deliberately the real warm one.
@@ -179,17 +256,59 @@ function coinedArgs(vaultPath: string): Record<string, unknown> {
     index_title: `Coined token recall probe: ${RUN_TOKEN}`,
     index_description: `Scratch-vault probe note carrying the run token ${RUN_TOKEN}; delete-safe.`,
     type: 'reference',
+    // TASK-002b probe shape: the bench-note house shape (heading, several
+    // prose sections, the mandated Why / How to apply lines) instead of the
+    // short TASK-001 body. The 2-note run measured the dense route on a
+    // short chunk (0.827); a house-length body is what the reported failure
+    // was seen against, and the battery reads the resulting dense score.
     contents: [
       `# Coined token recall probe ${RUN_TOKEN}`,
       '',
-      `Probe artifact carrying the machine token ${RUN_TOKEN} in its`,
-      'title, filename, and body, for the coined-token recall',
-      'investigation (PLAN-coined-token TASK-001).',
+      'Probe artifact for the coined-token recall investigation',
+      '(PLAN-coined-token TASK-002b). The machine token',
+      `${RUN_TOKEN} is carried in this note's title, its filename`,
+      '(memory_write slugs the title into the name), its',
+      'index_description, and this body prose, where',
+      `${RUN_TOKEN} sits as an ordinary alphanumeric term inside`,
+      'a paragraph of project-shaped prose.',
       '',
-      'Why: the investigation must pin by measurement why a coined',
-      'alphanumeric token never surfaces through hybridSearch while a',
-      'rare coined word does, against a scratch corpus the developer\'s',
-      'live vaults cannot contaminate.',
+      '## What the probe stands for',
+      '',
+      'The investigation measures why a long machine-coined',
+      'alphanumeric such as',
+      `${RUN_TOKEN} never surfaces through hybridSearch on a corpus`,
+      'shaped like the one the failure was reported against, while',
+      'a rare coined word does. This note is the token probe. It',
+      'carries no coined word anywhere, so a stage finding that',
+      'kills it cannot be explained away by a missing wake keyword',
+      'or by a vocabulary artifact.',
+      '',
+      'The corpus beside it is a seeded set of synthetic project',
+      'notes. Their purpose is to hand the BM25 route a corpus with',
+      'IDF mass: a two-note corpus gives a term that appears in one',
+      'row no inverse-document-frequency at all, so the sparse leg',
+      'cannot show the reported failure there.',
+      '',
+      '## Why this note exists',
+      '',
+      'Why: the plan needs a per-stage table measured on a corpus',
+      'with real BM25 statistics, from a probe note shaped like the',
+      'house notes the failure was reported against. Body length is',
+      'one live hypothesis about the dense route: the short',
+      'two-note chunk scored above the shipped radius, and this',
+      'house-length body is what tests whether a longer chunk',
+      'dilutes the query-to-chunk cosine under it.',
+      '',
+      '## How the battery reads this note',
+      '',
+      'The instrumented pass queries this note with the bare token',
+      `${RUN_TOKEN} and prints six views: the production banded dense`,
+      'route, the same route with the radius band dropped, the gated',
+      'sparse route, the same route with the wake gate dropped, the',
+      'fused page under a zero floor, and the production-default',
+      'page. The SUMMARY table under those views is what the',
+      'stage-pinning task quotes.',
+      '',
       'How to apply: nothing; this note is a test artifact, delete it.',
       '',
     ].join('\n'),
@@ -206,17 +325,55 @@ function coinedWordArgs(vaultPath: string): Record<string, unknown> {
     index_title: `Coined word recall probe: ${RUN_WORD}`,
     index_description: `Scratch-vault control note carrying the coined word ${RUN_WORD}; delete-safe.`,
     type: 'reference',
+    // The same house shape as the token probe, section for section, so the
+    // two probes differ in their term and nothing else (TASK-002b: shape
+    // parity is what makes a stage divergence a term finding).
     contents: [
       `# Coined word recall probe ${RUN_WORD}`,
       '',
-      `Control artifact carrying the coined word ${RUN_WORD} in its`,
-      'title, filename, and body, as the positive control beside the',
-      'machine token (PLAN-coined-token TASK-002).',
+      `Control artifact for the coined-token recall investigation`,
+      '(PLAN-coined-token TASK-002b). The coined word',
+      `${RUN_WORD} is carried in this note's title, its filename`,
+      '(memory_write slugs the title into the name), its',
+      'index_description, and this body prose, where',
+      `${RUN_WORD} sits as an ordinary term inside a paragraph of`,
+      'project-shaped prose.',
       '',
-      'Why: the per-stage measurement needs a rare coined word that is',
-      'expected to clear the dense radius, the wake gate, and the fused',
-      'floor, so a token that dies at a stage is a stage finding and not',
-      'a corpus artifact.',
+      '## What the control stands for',
+      '',
+      'The investigation measures why a long machine-coined',
+      'alphanumeric never surfaces through hybridSearch on a corpus',
+      'shaped like the one the failure was reported against, while',
+      `a rare coined word such as ${RUN_WORD} does. This note is the`,
+      'positive control: it carries no token anywhere, so a stage',
+      'that lets it through while the token dies there is a stage',
+      'finding about term shape and not an artifact of this corpus.',
+      '',
+      'The corpus beside it is a seeded set of synthetic project',
+      'notes. Their purpose is to hand the BM25 route a corpus with',
+      'IDF mass: a two-note corpus gives a term that appears in one',
+      'row no inverse-document-frequency at all, so the sparse leg',
+      'cannot show the reported failure there.',
+      '',
+      '## Why this note exists',
+      '',
+      'Why: the per-stage measurement needs a rare coined word that',
+      'is expected to clear the dense radius, the wake gate, and the',
+      'fused floor on a corpus with real BM25 statistics, so a token',
+      'that dies at a stage is a stage finding and not a corpus',
+      'artifact. This control carries the same house-shaped body as',
+      'the token probe so body length is not the variable.',
+      '',
+      '## How the battery reads this note',
+      '',
+      'The instrumented pass queries this note with the bare word',
+      `${RUN_WORD} and prints the same six views as the token probe:`,
+      'the production banded dense route, the same route without the',
+      'radius band, the gated sparse route, the same route without',
+      'the wake gate, the fused page under a zero floor, and the',
+      'production-default page. The SUMMARY table under those views',
+      'is what the stage-pinning task quotes.',
+      '',
       'How to apply: nothing; this note is a test artifact, delete it.',
       '',
     ].join('\n'),
@@ -254,6 +411,273 @@ function readIndexState(vaultPath: string): { files: Record<string, StateFileEnt
     // transient; the next poll reads the renamed file.
     return null
   }
+}
+
+// ---------------------------------------------------------------------------
+// TASK-002b corpus scale: the scratch vault gains DISTRACTOR_COUNT synthetic
+// project notes, written with plain fs BEFORE the service is constructed so
+// the indexer's startup full scan indexes them (the write lane and the git
+// lane stay out of the seed, and the scratch service runs with git.enabled
+// false). The corpus is deterministic from DISTRACTOR_SEED: same seed, same
+// bytes, so two runs of one size are comparable.
+
+/** DistractorSystem is one fictional project the corpus rotates over; `area` names the vault subdirectory its notes land in. */
+interface DistractorSystem {
+  slug: string
+  name: string
+  area: string
+}
+
+/** DISTRACTOR_SYSTEMS, DISTRACTOR_CONCERNS, and DISTRACTOR_QUALIFIERS are the three title halves; their cross product (864) exceeds any corpus size the sweep runs, so titles vary without repeating. */
+const DISTRACTOR_SYSTEMS: readonly DistractorSystem[] = [
+  { slug: 'kestrel', name: 'Kestrel ingest queue', area: 'ingest' },
+  { slug: 'tern', name: 'Tern event router', area: 'ingest' },
+  { slug: 'harbor', name: 'Harbor search index', area: 'search' },
+  { slug: 'atlas', name: 'Atlas catalog service', area: 'search' },
+  { slug: 'lantern', name: 'Lantern job runner', area: 'jobs' },
+  { slug: 'foundry', name: 'Foundry build farm', area: 'build' },
+  { slug: 'ledger', name: 'Ledger billing pipeline', area: 'billing' },
+  { slug: 'quay', name: 'Quay auth gateway', area: 'auth' },
+  { slug: 'pier', name: 'Pier deploy controller', area: 'deploy' },
+  { slug: 'marsh', name: 'Marsh metrics store', area: 'metrics' },
+  { slug: 'briar', name: 'Briar notification fanout', area: 'notify' },
+  { slug: 'delta', name: 'Delta backfill toolkit', area: 'data' },
+]
+
+const DISTRACTOR_CONCERNS: readonly string[] = [
+  'retry budget',
+  'cache stampede guard',
+  'shard rebalance window',
+  'backfill idempotency key',
+  'rate-limit lease',
+  'circuit-breaker window',
+  'dead-letter replay rule',
+  'schema migration gate',
+  'quota burst policy',
+  'index compaction cadence',
+  'timeout ladder',
+  'connection pool ceiling',
+]
+
+const DISTRACTOR_QUALIFIERS: readonly string[] = [
+  'q3 review',
+  'postmortem',
+  'cold start pass',
+  'handoff note',
+  'capacity plan',
+  'rollback drill',
+]
+
+/** DistractorSection is one body template; {S} {C} {Q} {A} fill in the system name, concern, qualifier, and area directory. */
+interface DistractorSection {
+  heading: string
+  paragraphs: readonly string[]
+  /** Optional fenced block, carried verbatim so some notes hold code the way house notes do. */
+  code?: readonly string[]
+}
+
+const DISTRACTOR_SECTIONS: readonly DistractorSection[] = [
+  {
+    heading: '## Context and decision',
+    paragraphs: [
+      'The {S} {C} was settled during the {Q} and has not been reopened since. The team that owns the {S} holds the paging rule for the {C}, and the platform group reviews changes to it once a quarter.',
+      'Earlier drafts of the {C} pushed the work upstream into the {S} producers. That variant was dropped because producers could not see {S} saturation signals and kept resending work the {S} had already accepted.',
+    ],
+  },
+  {
+    heading: '## Numbers we measured',
+    paragraphs: [
+      'The {Q} replayed one week of {S} traffic through the candidate {C}. The median improved, the ninety-ninth percentile moved by less than the run to run spread, and the tail that mattered stayed flat.',
+      'Capacity for the {S} was replanned in the same pass. The {C} costs about one extra connection per worker in the {S}, which fit under the pool ceiling that was already provisioned.',
+    ],
+    code: [
+      '```ts',
+      'const attempts = 2; // tuned on the replay, not on a guess',
+      'const backoffMs = [200, 800];',
+      '```',
+    ],
+  },
+  {
+    heading: '## Accepted failure mode',
+    paragraphs: [
+      'The {S} {C} fails open when its own state is missing. A cold {S} runs its first {Q} window without the {C} in force, which the team accepted as cheaper than blocking startup.',
+      'The failure shows up in the {S} dashboard as a short burst of duplicate work. Nothing else in the {S} surfaces it, so that burst is the alarm.',
+    ],
+  },
+  {
+    heading: '## Rollback',
+    paragraphs: [
+      'Rolling the {S} {C} back is a config flip plus a {S} restart; no data migration sits behind it. The rollback drill ran twice during the {Q} and each run finished inside ten minutes.',
+      'The part that is not reversible is the {C} counters the {S} already wrote. Those rows are kept for the audit and are never rewritten.',
+    ],
+  },
+  {
+    heading: '## Guardrails',
+    paragraphs: [
+      'Two guardrails keep the {C} from drifting back. The {S} CI job fails when the {C} budget in the manifest exceeds the reviewed value, and the {Q} write-up is the review artifact that job links to.',
+    ],
+    code: [
+      '```ts',
+      'if (budget > reviewedBudget) {',
+      "  fail('budget exceeds the reviewed value')",
+      '}',
+      '```',
+    ],
+  },
+  {
+    heading: '## Where it lives',
+    paragraphs: [
+      'The {C} for the {S} lives in the platform manifest and in one policy module of the {S} service. The {Q} note is referenced by a comment in the manifest; nothing else documents the {C}.',
+    ],
+    code: [
+      '```',
+      'platform/manifests/{A}.yaml',
+      'services/{S}/policy/{C}.ts',
+      '```',
+    ],
+  },
+  {
+    heading: '## Open follow-ups',
+    paragraphs: [
+      'The {S} team left two follow-ups against the {C}: a {Q} pass that measures the {C} on the cold path, and a proposal to fold the {C} into the {S} health check. Neither is scheduled.',
+      'Nobody owns the question of whether the {C} should follow the {S} shard count or stay per instance. The {Q} review deferred it a second time.',
+    ],
+  },
+  {
+    heading: '## Interaction with the neighbours',
+    paragraphs: [
+      'The {C} sits behind the {S} admission path, so every producer sees it. Upstream throttling for the {S} was loosened once the {C} shipped, and the {Q} write-up records that coupling.',
+      'Downstream, the {S} sink receives fewer but larger batches. The {C} changes no sink contract.',
+    ],
+  },
+  {
+    heading: '## What we rejected',
+    paragraphs: [
+      'Three shapes were rejected for the {S} {C}: a global lock, a per-producer token bucket, and a {Q} variant that re-derives the {C} from scratch on every restart.',
+      'The rejected shapes were not wrong in isolation. Each was one more system the {S} would have had to operate.',
+    ],
+  },
+  {
+    heading: '## Who to ask',
+    paragraphs: [
+      'The {S} on-call owns questions about the {C}. The {Q} thread is the readable history, and the {S} channel is where the decision is still argued.',
+    ],
+  },
+]
+
+/** LcgStream returns a deterministic 32-bit linear-congruential source. The corpus must reproduce byte-for-byte from DISTRACTOR_SEED, which Math.random cannot do. */
+function lcgStream(seedValue: number): () => number {
+  let state = seedValue >>> 0
+  return () => {
+    state = (state * 1_664_525 + 1_013_904_223) >>> 0
+    return state
+  }
+}
+
+/** Pick draws one entry from `items`; the modulo bias is irrelevant to corpus variety. */
+function pick<T>(items: readonly T[], next: () => number): T {
+  return items[next() % items.length] as T
+}
+
+/** Kebab renders a corpus phrase as a filename fragment. */
+function kebab(phrase: string): string {
+  return phrase.toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '')
+}
+
+/** FillPlaceholders substitutes the {S} {C} {Q} {A} corpus tokens in one template line. */
+function fillPlaceholders(line: string, values: { S: string, C: string, Q: string, A: string }): string {
+  return line
+    .replaceAll('{S}', values.S)
+    .replaceAll('{C}', values.C)
+    .replaceAll('{Q}', values.Q)
+    .replaceAll('{A}', values.A)
+}
+
+/** IsoDay renders a fixed YYYY-MM-DD stamp: corpus frontmatter must stay deterministic, so nothing here reads a clock. */
+function isoDay(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+/**
+ * DistractorNote renders distractor `index` as a vault-relative path plus its
+ * note text: house-format frontmatter, an H1, two or three picked sections (a
+ * couple of the templates carry a fenced block), and the mandated Why and How
+ * to apply lines. Throws when a rendered note contains either probe term,
+ * because a contaminated distractor would silently change what the sparse
+ * route measures.
+ */
+function distractorNote(index: number): { rel: string, text: string } {
+  const next = lcgStream(DISTRACTOR_SEED + index * 7_919)
+  const system = pick(DISTRACTOR_SYSTEMS, next)
+  const concern = pick(DISTRACTOR_CONCERNS, next)
+  const qualifier = pick(DISTRACTOR_QUALIFIERS, next)
+  const values = { S: system.name, C: concern, Q: qualifier, A: system.area }
+  const title = `${concern} for the ${system.name} (${qualifier})`
+
+  const sectionCount = 2 + next() % 2
+  const chosen = new Set<number>()
+  while (chosen.size < sectionCount) {
+    chosen.add(next() % DISTRACTOR_SECTIONS.length)
+  }
+
+  const body: string[] = [`# ${title}`, '']
+  body.push(fillPlaceholders(
+    `Settled decision note for the {S}. Written up during the {Q}; the {C} it records is still the shipped shape.`,
+    values,
+  ), '')
+  for (const position of [...chosen].sort((a, b) => a - b)) {
+    const section = DISTRACTOR_SECTIONS[position] as DistractorSection
+    body.push(section.heading, '')
+    for (const paragraph of section.paragraphs) {
+      body.push(fillPlaceholders(paragraph, values), '')
+    }
+    if (section.code !== undefined) {
+      body.push(...section.code, '')
+    }
+  }
+  body.push(fillPlaceholders(
+    'Why: the {C} decision for the {S} has been argued twice already and the {Q} artifacts are being archived, so the settled shape lives here.',
+    values,
+  ))
+  body.push(fillPlaceholders(
+    'How to apply: read this before changing the {S} {C}; treat the numbers as of the {Q} and re-measure before trusting the tail.',
+    values,
+  ))
+
+  const text = [
+    '---',
+    `index_title: ${JSON.stringify(title)}`,
+    `index_description: ${JSON.stringify(`Fictional project-note distractor: ${concern} for the ${system.name}.`)}`,
+    `type: ${pick(['reference', 'domain', 'project'], next)}`,
+    'archive: false',
+    `created: '${isoDay(2026, 1 + index % 11, 1 + (index * 7) % 27)}'`,
+    `updated: '${isoDay(2026, 1 + (index + 5) % 12, 1 + (index * 11) % 28)}'`,
+    'read_count: 0',
+    '---',
+    '',
+    ...body,
+  ].join('\n')
+
+  for (const probeTerm of [RUN_TOKEN, RUN_WORD]) {
+    if (text.includes(probeTerm)) {
+      throw new Error(`distractor ${system.area} note ${index} is contaminated with the probe term ${probeTerm}`)
+    }
+  }
+  const fileName = `${system.slug}-${kebab(concern)}-${kebab(qualifier)}-${index}.md`
+  return { rel: `${system.area}/${fileName}`, text }
+}
+
+/** SeedDistractors writes the corpus with plain fs (one mkdir per note plus writeFile) and returns the vault-relative paths. It runs before the service is constructed so the indexer's startup full scan is what indexes the distractors; running them through executeWrite would ride the write lane per note instead. */
+function seedDistractors(vaultPath: string, count: number): string[] {
+  const rels: string[] = []
+  for (let index = 0; index < count; index += 1) {
+    const note = distractorNote(index)
+    const absolute = join(vaultPath, note.rel)
+    mkdirSync(dirname(absolute), { recursive: true })
+    writeFileSync(absolute, note.text)
+    rels.push(note.rel)
+  }
+  return rels
 }
 
 // ---------------------------------------------------------------------------
@@ -307,11 +731,16 @@ function rowField(row: unknown, field: string): string | undefined {
   return value === undefined || value === null ? undefined : String(value)
 }
 
+/** IsProbeRow answers whether one result row is the probe note's: raw route rows store the vault-RELATIVE source_path, hybridSearch rows the ABSOLUTE one. */
+function isProbeRow(row: unknown, spec: ProbeSpec): boolean {
+  const source = rowField(row, MILVUS_FIELDS.sourcePath) ?? ''
+  return source === spec.rel || source === spec.absolute
+}
+
 /** LocateRow answers the 1-based rank and raw score of the probe note's row in one result list, or nulls when it is absent. */
 function locateRow(rows: readonly unknown[], spec: ProbeSpec): { rank: number | null, score: number | null } {
   for (const [index, row] of rows.entries()) {
-    const source = rowField(row, MILVUS_FIELDS.sourcePath) ?? ''
-    if (source === spec.rel || source === spec.absolute) {
+    if (isProbeRow(row, spec)) {
       return { rank: index + 1, score: Number(rowField(row, 'score')) }
     }
   }
@@ -370,6 +799,11 @@ function fusedVerdicts(score: number): string {
 function formatScore(value: unknown): string {
   const score = Number(value)
   return Number.isFinite(score) ? score.toFixed(6) : 'n/a'
+}
+
+/** FormatOptionalScore renders a located row score, or n/a when the note had no row in that list at all (locateRow's null is not a score of 0). */
+function formatOptionalScore(score: number | null): string {
+  return score === null ? 'n/a' : formatScore(score)
 }
 
 /** DataShape describes one route request's data without printing a 384-float vector. */
@@ -462,9 +896,18 @@ function withExpr(request: SearchRouteDispatch, expr: string | undefined): Searc
   return copy
 }
 
-/** UnbandedDense returns a copy of the captured dense request with the radius band dropped and ef kept: the radius is EXCLUSIVE, so the probe's real cosine never appears in the banded list when it sits below it. */
-function unbandedDense(request: SearchRouteDispatch): SearchRouteDispatch {
-  return { ...request, params: { ef: DENSE_SEARCH_EF } }
+/** UnbandedDense returns a copy of the captured dense request with the radius band dropped and the search made exhaustive: ef and limit widen to the whole corpus. The shipped candidate window (topK times CANDIDATE_OVERSAMPLE) and an ef below the requested limit both truncate the HNSW walk, so on a distractor corpus either one would hide the probe's cosine entirely. Metric and score stay production, so what this view prints is the row's true similarity. */
+function unbandedDense(request: SearchRouteDispatch, corpusRows: number): SearchRouteDispatch {
+  return {
+    ...request,
+    limit: Math.max(request.limit, corpusRows),
+    params: { ef: Math.max(DENSE_SEARCH_EF, corpusRows) },
+  }
+}
+
+/** CorpusWide returns a copy of one captured route request with its candidate limit widened to the whole corpus: BM25 scoring is exact per row, so the limit only truncates the returned list, and a truncated list cannot report the probe's raw score. */
+function corpusWide(request: SearchRouteDispatch, corpusRows: number): SearchRouteDispatch {
+  return { ...request, limit: Math.max(request.limit, corpusRows) }
 }
 
 /** PrintField logs one aligned probe-header line: a 30-column label, then its value. */
@@ -481,18 +924,32 @@ function printDispatch(title: string, request: SearchRouteDispatch, rowCount: nu
   )
 }
 
-/** PrintRows logs one result list with its raw scores; BM25 rows carry negated relevance. */
+/** PrintRow logs one result line: rank, raw score, source path, and section header, starred when it is the probe note's row. */
+function printRow(row: unknown, rank: number, probe: ProbeSpec): void {
+  const source = rowField(row, MILVUS_FIELDS.sourcePath) ?? ''
+  const header = rowField(row, MILVUS_FIELDS.sectionHeader) ?? ''
+  const mark = isProbeRow(row, probe) ? '*' : ' '
+  console.log(
+    `      ${mark}${String(rank).padStart(2)} ${formatScore(rowField(row, 'score')).padStart(11)}`
+    + `  ${source}${header === '' ? '' : ` # ${header}`}`,
+  )
+}
+
+/** PrintRows logs one result list with its raw scores; BM25 rows carry negated relevance. Past PRINT_ROW_LIMIT the dump prints its head plus the probe note's own row, so a corpus-scale list cannot bury the row the whole pass is about. */
 function printRows(rows: readonly unknown[], probe: ProbeSpec): void {
   console.log(`      ${rows.length} rows (rank  raw score  source_path  # section_header; * marks the probe note)`)
-  rows.forEach((row, index) => {
-    const source = rowField(row, MILVUS_FIELDS.sourcePath) ?? ''
-    const header = rowField(row, MILVUS_FIELDS.sectionHeader) ?? ''
-    const mark = source === probe.rel || source === probe.absolute ? '*' : ' '
-    console.log(
-      `      ${mark}${String(index + 1).padStart(2)} ${formatScore(rowField(row, 'score')).padStart(11)}`
-      + `  ${source}${header === '' ? '' : ` # ${header}`}`,
-    )
-  })
+  rows.slice(0, PRINT_ROW_LIMIT).forEach((row, index) => printRow(row, index + 1, probe))
+  if (rows.length <= PRINT_ROW_LIMIT) {
+    return
+  }
+  const probeRank = rows.findIndex((row) => isProbeRow(row, probe)) + 1
+  console.log(
+    `         ${rows.length - PRINT_ROW_LIMIT} further rows omitted`
+    + (probeRank > PRINT_ROW_LIMIT ? ` (probe note sits at rank ${probeRank} below them)` : ''),
+  )
+  if (probeRank > PRINT_ROW_LIMIT) {
+    printRow(rows[probeRank - 1], probeRank, probe)
+  }
 }
 
 /** PrintSummary prints the aligned per-stage SUMMARY table TASK-003 quotes. */
@@ -525,13 +982,22 @@ function printSummary(summary: readonly StageVerdict[]): void {
  * FUSED_SCORE_FLOOR rule fully overrides the default floor, so the rows the
  * shipped floor would drop are visible to name; the production-default page
  * prints beside it. Every threshold in the verdicts is the imported constant.
+ *
+ * `corpusRows` (TASK-002b) widens only the two OFF-production views to the
+ * whole collection: the shipped candidate window answers with at most topK
+ * times CANDIDATE_OVERSAMPLE rows and would bury the probe note once
+ * distractors fill the list. Limit and ef are candidate-width knobs and not
+ * score knobs (COSINE and BM25 score a row independently of both), so
+ * widening them reveals the probe's raw score without changing what the views
+ * measure. The production views (1, 5, and 6) stay exactly as dispatched.
  */
 async function instrumentProbe(options: {
   client: MilvusClient
   spec: ProbeSpec
   topK: number
+  corpusRows: number
 }): Promise<ProbeReport> {
-  const { client, spec, topK } = options
+  const { client, spec, topK, corpusRows } = options
   const { proxy, records } = recordingProxy(client)
   const deps: SearchDependencies = {
     client: proxy,
@@ -555,9 +1021,11 @@ async function instrumentProbe(options: {
   const gatedExpr = sparseRecord.request.expr
   const preGateExpr = sparseWakeGateExpr(baseExpr, spec.query, false)
   // One-knob copies of the captured requests: the sparse route without the
-  // gate clause, the dense route without the radius band.
-  const preGateRequest = withExpr(sparseRecord.request, preGateExpr)
-  const unbandedRequest = unbandedDense(denseRecord.request)
+  // gate clause, the dense route without the radius band. Both widen their
+  // candidate window to the corpus (see the header note) so the probe's raw
+  // score is reportable at corpus scale.
+  const preGateRequest = corpusWide(withExpr(sparseRecord.request, preGateExpr), corpusRows)
+  const unbandedRequest = unbandedDense(denseRecord.request, corpusRows)
 
   const preGateSparseRows = await searchWith(client, preGateRequest)
   const denseUnbandedRows = await searchWith(client, unbandedRequest)
@@ -612,7 +1080,7 @@ async function instrumentProbe(options: {
   }
 }
 
-describeLive('live coined-token scratch repro: scaffold plus instrumented dispatch (PLAN-coined-token TASK-001/TASK-002, RUN_LIVE=1)', () => {
+describeLive('live coined-token scratch repro: corpus, probes, and instrumented dispatch (PLAN-coined-token TASK-001/TASK-002/TASK-002b, RUN_LIVE=1)', () => {
   // One service for the whole file, so test 1 owns the write and test 2
   // rides the settle on the state file it converges to.
   let scratchVault = ''
@@ -626,12 +1094,24 @@ describeLive('live coined-token scratch repro: scaffold plus instrumented dispat
   let noteRel = ''
   /** Same for the TASK-002 coined-WORD control note. */
   let wordRel = ''
+  /** TASK-002b: vault-relative paths of the seeded distractor corpus. */
+  let distractorRels: string[] = []
   let settleMs = 0
 
   beforeAll(async () => {
     scratchVault = mkdtempSync(join(tmpdir(), 'mem-cbtok-vault-'))
     homeDir = mkdtempSync(join(tmpdir(), 'mem-cbtok-home-'))
     dbDir = mkdtempSync(join(tmpdir(), 'mem-cbtok-db-'))
+
+    // The distractor corpus goes on disk BEFORE the service exists: the
+    // indexer's startup full scan is what indexes it, and the write lane
+    // never sees 150 synthetic notes.
+    distractorRels = seedDistractors(scratchVault, DISTRACTOR_COUNT)
+    console.log(
+      `[coined-token] seeded ${distractorRels.length} distractor notes`
+      + ` (seed ${DISTRACTOR_SEED}${process.env.CBTOK_DISTRACTORS === undefined ? '' : `, CBTOK_DISTRACTORS override`})`
+      + ` into ${scratchVault}`,
+    )
 
     service = new ObsidianMemService(
       fakeCtx(),
@@ -641,6 +1121,10 @@ describeLive('live coined-token scratch repro: scaffold plus instrumented dispat
         // of the developer's live ~/.dsh.
         vaults: [{ path: scratchVault, mode: 'shared' }],
         milvus: { dbPath: dbDir },
+        // git.enabled is the VaultGitManager's live gate: off here, so
+        // neither the seed nor the two probe writes adopt or commit the
+        // throwaway vault.
+        git: { enabled: false },
       },
       {
         homedir: () => homeDir,
@@ -670,6 +1154,7 @@ describeLive('live coined-token scratch repro: scaffold plus instrumented dispat
     }
     console.log(
       `[coined-token] RESULT token ${RUN_TOKEN} | settle ${(settleMs / 1000).toFixed(1)} s`
+      + ` | corpus ${distractorRels.length} distractors + 2 probes`
       + ` | note ${noteRel || '(never written)'}`
       + ` | control ${wordRel || '(never written)'} (word ${RUN_WORD})`,
     )
@@ -753,6 +1238,55 @@ describeLive('live coined-token scratch repro: scaffold plus instrumented dispat
     expect(entry.chunkIds.length, 'the settled control entry has indexed chunks').toBeGreaterThan(0)
   }, READY_WAIT_MS + SETTLE_BUDGET_MS)
 
+  it('corpus: the seeded distractors reach the sidecar state file (TASK-002b scale)', async () => {
+    // The seed is corpus-shaped by construction: the count is what the run
+    // is about, and a distractor that carried a probe term would silently
+    // hand that term IDF mass, which the generator refuses (it throws).
+    expect(distractorRels.length, 'the seed pass wrote the corpus').toBe(DISTRACTOR_COUNT)
+    const probeTerms = [RUN_TOKEN, RUN_WORD]
+    for (const rel of distractorRels) {
+      const text = readFileSync(join(scratchVault, rel), 'utf8')
+      for (const term of probeTerms) {
+        expect(text.includes(term), `distractor ${rel} carries the probe term ${term}`).toBe(false)
+      }
+    }
+
+    // Settle on the FULL file count, not on the two probes: at corpus scale
+    // the BM25 leg measures against whatever the scan had indexed when the
+    // instrumented pass starts, so the instrumented views are only readable
+    // once the scan is done. Budget is the bench's minutes-wide window.
+    const expectedEntries = DISTRACTOR_COUNT + 2
+    const settleStartedAt = Date.now()
+    let lastProgressLogAt = Date.now()
+    await vi.waitFor(
+      () => {
+        if (Date.now() - lastProgressLogAt >= PROGRESS_TRACE_MS) {
+          lastProgressLogAt = Date.now()
+          const progress = service!.status().indexer
+          const seen = Object.keys(readIndexState(scratchVault)?.files ?? {}).length
+          console.log(
+            `[coined-token] corpus settle waiting at +${((Date.now() - settleStartedAt) / 1000).toFixed(0)}s`
+            + ` (${seen} of ${expectedEntries} state entries; indexer ${JSON.stringify(progress)})`,
+          )
+        }
+        const seen = Object.keys(readIndexState(scratchVault)?.files ?? {}).length
+        expect(seen, `state file holds ${seen} of ${expectedEntries} entries`).toBeGreaterThanOrEqual(expectedEntries)
+      },
+      { timeout: SETTLE_BUDGET_MS, interval: 5_000 },
+    )
+
+    const files = readIndexState(scratchVault)!.files
+    const missing = distractorRels.filter((rel) => files[rel] === undefined)
+    expect(missing.slice(0, 5), `distractors still missing a state entry (${missing.length})`).toEqual([])
+    const chunks = Object.values(files).reduce((total, entry) => total + entry.chunkIds.length, 0)
+    console.log(
+      `[coined-token] corpus settle +${((Date.now() - settleStartedAt) / 1000).toFixed(1)}s:`
+      + ` ${Object.keys(files).length} state entries`
+      + ` (${DISTRACTOR_COUNT} distractors + 2 probes, ${chunks} chunks)`
+      + ` | indexer ${JSON.stringify(service!.status().indexer)}`,
+    )
+  }, READY_WAIT_MS + SETTLE_BUDGET_MS)
+
   it('instrument: the shipped dispatch measured per stage for the token and the word (TASK-002)', async () => {
     expect(noteRel, 'the token note settled before the instrumented pass').not.toBe('')
     expect(wordRel, 'the word control settled before the instrumented pass').not.toBe('')
@@ -770,18 +1304,27 @@ describeLive('live coined-token scratch repro: scaffold plus instrumented dispat
       const rowCount = Number(assertOk(await client.count({ collection_name: MILVUS_COLLECTION }), 'count').data ?? 0)
       console.log(
         `[coined-token] instrumented pass: ${MILVUS_COLLECTION} at ${address}, ${rowCount} rows`
+        + ` | corpus ${DISTRACTOR_COUNT} distractors + 2 probes (seed ${DISTRACTOR_SEED})`
         + ` | dense radius ${DENSE_SEARCH_RADIUS} (exclusive) range ${DENSE_RANGE_MAX} ef ${DENSE_SEARCH_EF}`
         + ` | sparse floor -score >= ${SPARSE_SEARCH_RADIUS}, wake gate ${SPARSE_WAKE_GATE_ENABLED}`
         + ` | fused floor ${FUSED_SCORE_FLOOR.toFixed(6)} | topK ${topK} oversample ${CANDIDATE_OVERSAMPLE}`,
       )
-      expect(rowCount, 'the scratch collection holds the settled notes').toBeGreaterThan(0)
+      // One chunk per note at minimum: the corpus really is in the collection
+      // the dispatch under measurement reads.
+      expect(rowCount, 'the scratch collection holds the settled corpus')
+        .toBeGreaterThanOrEqual(DISTRACTOR_COUNT + 2)
 
       const reports: ProbeReport[] = []
       for (const spec of [
         { label: 'token', query: RUN_TOKEN, rel: noteRel, absolute: join(scratchVault, noteRel) },
         { label: 'word', query: RUN_WORD, rel: wordRel, absolute: join(scratchVault, wordRel) },
       ]) {
-        reports.push(await instrumentProbe({ client, spec, topK }))
+        reports.push(await instrumentProbe({
+          client,
+          spec,
+          topK,
+          corpusRows: rowCount,
+        }))
       }
       printSummary(reports.flatMap((report) => report.summary))
 
@@ -803,16 +1346,26 @@ describeLive('live coined-token scratch repro: scaffold plus instrumented dispat
         // clause and nothing else.
         expect(report.preGateExpr ?? '', `${label}: the pre-gate expr carries no wake clause`)
           .not.toContain(MILVUS_FIELDS.wakeKeywords)
-        // The note is indexed and reachable at all: an unbanded dense search
-        // over this two-note corpus answers with every row, so absence from
+        // The note is indexed and reachable at all: the unbanded dense view
+        // is corpus-wide (see instrumentProbe's header note), so absence from
         // any other list is a stage decision and not a missing row.
         expect(locateRow(report.denseUnbandedRows, report.spec).rank, `${label}: the note has a dense row`)
           .not.toBeNull()
         expect(report.storedWakeKeywords.length, `${label}: stored wake_keywords came back`)
           .toBeGreaterThan(0)
+        // The acceptance numbers on one line each: what the production page
+        // returned, the dense cosine against the radius, and the gated versus
+        // ungated BM25 relevancies against the same floor.
+        const dense = locateRow(report.denseUnbandedRows, report.spec)
+        const gated = locateRow(report.gatedSparseRows, report.spec)
+        const preGate = locateRow(report.preGateSparseRows, report.spec)
         console.log(
           `[coined-token] ${label} outcome: production page ${report.productionPage.length} rows`
           + ` | surfaced ${report.productionPage.some((row) => row.source_path === report.spec.absolute) ? 'YES' : 'NO'}`
+          + ` | dense raw ${formatOptionalScore(dense.score)} at rank ${dense.rank ?? '-'} (radius ${DENSE_SEARCH_RADIUS} exclusive)`
+          + ` | sparse gated raw ${formatOptionalScore(gated.score)} at rank ${gated.rank ?? '-'}`
+          + ` vs pre-gate raw ${formatOptionalScore(preGate.score)} at rank ${preGate.rank ?? '-'}`
+          + ` (floor -score >= ${SPARSE_SEARCH_RADIUS})`
           + ` | stored wake_keywords ${containsProbeVerdict(report.storedWakeKeywords, report.spec)}`,
         )
       }

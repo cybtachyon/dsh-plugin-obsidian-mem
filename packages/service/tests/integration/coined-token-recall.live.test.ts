@@ -128,6 +128,57 @@
  * production-parity winner (Part C). The venue dirs survive teardown for
  * TASK-005/007; only TASK-010 deletes them. `CBTOK_REPLAY=0` skips this pass.
  *
+ * TASK-004 (gate-softening variants, implemented below as shared helpers plus
+ * one scratch-venue pass; TASK-005 rides the same helpers for the replay venue
+ * and the 17 labeled queries): a duplicated dispatch INSIDE the bench
+ * (Questionnaire A3: production search.ts stays byte-identical until the
+ * verdict). Four sparse-leg shapes share ONE dense capture per query and
+ * differ only in the wake gate (which rows it admits and which score scale the
+ * client floor reads). `production` reuses the captured gated answer;
+ * `prefer-gated` runs a second standalone sparse search on the base expr and
+ * merges the two answers into one candidate list (gated rows keep their gated
+ * ranks 1..m, ungated-only rows append in ungated order, deduped by chunk_id)
+ * before the shared client floor; `prefer-gated-ungated-score` keeps that same
+ * gated-first order but floors each row on its UNGATED score (ordering
+ * provenance gated, score provenance ungated); `token-bypass` drops the gate
+ * clause (the withExpr key-delete shape) when every usable stripped query token
+ * is token-shaped (letter-led alphanumeric, at least TOKEN_SHAPE_MIN_LENGTH
+ * characters, carrying a digit: a bench-local predicate whose landing home is
+ * TASK-009's decision). The merge works on ranks because lite rescores BM25
+ * over each scalar-filtered subset, so gated and ungated scores of one row are
+ * not on one scale. The fused page comes from fuseRrfMirror, a deliberate
+ * measurement mirror of search.ts's module-private fuseRrf (the scripts/eval
+ * deliberate-copy precedent), and the pass pins that mirror row for row
+ * against hybridSearch's own production page before the other two modes'
+ * numbers mean anything. Queries: the run token, the coined word, and one
+ * plain multi-word prose query taken from a seeded corpus note's own H1.
+ *
+ * MEASURED OUTCOME (TASK-004 gate variants, RUN_LIVE evidence from one scratch
+ * invocation: 152 entries, 533 rows, token cbtokmwhj1meh1a1de287ea9hem1jhwm,
+ * knobs 0.78 / 4.75 / 0.016129 / topK 6 / oversample 2, all imported).
+ * `prefer-gated` moved NOTHING for either probe: both sparse legs answered with
+ * the same 4 chunks (once a term is stored wake_keywords, the gate's row set
+ * and the term's BM25 row set coincide), so the merged list equalled
+ * production's, the client floor still read -score 0.191272 (FLOORED), and the
+ * fused page was identical (token fused 0.016393 on its dense leg alone, page 2
+ * rows, in both modes). The prose control did exercise the merge (12 gated plus
+ * 1 ungated-only = 13 candidates, all fed, page 6 rows unchanged), so the zero
+ * delta is a property of a wake-keyed term and not of the code.
+ * `prefer-gated-ungated-score` and `token-bypass` each put the token on a 4-row
+ * page by the same route here: 4 sparse rows fed at -score 8.540029, 6.676158,
+ * 5.753356, 4.865455, fused 0.032522 (both routes) at rank 1. They coincide
+ * because the two answer sets coincide here, and they diverge once a leg
+ * carries rows the other does not (the prose case's gated candidate 12 had no
+ * ungated score inside the ungated top-12 and dropped, fail closed). The word
+ * and the prose query kept the production gate under `token-bypass` and their
+ * pages did not move. Why the sparse leg decides these pages shows in the
+ * printed fused verdicts: with the sparse leg floored, FUSED_SCORE_FLOOR leaves
+ * only fused scores from dense rank 1 or 2 standing (rank 3 gives 1/63 =
+ * 0.015873, under the 0.016129 floor), so a floored sparse leg turns the fused
+ * floor into a dense-rank-2 cutoff. The scratch venue surfaces the token in
+ * EVERY mode (dense rank 1 at 0.841234), so the surfaced/not-surfaced delta is
+ * the replay venue's, which TASK-005 measures.
+ *
  * Collection gating lives in vitest.config.ts: `*.live.test.ts` files are
  * only collected with RUN_LIVE=1, so `pnpm test` stays green offline. The
  * describeLive mirror below is the guard for direct `vitest run <this
@@ -179,9 +230,12 @@ import {
   DENSE_SEARCH_EF,
   DENSE_SEARCH_RADIUS,
   FUSED_SCORE_FLOOR,
+  RRF_RANKER_K,
   SPARSE_SEARCH_RADIUS,
   SPARSE_WAKE_GATE_ENABLED,
   hybridSearch,
+  sparseQueryTokens,
+  sparseWakeFilterTokens,
   sparseWakeGateExpr,
 } from '../../src/search.ts'
 import type {
@@ -791,6 +845,11 @@ interface ProbeReport {
   productionPage: MemorySearchResult[]
   storedWakeKeywords: string[]
   summary: StageVerdict[]
+  /** denseRequest and sparseRequest (TASK-004): the two route requests exactly as dispatchRoutes dispatched them, so a gate variant re-dispatches the production shape with ONE thing changed. */
+  denseRequest: SearchRouteDispatch
+  sparseRequest: SearchRouteDispatch
+  /** denseBandedRows (TASK-004): the captured dense answer AS DISPATCHED (the shipped candidate window), the one dense leg every gate mode shares. */
+  denseBandedRows: RawSearchRow[]
 }
 
 /** StageVerdict is one SUMMARY row: where the probe note sat at one dispatch stage. */
@@ -1001,21 +1060,23 @@ function printDispatch(title: string, request: SearchRouteDispatch, rowCount: nu
   )
 }
 
-/** PrintRow logs one result line: rank, raw score, source path, and section header, starred when it is the probe note's row. */
-function printRow(row: unknown, rank: number, probe: ProbeSpec): void {
+/** PrintRow logs one result line: rank, raw score, source path, and section header, starred when it is the probe note's row. `verdict` (TASK-004) appends a floor verdict column for a list whose scores carry a bound (fused against FUSED_SCORE_FLOOR, BM25 against SPARSE_SEARCH_RADIUS). */
+function printRow(row: unknown, rank: number, probe: ProbeSpec, verdict?: (score: number) => string): void {
   const source = rowField(row, MILVUS_FIELDS.sourcePath) ?? ''
   const header = rowField(row, MILVUS_FIELDS.sectionHeader) ?? ''
   const mark = isProbeRow(row, probe) ? '*' : ' '
+  const score = rowField(row, 'score')
   console.log(
-    `      ${mark}${String(rank).padStart(2)} ${formatScore(rowField(row, 'score')).padStart(11)}`
-    + `  ${source}${header === '' ? '' : ` # ${header}`}`,
+    `      ${mark}${String(rank).padStart(2)} ${formatScore(score).padStart(11)}`
+    + `  ${source}${header === '' ? '' : ` # ${header}`}`
+    + (verdict === undefined ? '' : `  ${verdict(Number(score))}`),
   )
 }
 
 /** PrintRows logs one result list with its raw scores; BM25 rows carry negated relevance. Past PRINT_ROW_LIMIT the dump prints its head plus the probe note's own row, so a corpus-scale list cannot bury the row the whole pass is about. */
-function printRows(rows: readonly unknown[], probe: ProbeSpec): void {
+function printRows(rows: readonly unknown[], probe: ProbeSpec, verdict?: (score: number) => string): void {
   console.log(`      ${rows.length} rows (rank  raw score  source_path  # section_header; * marks the probe note)`)
-  rows.slice(0, PRINT_ROW_LIMIT).forEach((row, index) => printRow(row, index + 1, probe))
+  rows.slice(0, PRINT_ROW_LIMIT).forEach((row, index) => printRow(row, index + 1, probe, verdict))
   if (rows.length <= PRINT_ROW_LIMIT) {
     return
   }
@@ -1025,7 +1086,7 @@ function printRows(rows: readonly unknown[], probe: ProbeSpec): void {
     + (probeRank > PRINT_ROW_LIMIT ? ` (probe note sits at rank ${probeRank} below them)` : ''),
   )
   if (probeRank > PRINT_ROW_LIMIT) {
-    printRow(rows[probeRank - 1], probeRank, probe)
+    printRow(rows[probeRank - 1], probeRank, probe, verdict)
   }
 }
 
@@ -1157,10 +1218,453 @@ async function instrumentProbe(options: {
     productionPage,
     storedWakeKeywords: stored,
     summary,
+    denseRequest: denseRecord.request,
+    sparseRequest: sparseRecord.request,
+    denseBandedRows: denseRecord.rows,
   }
 }
 
-describeLive('live coined-token scratch repro: corpus, probes, and instrumented dispatch (PLAN-coined-token TASK-001/TASK-002/TASK-002b, RUN_LIVE=1)', () => {
+// ---------------------------------------------------------------------------
+// TASK-004 gate-softening variants: a duplicated dispatch INSIDE the bench
+// (Questionnaire A3: production search.ts stays byte-identical until the
+// TASK-009 verdict). Three sparse-leg shapes share ONE dense capture per query
+// and differ only in the wake gate:
+//
+//   production     today's shape, the captured gated sparse answer reused from
+//                  instrumentProbe's recording and never re-run;
+//   prefer-gated   two standalone sparse searches at the production candidate
+//                  limit (the base+gate expr and the base-only expr) merged
+//                  into ONE candidate list before the shared client floor:
+//                  gated rows keep their gated ranks 1..m, ungated-only rows
+//                  append in ungated order;
+//   prefer-gated-ungated-score
+//                  the SAME merged, gated-first list, with the client floor
+//                  reading each row's UNGATED score: ordering provenance from
+//                  the gated dispatch, score provenance from the ungated one.
+//                  It separates what the gate ADMITS from what it SCORES on;
+//   token-bypass   one sparse search whose gate clause is DROPPED (the withExpr
+//                  key-delete shape) when every usable stripped query token is
+//                  token-shaped.
+//
+// MEASURED (TASK-004, scratch venue): the plain prefer-gated merge is a ZERO
+// DELTA for a term the stored wake_keywords already carry. Once the term is a
+// wake keyword, the gate predicate's row set and the term's BM25 row set
+// coincide (token and word: 4 rows on both legs, scratch and replay alike), so
+// nothing is appended and every shared row keeps its gated score: the merged
+// list is production's list and the token still floors at -score 0.19. Only a
+// BODY-ONLY term (never wake-keyed) can gain rows from the merge. The fourth
+// mode is what tests the other half of that measurement.
+//
+// The fused page comes from fuseRrfMirror: fuseRrf is module-private in
+// search.ts, so this is a deliberate measurement MIRROR (the scripts/eval
+// deliberate-copy precedent, scripts/eval/README.md §"Modes"), and the scratch
+// pass pins it row for row against hybridSearch's own production page before
+// the other two modes' numbers mean anything. TASK-008 (the refactor pass)
+// owns collapsing the copies. Every knob is imported from src/search.ts and
+// none is restated; the dense request is never re-dispatched or rewritten, so
+// a per-mode difference is a sparse-leg difference by construction. The merge
+// ranks rather than rescores: lite recomputes BM25 statistics over each
+// scalar-filtered subset (docs/research/sparse-wake-gate-spec.md), so a gated
+// and an ungated score of one row are not on one scale.
+//
+// TASK-004 wires the run in the SCRATCH venue; TASK-005 wires the replay venue
+// and the 17 labeled queries through these same helpers.
+
+/** GateVariantMode is one sparse-leg dispatch shape the bench measures. */
+type GateVariantMode = 'production' | 'prefer-gated' | 'prefer-gated-ungated-score' | 'token-bypass'
+
+/**
+ * TOKEN_SHAPE_MIN_LENGTH is the token-shape predicate's length bound: measured
+ * probe tokens run 26 characters and up while no ordinary English word comes
+ * near 16. A bench-local predicate parameter and not a shipped tuning knob
+ * (nothing to import); the predicate's landing home is TASK-009's decision.
+ */
+const TOKEN_SHAPE_MIN_LENGTH = 16
+
+/** TokenShaped answers whether one stripped query token carries the machine-token shape: letter-led alphanumeric, at least TOKEN_SHAPE_MIN_LENGTH characters, and at least one digit. */
+function tokenShaped(token: string): boolean {
+  return token.length >= TOKEN_SHAPE_MIN_LENGTH
+    && /^[a-z][a-z0-9]*$/u.test(token)
+    && /[0-9]/u.test(token)
+}
+
+/** TokenShapeBypass decides the token-bypass mode from a query: the judged set is the usable stripped tokens (sparseQueryTokens through the shipped wake-gate legality filter), and the mode fires only when that set is non-empty and every member is token-shaped. Returns the tokens it judged so the pass prints its own input. Pure. */
+function tokenShapeBypass(query: string): { bypass: boolean, usableTokens: string[] } {
+  const usableTokens = sparseWakeFilterTokens(sparseQueryTokens(query))
+  return {
+    bypass: usableTokens.length > 0 && usableTokens.every((token) => tokenShaped(token)),
+    usableTokens,
+  }
+}
+
+/** SparseCandidate is one merged sparse candidate: a raw row plus the leg that carried it, G for a gated-leg row and U for an ungated-only append. */
+interface SparseCandidate {
+  row: RawSearchRow
+  origin: 'G' | 'U'
+}
+
+/** ChunkIdOf reads one raw row's chunk_id through the same Number coercion search.ts's fuseRrf merges on (the eval harness compares ids as BigInt; this mirror stays bit-faithful to the shipped function). */
+function chunkIdOf(row: unknown): number {
+  return Number((row as RawSearchRow)[MILVUS_FIELDS.chunkId])
+}
+
+/** VariantSparseLeg is one sparse search a mode dispatched: a print title, the provenance tag it contributes to the merged list, the expr it carried (undefined states the key was deleted, no scalar filter at all), and its answer at the production candidate limit. */
+interface VariantSparseLeg {
+  title: string
+  origin: 'G' | 'U'
+  expr: string | undefined
+  rows: RawSearchRow[]
+}
+
+/** VariantShape is one mode's dispatch: which legs ran, and whether the mode dropped the wake clause. */
+interface VariantShape {
+  mode: GateVariantMode
+  legs: readonly VariantSparseLeg[]
+  gateDropped: boolean
+  /** scoreProvenance names the dispatch whose score this mode's client floor reads. 'gated' is the shipped scale; 'ungated' keeps the gated-first ORDER while flooring on the pre-gate score (the fourth mode, the score-provenance half of the gate story). */
+  scoreProvenance: 'gated' | 'ungated'
+}
+
+/** CandidateFloor says which dispatch's score one mode's client floor reads and how the candidate dump prints it: provenance 'gated' is the shipped scale (the row's own score), 'ungated' is the same chunk's score from the ungated dispatch even when the row object came from the gated leg. `of` answers undefined when the mode's score source never carried that chunk, which floors the row (fail closed, the shipped rule for a scoreless row). */
+interface CandidateFloor {
+  provenance: 'gated' | 'ungated'
+  of: (candidate: SparseCandidate) => number | undefined
+  /** alternate is the other dispatch's score, printed beside the floored one so no dump hides which scale a verdict was read on. */
+  alternate?: (candidate: SparseCandidate) => number | undefined
+}
+
+/** VariantOutcome is one query measured under one mode: its dispatch, the merged sparse candidates, the survivors the client floor fed to fusion, the fused page, and the final page. */
+interface VariantOutcome {
+  mode: GateVariantMode
+  legs: readonly VariantSparseLeg[]
+  gateDropped: boolean
+  scoreProvenance: 'gated' | 'ungated'
+  candidates: SparseCandidate[]
+  fed: SparseCandidate[]
+  /** ungatedScores maps chunk_id to the score the ungated dispatch gave it: what the fourth mode's floor reads and what a pin checks. */
+  ungatedScores: ReadonlyMap<number, number>
+  fused: RawSearchRow[]
+  page: RawSearchRow[]
+  /** denseRows is the shared production dense capture every mode fuses, the same array object across modes: the pin's evidence that no mode touched the dense dispatch. */
+  denseRows: RawSearchRow[]
+}
+
+/** VariantCaseReport is one query run through every mode, with the token-shape predicate's verdict beside it. */
+interface VariantCaseReport {
+  spec: ProbeSpec
+  usableTokens: string[]
+  bypass: boolean
+  outcomes: VariantOutcome[]
+}
+
+/** MergeSparseCandidates merges one mode's sparse legs into the ONE candidate list the shared client floor and fusion read: earlier legs keep their positions, a later leg contributes only the rows no earlier leg carried, and the dedupe rides chunk_id (the fusion merge key). */
+function mergeSparseCandidates(legs: readonly VariantSparseLeg[]): SparseCandidate[] {
+  const merged: SparseCandidate[] = []
+  const seen = new Set<number>()
+  for (const leg of legs) {
+    for (const row of leg.rows) {
+      const chunkId = chunkIdOf(row)
+      if (seen.has(chunkId)) {
+        continue
+      }
+      seen.add(chunkId)
+      merged.push({ row, origin: leg.origin })
+    }
+  }
+  return merged
+}
+
+/** SparseFloorSurvivors applies the shipped client-side BM25 floor to merged candidates (the mirror of search.ts's sparseSurvivors): a candidate reaches fusion when the score `scoreOf` picks for it, taken as relevancy, clears SPARSE_SEARCH_RADIUS. A candidate whose picked score is missing or uncountable drops, fail closed, which is also how a gated row the ungated dispatch never returned is treated. */
+function sparseFloorSurvivors(
+  candidates: readonly SparseCandidate[],
+  scoreOf: (candidate: SparseCandidate) => number | undefined,
+): SparseCandidate[] {
+  return candidates.filter((candidate) => {
+    const score = scoreOf(candidate)
+    return score !== undefined && -score >= SPARSE_SEARCH_RADIUS
+  })
+}
+
+/**
+ * FuseRrfMirror mirrors search.ts's module-private fuseRrf so a bench-only
+ * dispatch shape can be fused by the shipped rule: fused += 1/(RRF_RANKER_K +
+ * rank) with rank from 1, merged by chunk_id, first-seen fields from the dense
+ * route, output ordered fused desc then chunk_id asc (the formula and the
+ * order of its own docblock plus scripts/eval/README.md §"Modes"). A
+ * deliberate measurement copy for as long as the shipped function stays
+ * private (Questionnaire A3); the scratch pass's production-mode pin checks it
+ * row for row against hybridSearch's own page, and TASK-008 owns the collapse.
+ */
+function fuseRrfMirror(dense: readonly RawSearchRow[], sparse: readonly RawSearchRow[]): RawSearchRow[] {
+  const fused = new Map<number, { chunkId: number, row: RawSearchRow, score: number }>()
+  for (const route of [dense, sparse]) {
+    route.forEach((row, index) => {
+      const chunkId = chunkIdOf(row)
+      const entry = fused.get(chunkId) ?? { chunkId, row, score: 0 }
+      entry.score += 1 / (RRF_RANKER_K + index + 1)
+      fused.set(chunkId, entry)
+    })
+  }
+  return [...fused.values()]
+    .sort((a, b) => b.score - a.score || a.chunkId - b.chunkId)
+    .map((entry) => ({ ...entry.row, score: entry.score }))
+}
+
+/** FlooredPageMirror mirrors search.ts's flooredSections plus topSections over raw rows: drop rows whose fused score is under FUSED_SCORE_FLOOR, then keep one row per logical section (source_path plus section_header, highest score first). The shipped key carries the re-anchored absolute path; these raw relative paths group identically while one vault backs the collection, which both venues do. */
+function flooredPageMirror(fused: readonly RawSearchRow[], limit: number): RawSearchRow[] {
+  const scored = fused
+    .filter((row) => Number(row.score ?? Number.NaN) >= FUSED_SCORE_FLOOR)
+    .sort((a, b) => Number(b.score) - Number(a.score))
+  const best = new Map<string, RawSearchRow>()
+  for (const row of scored) {
+    const key = `${rowField(row, MILVUS_FIELDS.sourcePath) ?? ''}\u0000${rowField(row, MILVUS_FIELDS.sectionHeader) ?? ''}`
+    if (!best.has(key)) {
+      best.set(key, row)
+    }
+  }
+  return [...best.values()].slice(0, limit)
+}
+
+/** PrintSparseCandidates dumps one merged candidate list with the sparse-floor verdict that decided each row's trip to fusion; the rank column is the position in the merged list, which is the rank fusion reads, and the score column is the one the mode's floor actually read. Past PRINT_ROW_LIMIT the same head-plus-probe cut printRows applies. */
+function printSparseCandidates(
+  candidates: readonly SparseCandidate[],
+  probe: ProbeSpec,
+  fedCount: number,
+  floor: CandidateFloor,
+): void {
+  console.log(
+    `      ${candidates.length} sparse candidates, ${fedCount} fed to fusion after the client floor -score >= ${SPARSE_SEARCH_RADIUS}`
+    + ` read on the ${floor.provenance} score (rank = merged position, G gated leg, U ungated-only;`
+    + ` * marks the probe note${floor.alternate === undefined ? '' : ', [gated x] is the same row on the shipped scale'})`,
+  )
+  candidates.slice(0, PRINT_ROW_LIMIT).forEach((candidate, index) => printSparseCandidate(candidate, index + 1, probe, floor))
+  if (candidates.length <= PRINT_ROW_LIMIT) {
+    return
+  }
+  const probeRank = candidates.findIndex((candidate) => isProbeRow(candidate.row, probe)) + 1
+  console.log(
+    `         ${candidates.length - PRINT_ROW_LIMIT} further rows omitted`
+    + (probeRank > PRINT_ROW_LIMIT ? ` (probe note sits at rank ${probeRank} below them)` : ''),
+  )
+  if (probeRank > PRINT_ROW_LIMIT) {
+    printSparseCandidate(candidates[probeRank - 1] as SparseCandidate, probeRank, probe, floor)
+  }
+}
+
+/** PrintSparseCandidate logs one candidate line: rank, provenance tag, the score the floor read (with the other dispatch's score beside it when the two differ), path, and the floor verdict. */
+function printSparseCandidate(candidate: SparseCandidate, rank: number, probe: ProbeSpec, floor: CandidateFloor): void {
+  const { row } = candidate
+  const source = rowField(row, MILVUS_FIELDS.sourcePath) ?? ''
+  const header = rowField(row, MILVUS_FIELDS.sectionHeader) ?? ''
+  const floored = floor.of(candidate)
+  const alternate = floor.alternate?.(candidate)
+  const mark = isProbeRow(row, probe) ? '*' : ' '
+  console.log(
+    `      ${mark}${String(rank).padStart(2)} ${candidate.origin} ${formatScore(floored ?? Number.NaN).padStart(11)}`
+    + (alternate === undefined ? '' : ` [gated ${formatScore(alternate)}]`)
+    + `  ${source}${header === '' ? '' : ` # ${header}`}`
+    + `  ${floored === undefined ? 'DROPPED, no score in the ' + floor.provenance + ' dispatch' : sparseVerdicts(floored)}`,
+  )
+}
+
+/** PrintVariantOutcome prints one mode's whole view: the sparse dispatch (legs with their verbatim exprs), the merged candidate list with floor verdicts, the fused page with fused-floor verdicts, and the final page. */
+function printVariantOutcome(shape: VariantShape, report: ProbeReport, outcome: VariantOutcome, topK: number): void {
+  console.log(
+    `    -- mode ${shape.mode.padEnd(26)} sparse legs ${shape.legs.length}`
+    + ` | wake clause ${shape.gateDropped ? 'DROPPED' : 'kept'}`
+    + ` | dense leg ${outcome.denseRows.length} rows (one capture, shared by every mode)`,
+  )
+  for (const leg of shape.legs) {
+    console.log(
+      `      leg '${leg.origin}' ${leg.title.padEnd(28)} limit=${report.sparseRequest.limit}`
+      + ` rows=${String(leg.rows.length).padStart(2)} expr=${leg.expr ?? '<none>'}`,
+    )
+  }
+  printSparseCandidates(outcome.candidates, report.spec, outcome.fed.length, floorFor(outcome))
+  console.log(
+    `      fused page (RRF k ${RRF_RANKER_K}: dense ${outcome.denseRows.length} + sparse ${outcome.fed.length}`
+    + ` -> ${outcome.fused.length} rows)`,
+  )
+  printRows(outcome.fused, report.spec, fusedVerdicts)
+  console.log(`      final page (fused floor ${FUSED_SCORE_FLOOR.toFixed(6)}, limit ${topK})`)
+  printRows(outcome.page, report.spec)
+}
+
+/** FloorFor rebuilds one stored outcome's floor descriptor for the dump: the ungated provenance reads the outcome's own ungatedScores map and shows the gated score beside it. */
+function floorFor(outcome: VariantOutcome): CandidateFloor {
+  if (outcome.scoreProvenance === 'gated') {
+    return { provenance: 'gated', of: (candidate) => Number(candidate.row.score ?? Number.NaN) }
+  }
+  return {
+    provenance: 'ungated',
+    of: (candidate) => outcome.ungatedScores.get(chunkIdOf(candidate.row)),
+    alternate: (candidate) => Number(candidate.row.score ?? Number.NaN),
+  }
+}
+
+/** PrintVariantSummary prints the aligned per-case per-mode SUMMARY the findings doc quotes: where the probe note sat in the sparse feed, in fusion, and on the final page under each dispatch shape. */
+function printVariantSummary(logPrefix: string, reports: readonly VariantCaseReport[]): void {
+  console.log(
+    `\n[${logPrefix}] TASK-004 SUMMARY gate variants`
+    + ' (one dense capture per case; every knob imported from packages/service/src/search.ts, none restated)',
+  )
+  console.log(
+    '    case   mode                        legs  cands  fed  floor    sparse rank  fused rank   fused score  page  surfaced',
+  )
+  for (const report of reports) {
+    for (const outcome of report.outcomes) {
+      const sparse = locateRow(outcome.fed.map((candidate) => candidate.row), report.spec)
+      const fused = locateRow(outcome.fused, report.spec)
+      const page = locateRow(outcome.page, report.spec)
+      console.log(
+        `    ${report.spec.label.padEnd(6)}  ${outcome.mode.padEnd(26)}  `
+        + `${String(outcome.legs.length).padStart(4)}  ${String(outcome.candidates.length).padStart(5)}`
+        + `  ${String(outcome.fed.length).padStart(3)}`
+        + `  ${outcome.scoreProvenance.padEnd(7)}`
+        + `  ${(sparse.rank === null ? '-' : String(sparse.rank)).padStart(12)}`
+        + `  ${(fused.rank === null ? '-' : String(fused.rank)).padStart(11)}`
+        + `  ${formatOptionalScore(fused.score).padStart(12)}`
+        + `  ${String(outcome.page.length).padStart(5)}`
+        + `  ${page.rank === null ? 'NO' : 'YES'}`
+        + (outcome.gateDropped ? '  [gate dropped for this mode]' : ''),
+      )
+    }
+  }
+}
+
+/** RunGateVariantCase measures one query under all four modes. It dispatches exactly ONE extra search, the ungated sparse answer at the production candidate limit, shared by the prefer-gated merge, the ungated-score floor, and the token-bypass drop so those modes cannot differ in anything but shape; the gated answer and the dense answer come from the recording, and the dense request is never re-dispatched. */
+async function runGateVariantCase(options: {
+  client: MilvusClient
+  logPrefix: string
+  topK: number
+  spec: ProbeSpec
+  report: ProbeReport
+}): Promise<VariantCaseReport> {
+  const { client, logPrefix, topK, spec, report } = options
+  const decision = tokenShapeBypass(spec.query)
+  // baseExpr is what production's sparse expr would be with the gate clause
+  // never merged, so withExpr's key DELETE (an undefined value is not a legal
+  // "no filter" under exactOptionalPropertyTypes, and a bare spread would keep
+  // the captured gated clause: the TASK-002 spread trap) is the ungated shape.
+  const ungatedRows = await searchWith(client, withExpr(report.sparseRequest, report.baseExpr))
+  const ungatedScores = new Map<number, number>(
+    ungatedRows.map((row) => [chunkIdOf(row), Number(row.score ?? Number.NaN)] as const),
+  )
+
+  console.log(`\n=== [${logPrefix}] TASK-004 gate variants | case ${spec.label}: query "${spec.query}" -> ${spec.rel}`)
+  printField(
+    'token-shape decision',
+    `${decision.bypass ? 'BYPASS, gate dropped' : 'KEEP production gate'}`
+    + ` (${decision.usableTokens.length} usable token(s): ${decision.usableTokens.join(', ') || 'none'})`,
+  )
+  if (!SPARSE_WAKE_GATE_ENABLED) {
+    console.log(
+      '      note: SPARSE_WAKE_GATE_ENABLED is false in the shipped module, so the gated and ungated legs carry the same expr and every mode collapses onto the shipped shape.',
+    )
+  }
+
+  const gatedLeg: VariantSparseLeg = {
+    title: 'gated (base+gate expr)',
+    origin: 'G',
+    expr: report.gatedExpr,
+    rows: report.gatedSparseRows,
+  }
+  const ungatedLeg: VariantSparseLeg = {
+    title: 'ungated (base expr)',
+    origin: 'U',
+    expr: report.baseExpr,
+    rows: ungatedRows,
+  }
+  // The fourth mode is the score-provenance half of the candidate: same
+  // merged, gated-first list as prefer-gated, floor read on the ungated scale.
+  const shapes: readonly VariantShape[] = [
+    { mode: 'production', gateDropped: false, legs: [gatedLeg], scoreProvenance: 'gated' },
+    { mode: 'prefer-gated', gateDropped: false, legs: [gatedLeg, ungatedLeg], scoreProvenance: 'gated' },
+    {
+      mode: 'prefer-gated-ungated-score',
+      gateDropped: false,
+      legs: [gatedLeg, ungatedLeg],
+      scoreProvenance: 'ungated',
+    },
+    {
+      mode: 'token-bypass',
+      gateDropped: decision.bypass,
+      legs: [decision.bypass ? ungatedLeg : gatedLeg],
+      scoreProvenance: 'gated',
+    },
+  ]
+
+  const outcomes: VariantOutcome[] = []
+  for (const shape of shapes) {
+    const outcome: VariantOutcome = {
+      mode: shape.mode,
+      legs: shape.legs,
+      gateDropped: shape.gateDropped,
+      scoreProvenance: shape.scoreProvenance,
+      candidates: mergeSparseCandidates(shape.legs),
+      fed: [],
+      fused: [],
+      page: [],
+      ungatedScores,
+      denseRows: report.denseBandedRows,
+    }
+    const floor = floorFor(outcome)
+    outcome.fed = sparseFloorSurvivors(outcome.candidates, floor.of)
+    // Fusion is rank-only (search.ts's fuseRrf never reads a route score), so
+    // the merged row object may carry the other dispatch's raw score: display
+    // only, never a fused input.
+    outcome.fused = fuseRrfMirror(report.denseBandedRows, outcome.fed.map((candidate) => candidate.row))
+    outcome.page = flooredPageMirror(outcome.fused, topK)
+    outcomes.push(outcome)
+    printVariantOutcome(shape, report, outcome, topK)
+  }
+  return { spec, usableTokens: decision.usableTokens, bypass: decision.bypass, outcomes }
+}
+
+/** OutcomeOf picks one mode out of a case report, failing loudly when that mode never ran. */
+function outcomeOf(report: VariantCaseReport, mode: GateVariantMode): VariantOutcome {
+  const outcome = report.outcomes.find((candidate) => candidate.mode === mode)
+  if (outcome === undefined) {
+    throw new Error(`${report.spec.label}: the ${mode} mode never ran`)
+  }
+  return outcome
+}
+
+/** ByLabel picks one case report out of a pass by its probe label. */
+function byLabel(reports: readonly VariantCaseReport[], label: string): VariantCaseReport {
+  const found = reports.find((report) => report.spec.label === label)
+  if (found === undefined) {
+    throw new Error(`no gate-variant case report for label ${JSON.stringify(label)}`)
+  }
+  return found
+}
+
+/** RunGateVariants runs every mode for each case, prints the per-mode views and one SUMMARY, and returns the reports the pins read. The shared venue entry point: TASK-004 calls it from the scratch pass, TASK-005 calls it from the replay pass. */
+async function runGateVariants(options: {
+  client: MilvusClient
+  logPrefix: string
+  topK: number
+  cases: readonly { spec: ProbeSpec, report: ProbeReport }[]
+}): Promise<VariantCaseReport[]> {
+  const { client, logPrefix, topK, cases } = options
+  const reports: VariantCaseReport[] = []
+  for (const one of cases) {
+    reports.push(await runGateVariantCase({ client, logPrefix, topK, spec: one.spec, report: one.report }))
+  }
+  printVariantSummary(logPrefix, reports)
+  return reports
+}
+
+/** H1TitleOf reads one note's H1 text: the seeded corpus's own title is the plain multi-word prose query the gate modes must leave alone. */
+function h1TitleOf(absolutePath: string): string {
+  const line = readFileSync(absolutePath, 'utf8').split('\n').find((candidate) => candidate.startsWith('# '))
+  if (line === undefined) {
+    throw new Error(`${absolutePath} carries no H1 line to use as the prose query`)
+  }
+  return line.slice(2).trim()
+}
+
+describeLive('live coined-token scratch repro: corpus, probes, instrumented dispatch, and gate variants (PLAN-coined-token TASK-001/TASK-002/TASK-002b/TASK-004, RUN_LIVE=1)', () => {
   // One service for the whole file, so test 1 owns the write and test 2
   // rides the settle on the state file it converges to.
   let scratchVault = ''
@@ -1176,6 +1680,8 @@ describeLive('live coined-token scratch repro: corpus, probes, and instrumented 
   let wordRel = ''
   /** TASK-002b: vault-relative paths of the seeded distractor corpus. */
   let distractorRels: string[] = []
+  /** TASK-004: the TASK-002 instrumented reports, kept so the gate-variant pass fuses the SAME production capture instead of re-dispatching it. */
+  let scratchReports: ProbeReport[] = []
   let settleMs = 0
 
   beforeAll(async () => {
@@ -1407,6 +1913,7 @@ describeLive('live coined-token scratch repro: corpus, probes, and instrumented 
         }))
       }
       printSummary(reports.flatMap((report) => report.summary))
+      scratchReports = reports
 
       // Pins on the MECHANICS of the dispatch only, never on the outcomes:
       // which stage kills the token is exactly what this pass prints for
@@ -1449,6 +1956,149 @@ describeLive('live coined-token scratch repro: corpus, probes, and instrumented 
           + ` | stored wake_keywords ${containsProbeVerdict(report.storedWakeKeywords, report.spec)}`,
         )
       }
+    } finally {
+      await client.closeConnection().catch(() => undefined)
+    }
+  }, READY_WAIT_MS)
+
+  it('gate variants: production, prefer-gated, prefer-gated-ungated-score, and token-bypass measured per query (TASK-004)', async () => {
+    // Every mode fuses the production capture, so the token and word cases ride
+    // the instrumented pass's reports instead of re-dispatching them; only the
+    // prose case needs a capture of its own.
+    expect(scratchReports.length, 'the instrumented pass produced the production captures').toBe(2)
+    expect(distractorRels.length, 'the prose case needs the seeded corpus').toBeGreaterThan(0)
+    const address = service!.status().milvus.address
+    if (address === null) {
+      throw new Error(`the live service reported no milvus address (state ${service!.status().state})`)
+    }
+    const client = await readyMilvusClient(address)
+    try {
+      const rowCount = Number(assertOk(await client.count({ collection_name: MILVUS_COLLECTION }), 'count').data ?? 0)
+      const topK = SEARCH_DEFAULT_TOP_K
+      // The plain multi-word prose control: a seeded corpus note's own H1. The
+      // query is ordinary vocabulary the wake gate was built for, and the note
+      // it should answer is a real row of the collection.
+      const proseRel = distractorRels[0] as string
+      const proseQuery = h1TitleOf(join(scratchVault, proseRel))
+      const proseReport = await instrumentProbe({
+        client,
+        spec: { label: 'prose', query: proseQuery, rel: proseRel, absolute: join(scratchVault, proseRel) },
+        topK,
+        corpusRows: rowCount,
+      })
+      console.log(
+        `[coined-token] TASK-004 gate variants: ${MILVUS_COLLECTION} at ${address}, ${rowCount} rows`
+        + ` | sparse floor -score >= ${SPARSE_SEARCH_RADIUS}, wake gate ${SPARSE_WAKE_GATE_ENABLED}`
+        + ` | fused floor ${FUSED_SCORE_FLOOR.toFixed(6)} | RRF k ${RRF_RANKER_K}`
+        + ` | topK ${topK} oversample ${CANDIDATE_OVERSAMPLE} (candidate limit ${topK * CANDIDATE_OVERSAMPLE})`
+        + ` | token-shape predicate: letter-led alphanumeric >= ${TOKEN_SHAPE_MIN_LENGTH} chars carrying a digit`,
+      )
+
+      const reports = await runGateVariants({
+        client,
+        logPrefix: 'coined-token',
+        topK,
+        cases: [
+          ...scratchReports.map((report) => ({ spec: report.spec, report })),
+          { spec: proseReport.spec, report: proseReport },
+        ],
+      })
+
+      // PIN (mirror warrant): in the production shape the bench's own fusion
+      // and page shaping must reproduce hybridSearch's page row for row, or the
+      // numbers the other two modes print measure a different pipeline.
+      for (const report of reports) {
+        const source = [...scratchReports, proseReport].find(
+          (candidate) => candidate.spec.label === report.spec.label,
+        )
+        if (source === undefined) {
+          throw new Error(`${report.spec.label}: no production capture backs this case`)
+        }
+        const production = outcomeOf(report, 'production')
+        expect(
+          production.page.map((row) => String(row[MILVUS_FIELDS.chunkId])),
+          `${report.spec.label}: the fuseRrfMirror page reproduces the shipped page (chunk_ids)`,
+        ).toEqual(source.productionPage.map((result) => String(result.chunk_id)))
+        expect(
+          production.page.map((row) => Number(row.score)),
+          `${report.spec.label}: the fuseRrfMirror page reproduces the shipped page (fused scores)`,
+        ).toEqual(source.productionPage.map((result) => result.score))
+        // The dense leg is one shared capture across the three modes: no mode
+        // re-dispatched or rewrote it.
+        expect(production.denseRows, `${report.spec.label}: prefer-gated fused the same dense capture`)
+          .toBe(outcomeOf(report, 'prefer-gated').denseRows)
+        expect(production.denseRows, `${report.spec.label}: token-bypass fused the same dense capture`)
+          .toBe(outcomeOf(report, 'token-bypass').denseRows)
+      }
+
+      // PIN (the merge mechanics): gated rows keep their gated ranks at the
+      // head of the merged list, the tail is exactly the ungated-only rows in
+      // ungated order, and on this corpus the merge is not vacuous.
+      let appendedSomewhere = false
+      for (const report of reports) {
+        const label = report.spec.label
+        const merged = outcomeOf(report, 'prefer-gated').candidates
+        const gatedRows = (outcomeOf(report, 'production').legs[0] as VariantSparseLeg).rows
+        const ungatedRows = (outcomeOf(report, 'prefer-gated').legs[1] as VariantSparseLeg).rows
+        const gatedIds = gatedRows.map(chunkIdOf)
+        const mergedIds = merged.map((candidate) => chunkIdOf(candidate.row))
+        expect(mergedIds.slice(0, gatedIds.length), `${label}: the gated rows keep their gated ranks 1..m`)
+          .toEqual(gatedIds)
+        const appended = merged.slice(gatedIds.length)
+        expect(appended.every((candidate) => candidate.origin === 'U'), `${label}: only ungated-only rows follow the gated block`)
+          .toBe(true)
+        const ungatedOnlyIds = ungatedRows.map(chunkIdOf).filter((id) => !gatedIds.includes(id))
+        expect(appended.map((candidate) => chunkIdOf(candidate.row)), `${label}: the append is the ungated-only set in ungated order`)
+          .toEqual(ungatedOnlyIds)
+        if (ungatedOnlyIds.length > 0) {
+          appendedSomewhere = true
+          expect(merged.filter((candidate) => candidate.origin === 'G').length, `${label}: the merged list carries the gated rows too`)
+            .toBe(gatedIds.length)
+        }
+      }
+      expect(appendedSomewhere, 'at least one case has ungated-only rows to append (a vacuous merge pins nothing)')
+        .toBe(true)
+
+      // PIN (the fourth mode's scope): prefer-gated-ungated-score keeps
+      // prefer-gated's merged order row for row and differs in exactly one
+      // thing, the dispatch whose score the client floor read.
+      for (const report of reports) {
+        const label = report.spec.label
+        const specMode = outcomeOf(report, 'prefer-gated')
+        const scoreMode = outcomeOf(report, 'prefer-gated-ungated-score')
+        expect(
+          scoreMode.candidates.map((candidate) => chunkIdOf(candidate.row)),
+          `${label}: the ungated-score mode keeps prefer-gated's merged order`,
+        ).toEqual(specMode.candidates.map((candidate) => chunkIdOf(candidate.row)))
+        expect(
+          scoreMode.fed.every((candidate) => {
+            const ungated = scoreMode.ungatedScores.get(chunkIdOf(candidate.row))
+            return ungated !== undefined && -ungated >= SPARSE_SEARCH_RADIUS
+          }),
+          `${label}: every row the ungated-score mode fed clears the floor on its ungated score`,
+        ).toBe(true)
+        expect(
+          scoreMode.fed.length,
+          `${label}: the ungated floor never admits more rows than the merged list holds`,
+        ).toBeLessThanOrEqual(scoreMode.candidates.length)
+      }
+
+      // PIN (the bypass predicate's reach): the wake clause is absent from the
+      // token-bypass dispatch exactly when the shape fired, and rides it
+      // otherwise; the run token must be token-shaped or this mode is vacuous.
+      for (const report of reports) {
+        const expr = (outcomeOf(report, 'token-bypass').legs[0] as VariantSparseLeg).expr ?? ''
+        if (SPARSE_WAKE_GATE_ENABLED) {
+          expect(
+            expr.includes(`ARRAY_CONTAINS_ANY(${MILVUS_FIELDS.wakeKeywords}`),
+            `${report.spec.label}: token-bypass ${report.bypass ? 'dropped' : 'kept'} the wake clause`,
+          ).toBe(!report.bypass)
+        }
+      }
+      expect(tokenShaped(RUN_TOKEN), `the probe token is token-shaped: ${RUN_TOKEN}`).toBe(true)
+      expect((byLabel(reports, 'token')).bypass, 'the token case dispatches the gate-dropped shape').toBe(true)
+      expect((byLabel(reports, 'word')).bypass, 'the coined word keeps the production gate').toBe(false)
+      expect((byLabel(reports, 'prose')).bypass, 'the plain prose query keeps the production gate').toBe(false)
     } finally {
       await client.closeConnection().catch(() => undefined)
     }

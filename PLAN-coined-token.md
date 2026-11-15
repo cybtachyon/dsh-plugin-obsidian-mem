@@ -66,7 +66,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ### Phase 2 — candidate (a): wake-gate softening
 
-- [ ] [TASK-004-prototype-gate-variants](docs/PLAN-coined-token-TASK-004-prototype-gate-variants.md)
+- [x] [TASK-004-prototype-gate-variants](docs/PLAN-coined-token-TASK-004-prototype-gate-variants.md)
 - [ ] [TASK-005-measure-gate-variants](docs/PLAN-coined-token-TASK-005-measure-gate-variants.md)
 
 ### Phase 3 — candidate (b): high-entropy wake keywords
@@ -95,6 +95,40 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Inserted-task log
 
+- TASK-004 COMPLETE (2026-11-15, live bench, one RUN_LIVE invocation, 9
+  passed): the gate-softening variants run as a duplicated dispatch inside
+  `packages/service/tests/integration/coined-token-recall.live.test.ts`
+  (production `search.ts` byte-identical per Questionnaire A3). Modes:
+  `production`, `prefer-gated`, `prefer-gated-ungated-score` (added on parent
+  adjudication mid-task: the gated-first merged order floored on the UNGATED
+  score), `token-bypass`. One dense capture per query is shared by all four
+  (never re-dispatched; pinned identical), fusion runs through `fuseRrfMirror`,
+  a deliberate measurement mirror of the module-private `fuseRrf` pinned row for
+  row against `hybridSearch`'s own production page in production mode, and
+  token-bypass rides the bench-local `tokenShaped` predicate (letter-led
+  alphanumeric >= 16 characters carrying a digit; its landing home is TASK-009's
+  decision). Measured on the scratch venue (152 entries, 533 rows): the
+  spec'd `prefer-gated` merge is a ZERO DELTA for the wake-keyed probes, both
+  sparse legs answering with the same 4 chunks, so nothing appends and every
+  shared row keeps its gated -score 0.19 (fused 0.016393 dense-only, page 2
+  rows) while the prose control does exercise the merge (12 gated plus 1
+  ungated-only = 13 candidates, page unchanged); `prefer-gated-ungated-score`
+  and `token-bypass` each feed 4 sparse rows at -score 8.540029 / 6.676158 /
+  5.753356 / 4.865455 (the same four values to six decimals in every
+  invocation: a unique term's BM25 score is term-shape agnostic) and lift the
+  token to fused 0.032522 at rank 1 on a 4-row page. The
+  dumps also pin the mechanism: with the sparse leg floored, FUSED_SCORE_FLOOR
+  leaves only dense ranks 1 and 2 standing (rank 3 = 1/63 = 0.015873 <
+  0.016129), so the fused floor behaves as a dense-rank-2 cutoff. That
+  sharpens TASK-003's "ONE stage: the dense dispatch window" sentence: five
+  further replay-venue invocations with fresh tokens put the token's
+  corpus-wide dense rank at 5, 8, 2, 4 and 5 of 278 (surfaced NO, NO, YES, NO,
+  NO), while the gated sparse number repeated to six decimals (0.191370) and
+  the pre-gate one moved only with the token's own text (8.263155, 8.284202),
+  so the page-level absence is run-knife-edge and the sparse finding is the
+  stable half. TASK-005 measures the replay venue through the same `runGateVariants`
+  entry point, and TASK-007's corpus is where a plain `prefer-gated` merge can
+  still append rows (a BODY-ONLY term the gate never admits).
 - TASK-003 COMPLETE (2026-11-15, live battery plus recall-eval, one RUN_LIVE
   invocation): REPRODUCED at production parity, and the stage is pinned. The
   replay venue (byte copy of the live vault: find-count 193 at snapshot, 180

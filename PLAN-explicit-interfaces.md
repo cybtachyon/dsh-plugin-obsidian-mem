@@ -106,7 +106,7 @@ adjudication recorded).
  - [x] [TASK-012-verify-gates](docs/PLAN-explicit-interfaces-TASK-012-verify-gates.md)
 
 ### Phase 6 — Memory
- - [ ] [TASK-013-memory-note](docs/PLAN-explicit-interfaces-TASK-013-memory-note.md)
+ - [x] [TASK-013-memory-note](docs/PLAN-explicit-interfaces-TASK-013-memory-note.md)
 
 ## Task dependencies
 
@@ -194,3 +194,18 @@ Straggler sweeps:
   unknown>`, is a pre-existing settings-tree walker cast (introduced at
   6293796, an ancestor of the baseline) naming no plugin interface, so it
   is outside this plan's A2 list and findings-doc scope.
+
+## TASK-013 close (2026-11-15, parent)
+
+The style-guide memory note `typescript-declarative-best-practices.md`
+(vault /home/derek/.dsh/obsidian-mem) gained an "Interface mechanics:
+implements, 1:1 matching, placement" section stating the plan's settled
+convention: declare `implements` for every structural satisfaction; interface
+and class match 1:1 with no runtime-synthesized members; external-owner
+objects stay behind commented boundary casts in dedicated boundary files;
+placement runs implementation-file / standalone / core-implemented-in-2+-
+packages, used-only stays with the implementer, literals get docblocks naming
+their interface, test fakes are consumers, and direction-forced placements
+carry a recorded adjudication. The note's empty index_title and
+index_description frontmatter (invisible-hook trap) was restored in the same
+write. All 13 tasks are checked; the plan is complete.

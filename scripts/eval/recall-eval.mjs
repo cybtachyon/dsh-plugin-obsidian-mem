@@ -65,6 +65,32 @@
  * --wake-gate --mode legacy-hybrid is rejected. split-rrf sparse route
  * only; the dense route never carries the gate clause. Echoed in the
  * artifact config block and the aggregates line.
+ * --gate-variant production|prefer-gated|token-bypass|
+ * prefer-gated-ungated-score (PLAN-coined-token TASK-005) picks which
+ * wake-gate SHAPE the split-rrf sparse route rides; it requires
+ * --wake-gate and changes nothing else. production is today's shape (the
+ * same single gated search). prefer-gated dispatches the gated AND an
+ * ungated search (the ungated request carries NO expr key at all: the
+ * TASK-002b hazard, a conditional spread cannot drop it) and merges the
+ * two answers into one candidate list before the shared client floor
+ * (gated rows keep their gated ranks 1..m, ungated-only rows append in
+ * ungated order, deduped by chunk_id; ranks, never rescores, because
+ * lite rescores BM25 per scalar-filtered subset).
+ * prefer-gated-ungated-score keeps that merged gated-first order but
+ * floors every row on its UNGATED score (a gated row the ungated leg
+ * never returned drops, fail closed). token-bypass drops the gate clause
+ * entirely when every usable stripped query token is token-shaped (this
+ * harness keeps its own local copy of the bench-local tokenShaped
+ * predicate, the deliberate-copy precedent named at the constant). The
+ * bench semantics live in packages/service/tests/integration/
+ * coined-token-recall.live.test.ts. Omitted, the run is byte-identical
+ * to the pre-variant harness; the variant and, on a token-bypass run,
+ * its labeled-query bypass coverage ride the artifact config block only
+ * when set. --probe id::query::expected-relative-path appends one
+ * SYNTHETIC probe row (repeatable): the query dispatches under the same
+ * variant, is scored against the single expected vault-relative path,
+ * and lands in the artifact's probes array OUTSIDE the labeled
+ * aggregates, never in queries-labels.mjs.
  *
  * Embeddings come from the production embedder itself:
  * packages/service/lib/embedder.js createEmbedder() loads standalone
@@ -114,6 +140,8 @@ const {
   CANDIDATE_OVERSAMPLE,
   SPARSE_WAKE_GATE_ENABLED,
   sparseQueryText,
+  sparseQueryTokens,
+  sparseWakeFilterTokens,
   sparseWakeGateExpr,
 } = await import('../../packages/service/lib/search.js')
 const { assertOk } = await import('../../packages/service/lib/milvus/ok.js')
@@ -133,6 +161,38 @@ const REQUEST_TIMEOUT_MS = 60_000
 // harness defaults track production without restating its values; the
 // CLI still overrides rrf-k and oversample per run.
 const MODES = ['legacy-hybrid', 'split-rrf']
+// The TASK-005 gate-shape variants (PLAN-coined-token). 'production' is
+// the shipped shape and what an omitted --gate-variant dispatches.
+const GATE_VARIANTS = ['production', 'prefer-gated', 'token-bypass', 'prefer-gated-ungated-score']
+
+// TOKEN_SHAPE_MIN_LENGTH and TokenShaped are this harness's own copy of
+// the bench-local token-shape predicate in
+// packages/service/tests/integration/coined-token-recall.live.test.ts
+// (TASK-004): the deliberate-copy precedent (scripts/eval README,
+// d2b43d9), because the predicate's landing home is TASK-009's decision
+// and nothing is shipped to import yet. The two copies must move
+// together until one home wins: letter-led alphanumeric, at least
+// TOKEN_SHAPE_MIN_LENGTH characters, carrying a digit.
+const TOKEN_SHAPE_MIN_LENGTH = 16
+
+function tokenShaped(token) {
+  return token.length >= TOKEN_SHAPE_MIN_LENGTH
+    && /^[a-z][a-z0-9]*$/u.test(token)
+    && /[0-9]/u.test(token)
+}
+
+// TokenShapeBypass decides the token-bypass variant from a query, the
+// bench's rule: the judged set is the usable stripped tokens (the
+// imported sparseQueryTokens through the imported wake-gate legality
+// filter), and the bypass fires only when that set is non-empty and
+// every member is token-shaped. Pure.
+function tokenShapeBypass(query) {
+  const usableTokens = sparseWakeFilterTokens(sparseQueryTokens(query))
+  return {
+    bypass: usableTokens.length > 0 && usableTokens.every((token) => tokenShaped(token)),
+    usableTokens,
+  }
+}
 
 const USAGE = `recall-eval.mjs — offline recall metrics against the live production collection (read-only)
 
@@ -145,6 +205,8 @@ Usage:
   --sparse-radius N    client-side BM25 floor: keep hits with -score >= N (split-rrf only)
   --keep-stopwords     send the RAW query to the BM25 route, skipping the production sparseQueryText stop-word strip (A/B baseline)
   --wake-gate          gate the BM25 route on stored wake_keywords intersecting the stripped query tokens (production SPARSE_WAKE_GATE parity); split-rrf sparse route only
+  --gate-variant NAME  wake-gate dispatch shape (requires --wake-gate; split-rrf only): ${GATE_VARIANTS.join(' | ')}; omitted = production, byte-identical to the pre-variant harness
+  --probe SPEC         SYNTHETIC probe row, repeatable, SPEC = id::query::expected-vault-relative-path; dispatched under the run's variant, reported in the artifact's probes array outside the labeled aggregates (never added to queries-labels.mjs)
   --rrf-k N            RRF fusion k (default ${RRF_RANKER_K}, imported from search.ts); RRFRanker(k) in legacy-hybrid
   --min-score N        floor on FUSED scores before the top-k cut (default: none)
   --top-k N            page size (default ${SEARCH_DEFAULT_TOP_K})
@@ -163,6 +225,8 @@ function parseArgs(argv) {
     sparseRadius: undefined,
     keepStopwords: false,
     wakeGate: false,
+    gateVariant: null,
+    probes: [],
     rrfK: RRF_RANKER_K,
     minScore: undefined,
     topK: SEARCH_DEFAULT_TOP_K,
@@ -203,6 +267,17 @@ function parseArgs(argv) {
       case '--wake-gate':
         opts.wakeGate = true
         break
+      case '--gate-variant':
+        opts.gateVariant = argv[++i]
+        break
+      case '--probe': {
+        const parts = String(argv[++i] ?? '').split('::')
+        if (parts.length !== 3 || parts.some((part) => part.trim() === '')) {
+          throw new Error('--probe needs id::query::expected-vault-relative-path')
+        }
+        opts.probes.push({ id: parts[0], query: parts[1], expected: parts[2] })
+        break
+      }
       case '--rrf-k':
         opts.rrfK = number(arg, argv[++i])
         break
@@ -230,6 +305,9 @@ function parseArgs(argv) {
   }
   if (opts.mode !== null && !MODES.includes(opts.mode)) {
     throw new Error(`--mode must be one of ${MODES.join(', ')}`)
+  }
+  if (opts.gateVariant !== null && !GATE_VARIANTS.includes(opts.gateVariant)) {
+    throw new Error(`--gate-variant must be one of ${GATE_VARIANTS.join(', ')}`)
   }
   if (opts.topK < 1 || !Number.isInteger(opts.topK)) {
     throw new Error('--top-k must be a positive integer')
@@ -358,10 +436,45 @@ function hitId(hit) {
   return typeof hit === 'string' ? hit : hit.chunk_id
 }
 
+// sparseLeg runs one split-rrf BM25 search at the candidate limit and
+// answers its normalized hits. The expr is the wake-gate shape:
+// undefined means the request carries NO expr key at all, which is the
+// ungated shape and the TASK-002b hazard this call site honors: an
+// `expr: undefined` spread does not drop the filter the way deleting the
+// key does (the bench mirrors this with withExpr's key DELETE).
+async function sparseLeg(client, query, opts, expr, candidateLimit) {
+  const response = assertOk(await client.search({
+    collection_name: MILVUS_COLLECTION,
+    // split-rrf sparse route only: the wake gate rides the scalar
+    // filter, the dense route never carries the gate clause.
+    ...(expr === undefined ? {} : { expr }),
+    anns_field: MILVUS_FIELDS.sparseVector,
+    data: [sparseText(query, opts)],
+    limit: candidateLimit,
+    metric_type: MetricType.BM25,
+    params: {},
+    output_fields: [...SEARCH_OUTPUT_FIELDS],
+    consistency_level: MILVUS_CONSISTENCY_LEVEL,
+  }), 'search(sparse)')
+  return standaloneHits(response)
+}
+
 // splitRrf implements the TASK-004 candidate shape: standalone dense with
 // the range band, standalone sparse, client-side BM25 floor, client-side
 // RRF(k) fusion — the one way per-route cutoffs can work on lite 3.2.2
 // (radius-tuning-findings.md §4 option 1).
+//
+// The sparse leg takes its SHAPE from --gate-variant (TASK-005): an
+// omitted flag or 'production' dispatches exactly the pre-variant single
+// gated search floored on each row's own score; 'prefer-gated' adds the
+// ungated search and merges it behind the gated block (ranks, never
+// rescores: lite rescores BM25 per scalar-filtered subset, so gated and
+// ungated scores of one row are not on one scale);
+// 'prefer-gated-ungated-score' keeps that merged order but floors every
+// row on its UNGATED score, dropping a row the ungated leg never
+// returned (fail closed); 'token-bypass' replaces the gated leg with the
+// ungated one when every usable stripped token is token-shaped. The
+// dense dispatch below is variant-independent.
 async function splitRrf(client, embedder, query, opts, candidateLimit) {
   const dense = await embedder.embedQuery(query)
   const denseParams = { ef: DENSE_SEARCH_EF }
@@ -381,27 +494,51 @@ async function splitRrf(client, embedder, query, opts, candidateLimit) {
     output_fields: [...SEARCH_OUTPUT_FIELDS],
     consistency_level: MILVUS_CONSISTENCY_LEVEL,
   }), 'search(dense)')
-  const sparseExpr = wakeGateExpr(undefined, query, opts)
-  const sparseRes = assertOk(await client.search({
-    collection_name: MILVUS_COLLECTION,
-    // split-rrf sparse route only: the wake gate rides the scalar
-    // filter, the dense search above keeps the ungated (absent) expr.
-    ...(sparseExpr === undefined ? {} : { expr: sparseExpr }),
-    anns_field: MILVUS_FIELDS.sparseVector,
-    data: [sparseText(query, opts)],
-    limit: candidateLimit,
-    metric_type: MetricType.BM25,
-    params: {},
-    output_fields: [...SEARCH_OUTPUT_FIELDS],
-    consistency_level: MILVUS_CONSISTENCY_LEVEL,
-  }), 'search(sparse)')
 
-  const denseHits = standaloneHits(denseRes)
+  const variant = opts.gateVariant ?? 'production'
+  const bypass = variant === 'token-bypass' ? tokenShapeBypass(query).bypass : false
+  const useGated = variant !== 'token-bypass' || !bypass
+  const useUngated = variant === 'prefer-gated'
+    || variant === 'prefer-gated-ungated-score'
+    || (variant === 'token-bypass' && bypass)
+  // The merged candidate list the shared client floor and fusion read:
+  // gated rows keep their gated ranks 1..m, ungated-only rows append in
+  // ungated order, deduped by chunk_id (the fusion merge key). With only
+  // a gated leg this is that leg's list, untouched.
+  const merged = []
+  const seen = new Set()
+  const appendLeg = (hits) => {
+    for (const hit of hits) {
+      if (seen.has(hit.chunk_id)) {
+        continue
+      }
+      seen.add(hit.chunk_id)
+      merged.push(hit)
+    }
+  }
+  let ungatedScores = null
+  if (useGated) {
+    appendLeg(await sparseLeg(client, query, opts, wakeGateExpr(undefined, query, opts), candidateLimit))
+  }
+  if (useUngated) {
+    const ungated = await sparseLeg(client, query, opts, undefined, candidateLimit)
+    ungatedScores = new Map(ungated.map((hit) => [hit.chunk_id, hit.score]))
+    appendLeg(ungated)
+  }
+  const floorScore = variant === 'prefer-gated-ungated-score'
+    ? (hit) => ungatedScores.get(hit.chunk_id)
+    : (hit) => hit.score
   // Returned BM25 scores are negated relevance (best = most negative):
   // the floor keeps a hit when its relevance (-score) clears the value.
-  const sparseHits = standaloneHits(sparseRes).filter(
-    (hit) => opts.sparseRadius === undefined || -hit.score >= opts.sparseRadius,
-  )
+  // A row whose picked score is missing (the ungated-score variant saw
+  // it only on the gated leg) drops, fail closed.
+  const sparseHits = merged.filter((hit) => {
+    const score = floorScore(hit)
+    return score !== undefined
+      && (opts.sparseRadius === undefined || -score >= opts.sparseRadius)
+  })
+
+  const denseHits = standaloneHits(denseRes)
 
   const fused = new Map()
   const contribute = (hits, weight) => {
@@ -511,6 +648,58 @@ function routeFlag(chunkId, routes) {
   return 'fused'
 }
 
+// runQuery dispatches one entry (labeled or synthetic probe) under the
+// run's mode and variant, prints its table, and answers everything the
+// artifact records. Shared verbatim by both loops so a synthetic probe
+// row is measured by exactly the machinery the labeled rows ride.
+async function runQuery(client, embedder, entry, opts, candidateLimit) {
+  let dispatched
+  if (opts.mode === 'legacy-hybrid') {
+    dispatched = await legacyHybrid(client, embedder, entry.query, opts, candidateLimit)
+    dispatched.routes = await routeMembership(client, embedder, entry.query, opts, candidateLimit)
+  } else {
+    dispatched = await splitRrf(client, embedder, entry.query, opts, candidateLimit)
+  }
+  const page = dispatched.page
+    .filter((row) => opts.mode === 'split-rrf' || opts.minScore === undefined || row.score >= opts.minScore)
+    .slice(0, opts.topK)
+    .map((row) => ({ ...row, routes: routeFlag(row.chunk_id, dispatched.routes) }))
+  const classes = page.map((row) => classify(row, entry))
+  const metrics = queryMetrics(entry, page)
+  printQuery(entry, page, classes, metrics)
+  return { dispatched, page, classes, metrics }
+}
+
+// queryArtifact turns one runQuery answer plus its entry into the
+// artifact's per-query record (the shape committed artifacts carry).
+function queryArtifact(entry, run) {
+  return {
+    id: entry.id,
+    origin: entry.origin,
+    query: entry.query,
+    labels: {
+      relevant: labelsOf(entry.relevant),
+      acceptable: labelsOf(entry.acceptable),
+      forbidden: labelsOf(entry.forbidden),
+    },
+    ...(entry.note === undefined ? {} : { note: entry.note }),
+    routeCandidates: {
+      dense: run.dispatched.routes.dense.map((hit) => ({ chunk_id: hitId(hit), score: hit.score })),
+      sparse: run.dispatched.routes.sparse.map((hit) => ({ chunk_id: hitId(hit), score: hit.score })),
+    },
+    returned: run.page.map((row) => ({
+      chunk_id: row.chunk_id,
+      source_path: row.source_path,
+      section_header: row.section_header,
+      scope: row.scope,
+      score: row.score,
+      routes: row.routes,
+      classification: classify(row, entry),
+    })),
+    metrics: run.metrics,
+  }
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (opts.help || opts.mode === null) {
@@ -524,6 +713,12 @@ async function main() {
   }
   if (opts.wakeGate && opts.mode === 'legacy-hybrid') {
     throw new Error('--wake-gate is split-rrf only: the legacy-hybrid BM25 route lives inside one hybridSearch and cannot carry a per-route filter (gate the split-rrf sparse route instead)')
+  }
+  if (opts.gateVariant !== null && opts.mode === 'legacy-hybrid') {
+    throw new Error('--gate-variant is split-rrf only: the variant reshapes the gated sparse route the legacy mode never dispatches standalone')
+  }
+  if (opts.gateVariant !== null && !opts.wakeGate) {
+    throw new Error('--gate-variant variants the wake gate, so it requires --wake-gate (omit both flags for the ungated dispatch)')
   }
   if (opts.wakeGate && !SPARSE_WAKE_GATE_ENABLED) {
     progress('note: SPARSE_WAKE_GATE_ENABLED is false in the shipped lib; --wake-gate is a no-op, mirroring the production kill switch')
@@ -570,45 +765,52 @@ async function main() {
   // Wrap the embedder so each query vector is computed once per run.
   const cachedEmbedder = { embedQuery: embed }
 
+  // TASK-005 token-bypass COVERAGE: of the 17 LABELED queries, how many
+  // would the bypass predicate fire on. Recorded (stdout + artifact) on
+  // every token-bypass run; the labeled query set is the typical
+  // natural-language traffic, so the count is what the bypass does and
+  // does not touch. Synthetic probe rows never enter it.
+  const bypassCoverage = opts.gateVariant === 'token-bypass'
+    ? (() => {
+      const firing = EVAL_QUERIES
+        .filter((entry) => tokenShapeBypass(entry.query).bypass)
+        .map((entry) => entry.id)
+      return { queries: EVAL_QUERIES.length, firing: firing.length, firingQueryIds: firing }
+    })()
+    : null
+
   for (const entry of EVAL_QUERIES) {
-    let dispatched
-    if (opts.mode === 'legacy-hybrid') {
-      dispatched = await legacyHybrid(client, cachedEmbedder, entry.query, opts, candidateLimit)
-      dispatched.routes = await routeMembership(client, cachedEmbedder, entry.query, opts, candidateLimit)
-    } else {
-      dispatched = await splitRrf(client, cachedEmbedder, entry.query, opts, candidateLimit)
+    const run = await runQuery(client, cachedEmbedder, entry, opts, candidateLimit)
+    results.push(queryArtifact(entry, run))
+  }
+
+  // Synthetic probe rows (--probe, TASK-005): the run's live token and
+  // coined word aimed at the planted notes, dispatched under the same
+  // variant and scored against their one expected vault-relative path.
+  // They ride the artifact's probes array OUTSIDE the labeled aggregates
+  // (the aggregates stay the committed 22-label math) and are never
+  // written back into queries-labels.mjs.
+  const probes = []
+  for (const probe of opts.probes) {
+    const entry = {
+      id: probe.id,
+      origin: 'synthetic',
+      query: probe.query,
+      relevant: [probe.expected],
+      acceptable: [],
+      forbidden: [],
+      note: 'SYNTHETIC --probe row for this run only; never committed to queries-labels.mjs.',
     }
-    const page = dispatched.page
-      .filter((row) => opts.mode === 'split-rrf' || opts.minScore === undefined || row.score >= opts.minScore)
-      .slice(0, opts.topK)
-      .map((row) => ({ ...row, routes: routeFlag(row.chunk_id, dispatched.routes) }))
-    const classes = page.map((row) => classify(row, entry))
-    const metrics = queryMetrics(entry, page)
-    printQuery(entry, page, classes, metrics)
-    results.push({
-      id: entry.id,
-      origin: entry.origin,
-      query: entry.query,
-      labels: {
-        relevant: labelsOf(entry.relevant),
-        acceptable: labelsOf(entry.acceptable),
-        forbidden: labelsOf(entry.forbidden),
-      },
-      ...(entry.note === undefined ? {} : { note: entry.note }),
-      routeCandidates: {
-        dense: dispatched.routes.dense.map((hit) => ({ chunk_id: hitId(hit), score: hit.score })),
-        sparse: dispatched.routes.sparse.map((hit) => ({ chunk_id: hitId(hit), score: hit.score })),
-      },
-      returned: page.map((row) => ({
-        chunk_id: row.chunk_id,
-        source_path: row.source_path,
-        section_header: row.section_header,
-        scope: row.scope,
-        score: row.score,
-        routes: row.routes,
-        classification: classify(row, entry),
-      })),
-      metrics,
+    const run = await runQuery(client, cachedEmbedder, entry, opts, candidateLimit)
+    const surfaceRank = run.page.findIndex((row) => row.source_path === probe.expected) + 1
+    probes.push({
+      ...queryArtifact(entry, run),
+      synthetic: true,
+      expected: probe.expected,
+      surfaced: surfaceRank > 0,
+      // Fused page rank (1-based): the page is ordered by fused score,
+      // so this is the probe's fused rank on the returned page.
+      fusedPageRank: surfaceRank > 0 ? surfaceRank : null,
     })
   }
 
@@ -633,7 +835,8 @@ async function main() {
     + ` rrfK=${opts.rrfK} minScore=${opts.minScore ?? 'none'}`
     + ` denseRadius=${opts.denseRadius ?? 'none'} denseRange=${opts.denseRange ?? 'none'}`
     + ` sparseRadius=${opts.sparseRadius ?? 'none'} keepStopwords=${opts.keepStopwords}`
-    + ` wakeGate=${opts.wakeGate}`,
+    + ` wakeGate=${opts.wakeGate}`
+    + ` gateVariant=${opts.gateVariant ?? 'default(production)'}`,
   )
   console.log(
     `  queries=${aggregates.queries} returned=${aggregates.returned}`
@@ -645,6 +848,19 @@ async function main() {
     + ` forbidden-rate=${fmt(aggregates.forbiddenRate)}`
     + ` recall-of-labeled=${aggregates.relevantLabelHits}/${aggregates.relevantLabels}=${fmt(aggregates.recallOfLabeled)}`,
   )
+  if (bypassCoverage !== null) {
+    console.log(
+      `  token-bypass coverage: the bypass fires on ${bypassCoverage.firing}`
+      + ` of ${bypassCoverage.queries} labeled queries`
+      + ` [${bypassCoverage.firingQueryIds.join(', ') || 'none'}]`,
+    )
+  }
+  for (const probe of probes) {
+    console.log(
+      `  probe ${probe.id}: surfaced ${probe.surfaced ? 'YES' : 'NO'}`
+      + ` fused-page-rank=${probe.fusedPageRank ?? '-'} expected=${probe.expected}`,
+    )
+  }
 
   const label = opts.label ?? opts.mode
   const outPath = opts.out ?? join(HERE, 'results', `${label}.json`)
@@ -667,12 +883,15 @@ async function main() {
       // Provenance only, and only when overridden: a default (production)
       // run's artifact stays byte-identical to the committed ones.
       ...(opts.vaultPath === null ? {} : { vaultPath: opts.vaultPath }),
+      ...(opts.gateVariant === null ? {} : { gateVariant: opts.gateVariant }),
+      ...(bypassCoverage === null ? {} : { tokenBypassCoverage: bypassCoverage }),
       denseEf: DENSE_SEARCH_EF,
       embedder: embedder.modelId,
       embedCalls: denseEmbedCalls,
     },
     aggregates,
     queries: results,
+    ...(probes.length === 0 ? {} : { probes }),
   }, null, 2)}\n`)
   progress(`artifact: ${outPath}`)
 

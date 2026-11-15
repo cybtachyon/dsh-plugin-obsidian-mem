@@ -69,6 +69,9 @@ FUSED scores only, both modes — never raw BM25 (G7).
 | `--dense-range` | none | split-rrf | dense `range_filter`, INCLUSIVE upper bound |
 | `--sparse-radius` | none | split-rrf | client-side BM25 floor: keep `-score >= N` |
 | `--keep-stopwords` | off | both | skip the production BM25 stop-word strip: the sparse route gets the raw query (A/B baseline) |
+| `--wake-gate` | off | split-rrf | gate the BM25 route's scalar filter on stored `wake_keywords` intersecting the stripped query tokens (production `SPARSE_WAKE_GATE` parity; honors the shipped kill switch) |
+| `--gate-variant` | omitted = `production` | split-rrf (requires `--wake-gate`) | wake-gate dispatch shape (TASK-005): `production` \| `prefer-gated` \| `token-bypass` \| `prefer-gated-ungated-score`; the variant, and on a token-bypass run its labeled-query bypass coverage, ride the artifact config block only when set |
+| `--probe` | none | both | repeatable `id::query::expected-vault-relative-path` SYNTHETIC probe row: dispatched under the run's variant, reported in the artifact's `probes` array outside the labeled aggregates, never added to `queries-labels.mjs` |
 | `--rrf-k` | 60 | both | `RRFRanker(k)` in legacy, client fusion k in split |
 | `--min-score` | none | both | floor on fused scores before the top-k cut |
 | `--top-k` | 6 | both | page size (`SEARCH_DEFAULT_TOP_K`) |

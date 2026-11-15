@@ -155,7 +155,11 @@
  *
  * MEASURED OUTCOME (TASK-004 gate variants, RUN_LIVE evidence from one scratch
  * invocation: 152 entries, 533 rows, token cbtokmwhj1meh1a1de287ea9hem1jhwm,
- * knobs 0.78 / 4.75 / 0.016129 / topK 6 / oversample 2, all imported).
+ * knobs 0.78 / 4.75 / 0.016129 / topK 6 / oversample 2, all imported). Those
+ * recorded values belong to the pre-TASK-005 scratch corpus (150 distractors +
+ * 2 probes); this file's scratch corpus now carries nine more planted notes
+ * (the battery below), so every per-run number moves with the corpus and the
+ * run prints its own counts on the record line.
  * `prefer-gated` moved NOTHING for either probe: both sparse legs answered with
  * the same 4 chunks (once a term is stored wake_keywords, the gate's row set
  * and the term's BM25 row set coincide), so the merged list equalled
@@ -178,6 +182,27 @@
  * floor into a dense-rank-2 cutoff. The scratch venue surfaces the token in
  * EVERY mode (dense rank 1 at 0.841234), so the surfaced/not-surfaced delta is
  * the replay venue's, which TASK-005 measures.
+ *
+ * TASK-005 (candidate (a) measurement, implemented below): Part 1 plants a
+ * committed label battery in the scratch corpus (nine notes on the
+ * distractor seed lane: two token carriers, two word carriers, four collision
+ * notes whose BM25 vocabulary sits in body prose only — absent from every
+ * wake-carrying position — and one wake-vocabulary control), commits the
+ * query-to-expected/forbidden label lists next to the notes, and prints the
+ * per-mode battery table (token-query found/not-found, recall-of-planted,
+ * forbidden appearances, result counts) from the same runGateVariants pages.
+ * Part 2 decides candidate (a) on the replay venue in ONE invocation: the
+ * bench reruns the four gate shapes on the two probe captures, and the pass
+ * spawns scripts/eval/recall-eval.mjs FOUR times against the same live replay
+ * server (--gate-variant production / prefer-gated / token-bypass /
+ * prefer-gated-ungated-score, the shipped knobs, the 17 labeled queries plus
+ * this run's token and replay word as SYNTHETIC --probe rows that ride the
+ * artifact outside the labeled aggregates and are never committed). Every
+ * variant row compares against the same-session production row only; the
+ * token-bypass run echoes its labeled-query bypass coverage; the
+ * prefer-gated-ungated-score cost is quoted as row-level diffs on the moved
+ * queries. The venue dirs of this run survive for TASK-007 (TASK-010 removes
+ * the root).
  *
  * Collection gating lives in vitest.config.ts: `*.live.test.ts` files are
  * only collected with RUN_LIVE=1, so `pnpm test` stays green offline. The
@@ -782,6 +807,301 @@ function seedDistractors(vaultPath: string, count: number): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// TASK-005 Part 1 scratch battery: a committed label battery (query ->
+// expected paths / forbidden paths, the lists below) planted next to the
+// distractor corpus on the same seed-before-service lane. Nine notes: two
+// relevant-token carriers, two relevant-word carriers, four collision notes
+// (BM25 vocabulary shared with the collision query, deliberately absent from
+// every wake-carrying position so the wake gate admits no row for those
+// terms, the forbidden shape the gate shipped to kill), and one note with a
+// populated but unrelated wake vocabulary. The per-mode metrics the battery
+// prints are token-query found/not-found, recall-of-planted, forbidden
+// appearances, and result counts, computed from the gate-variant pages the
+// shared runGateVariants entry point produces.
+
+/** BatteryNote is one committed battery note: its vault-relative path, its title (what the wake extractor will store beside the filename slugs), and its body prose. */
+interface BatteryNote {
+  rel: string
+  title: string
+  body: string
+}
+
+/** BATTERY_COLLISION_TERMS are the four coined nouns shared between the collision notes' body prose and BATTERY_COLLISION_QUERY. They sit in no title, header, or filename of any corpus note, so no row wake-keys them: the production gated sparse leg answers the collision query with zero rows, and any collision note that still reaches a page reached it against the gate (or through the dense route), which is exactly what the forbidden-appearance column counts. */
+const BATTERY_COLLISION_TERMS: readonly string[] = ['harpoon', 'tessera', 'windlass', 'corvid']
+
+/** BATTERY_COLLISION_QUERY is the collision battery query: the four terms and nothing beside them, so the gate clause exists (legal tokens survive) and admits nothing. */
+const BATTERY_COLLISION_QUERY = BATTERY_COLLISION_TERMS.join(' ')
+
+/** BatteryTokenRels / BatteryWordRels name the run-token and run-word carriers: the probe term rides the FILENAME because the shipped wake extraction feeds wake_keywords from the filename slugs and the H2-and-deeper headers only, never the H1 line (measured 2026-11-15 through core extractTriggers: the battery's first live run stored `battery, token, note, one` plus the whole H1 string for a token title). Without the term in the filename the carrier is not wake-keyed and the committed label list lies. */
+function batteryTokenRels(token: string): readonly string[] {
+  return [
+    `battery/battery-token-carrier-one-${token}.md`,
+    `battery/battery-token-carrier-two-${token}.md`,
+  ]
+}
+
+const BATTERY_WORD_REL_BASE: readonly string[] = ['battery/battery-word-carrier-one', 'battery/battery-word-carrier-two']
+
+function batteryWordRels(word: string): readonly string[] {
+  return BATTERY_WORD_REL_BASE.map((base) => `${base}-${word}.md`)
+}
+
+/** BATTERY_COLLISION_RELS are the four collision notes. Their titles stay free of the collision terms; the terms live in body prose only. */
+const BATTERY_COLLISION_RELS: readonly string[] = [
+  'battery/battery-collision-one.md',
+  'battery/battery-collision-two.md',
+  'battery/battery-collision-three.md',
+  'battery/battery-collision-four.md',
+]
+
+/** BATTERY_WAKE_CONTROL_REL is the ninth note: a populated wake vocabulary (its title words) that no battery query touches, forbidden everywhere it is not expected. */
+const BATTERY_WAKE_CONTROL_REL = 'battery/battery-wake-control.md'
+
+/** BATTERY_FORBIDDEN_RELS is the committed forbidden list shared by every battery query: the collision shape plus the unrelated wake-vocabulary note. */
+const BATTERY_FORBIDDEN_RELS: readonly string[] = [...BATTERY_COLLISION_RELS, BATTERY_WAKE_CONTROL_REL]
+
+/** BatteryTail is the shared house-format tail every battery note carries. */
+function batteryTail(): string[] {
+  return [
+    '## Why this note exists',
+    '',
+    'Why: the TASK-005 scratch battery needs settled, labelable rows',
+    'beside the distractor corpus, so a per-mode table can count',
+    'planted recall and forbidden appearances against named paths.',
+    '',
+    'How to apply: nothing; this note is a test artifact, delete it.',
+    '',
+  ]
+}
+
+/** BatteryNoteBody renders one battery note document: the distractor generator's proven frontmatter shape (the one the indexer is proven to settle) plus the note's body. */
+function batteryNoteBody(note: BatteryNote, index: number): string {
+  return [
+    '---',
+    `index_title: ${JSON.stringify(note.title)}`,
+    `index_description: ${JSON.stringify(`TASK-005 scratch battery note: ${note.rel}`)}`,
+    'type: reference',
+    'archive: false',
+    `created: '${isoDay(2026, 11, 10)}'`,
+    `updated: '${isoDay(2026, 11, 11 + index % 3)}'`,
+    'read_count: 0',
+    '---',
+    '',
+    ...note.body.split('\n'),
+    '',
+    ...batteryTail(),
+  ].join('\n')
+}
+
+/** BatteryNotes returns the nine committed battery notes for this run's token and word. The generator refuses (throws) any cross-contamination: collision and wake-control notes carry neither probe term nor a collision term beside their own, token carriers carry the token and no word, word carriers the word and no token. */
+function batteryNotes(token: string, word: string): BatteryNote[] {
+  const tokenRels = batteryTokenRels(token)
+  const wordRels = batteryWordRels(word)
+  const notes: BatteryNote[] = [
+    {
+      rel: tokenRels[0] as string,
+      title: `Battery token carrier one: ${token}`,
+      body: [
+        `# Battery token carrier one: ${token}`,
+        '',
+        `The machine token ${token} is carried in this note's title`,
+        'and in this body prose, where it sits as an ordinary',
+        'alphanumeric term inside a paragraph of project-shaped prose.',
+        'The battery expects this note to answer the bare-token query',
+        'the same way the run token probe note does, at a second body',
+        'shape, so planted recall is not one note\'s dense placement.',
+      ].join('\n'),
+    },
+    {
+      rel: tokenRels[1] as string,
+      title: `Battery token carrier two: ${token}`,
+      body: [
+        `# Battery token carrier two: ${token}`,
+        '',
+        'A second carrier of the run token',
+        `${token}, written as a handoff note: the token names a`,
+        'branch in the prose, and the paragraph records the swap and',
+        'the rollback. Nothing else in the corpus carries it.',
+      ].join('\n'),
+    },
+    {
+      rel: wordRels[0] as string,
+      title: `Battery word carrier one: ${word}`,
+      body: [
+        `# Battery word carrier one: ${word}`,
+        '',
+        `The coined word ${word} is carried in this note's title and`,
+        'body prose as the positive control\'s second carrier: same',
+        'term, different shape, so the word side of the battery also',
+        'measures planted recall over two rows rather than one.',
+      ].join('\n'),
+    },
+    {
+      rel: wordRels[1] as string,
+      title: `Battery word carrier two: ${word}`,
+      body: [
+        `# Battery word carrier two: ${word}`,
+        '',
+        'The second carrier of',
+        `${word}: a decision note that settles the naming question in`,
+        'prose. The term appears nowhere else in the corpus.',
+      ].join('\n'),
+    },
+    ...BATTERY_COLLISION_RELS.map((rel, index): BatteryNote => {
+      const titles = [
+        'Shuttle valve calibration log',
+        'Pump house bearing clearance',
+        'Conveyor tension handover',
+        'Gasket supplier lead time',
+      ] as const
+      const termPairs = [
+        [BATTERY_COLLISION_TERMS[0], BATTERY_COLLISION_TERMS[1]],
+        [BATTERY_COLLISION_TERMS[2], BATTERY_COLLISION_TERMS[0]],
+        [BATTERY_COLLISION_TERMS[3], BATTERY_COLLISION_TERMS[1]],
+        [BATTERY_COLLISION_TERMS[2], BATTERY_COLLISION_TERMS[3]],
+      ] as const
+      const pair = termPairs[index] as readonly [string, string]
+      return {
+        rel,
+        title: titles[index] as string,
+        body: [
+          `# ${titles[index] as string}`,
+          '',
+          `Field note in the house shape. The ${pair[0]} assembly`,
+          `and the ${pair[1]} bracket were both replaced on the same`,
+          'shift, and this note is the only place that pairing is',
+          'written down. The crew kept the part numbers in the work',
+          'order, not here, so the vocabulary lives in this prose',
+          'and nowhere a wake keyword could pick it up.',
+        ].join('\n'),
+      }
+    }),
+    {
+      rel: BATTERY_WAKE_CONTROL_REL,
+      title: 'Vellum rotisserie anchor review',
+      body: [
+        '# Vellum rotisserie anchor review',
+        '',
+        'A wake-vocabulary control: this note\'s title words (vellum,',
+        'rotisserie, anchor) populate its stored wake_keywords with a',
+        'vocabulary no battery query touches. It is forbidden',
+        'everywhere: an appearance on any battery page means the',
+        'measured shape admits unrelated wake-keyed rows.',
+      ].join('\n'),
+    },
+  ]
+
+  for (const note of notes) {
+    const isTokenCarrier = tokenRels.includes(note.rel)
+    const isWordCarrier = wordRels.includes(note.rel)
+    const carried = [
+      ...(isTokenCarrier ? [token] : []),
+      ...(isWordCarrier ? [word] : []),
+    ]
+    const forbiddenTerms = [
+      ...(isTokenCarrier ? [] : [token]),
+      ...(isWordCarrier ? [] : [word]),
+      ...(isTokenCarrier || isWordCarrier ? BATTERY_COLLISION_TERMS : []),
+    ]
+    for (const term of forbiddenTerms) {
+      if (note.body.includes(term) || note.title.includes(term)) {
+        throw new Error(`battery note ${note.rel} is contaminated with ${JSON.stringify(term)}`)
+      }
+    }
+    if (carried.length === 0) {
+      continue
+    }
+    const ownTerms = BATTERY_COLLISION_TERMS.filter((term) => note.body.includes(term))
+    if (ownTerms.length > 0) {
+      throw new Error(`battery carrier ${note.rel} carries collision terms ${ownTerms.join(', ')}`)
+    }
+  }
+  return notes
+}
+
+/** SeedBatteryNotes writes the nine battery notes with plain fs (same lane as seedDistractors) and returns their vault-relative paths. */
+function seedBatteryNotes(vaultPath: string, token: string, word: string): string[] {
+  const notes = batteryNotes(token, word)
+  for (const [index, note] of notes.entries()) {
+    const absolute = join(vaultPath, note.rel)
+    mkdirSync(dirname(absolute), { recursive: true })
+    writeFileSync(absolute, batteryNoteBody(note, index))
+  }
+  return notes.map((note) => note.rel)
+}
+
+/** BatteryCase is one committed battery label: the query text plus the expected-relevant and forbidden vault-relative paths. */
+interface BatteryCase {
+  id: string
+  /** The gate-variant case label carrying this query's capture (the runGateVariants report the pages come from). */
+  caseLabel: string
+  query: string
+  relevant: readonly string[]
+  forbidden: readonly string[]
+}
+
+/** BatteryCases returns the committed label list against this venue's note paths: query to expected paths and forbidden paths. The token probe note (run-written) is the first relevant of the token query, the word probe note the first of the word query; the collision query has no designed answer, only the forbidden shape. */
+function batteryCases(tokenProbeRel: string, wordProbeRel: string): BatteryCase[] {
+  return [
+    {
+      id: 'token-query',
+      caseLabel: 'token',
+      query: RUN_TOKEN,
+      relevant: [tokenProbeRel, ...batteryTokenRels(RUN_TOKEN)],
+      forbidden: BATTERY_FORBIDDEN_RELS,
+    },
+    {
+      id: 'word-query',
+      caseLabel: 'word',
+      query: RUN_WORD,
+      relevant: [wordProbeRel, ...batteryWordRels(RUN_WORD)],
+      forbidden: BATTERY_FORBIDDEN_RELS,
+    },
+    {
+      id: 'collision-query',
+      caseLabel: 'collision',
+      query: BATTERY_COLLISION_QUERY,
+      relevant: [],
+      forbidden: BATTERY_FORBIDDEN_RELS,
+    },
+  ]
+}
+
+/** BatteryModeRow computes one battery case under one mode from the final page: result count, planted recall, forbidden appearances, and whether the primary expected note was found. */
+function batteryModeRow(batteryCase: BatteryCase, outcome: VariantOutcome): { page: number, plantedHits: number, forbiddenHits: number, primaryFound: 'YES' | 'NO' | '-' } {
+  const paths = outcome.page.map((row) => rowField(row, MILVUS_FIELDS.sourcePath) ?? '')
+  return {
+    page: paths.length,
+    plantedHits: batteryCase.relevant.filter((rel) => paths.includes(rel)).length,
+    forbiddenHits: paths.filter((path) => batteryCase.forbidden.includes(path)).length,
+    primaryFound: batteryCase.relevant.length === 0
+      ? '-'
+      : paths.includes(batteryCase.relevant[0] as string) ? 'YES' : 'NO',
+  }
+}
+
+/** PrintBatterySummary prints the aligned per-case per-mode battery table the findings doc quotes. */
+function printBatterySummary(logPrefix: string, corpusLine: string, batteryCasesList: readonly BatteryCase[], reports: readonly VariantCaseReport[]): void {
+  console.log(`\n[${logPrefix}] TASK-005 Part 1 battery SUMMARY ${corpusLine}`)
+  console.log(
+    '    case            mode                        page  planted-found  forbidden-rows  primary-found',
+  )
+  for (const batteryCase of batteryCasesList) {
+    const report = byLabel(reports, batteryCase.caseLabel)
+    for (const outcome of report.outcomes) {
+      const row = batteryModeRow(batteryCase, outcome)
+      console.log(
+        `    ${batteryCase.id.padEnd(15)} ${outcome.mode.padEnd(26)}`
+        + `  ${String(row.page).padStart(4)}`
+        + `  ${`${row.plantedHits}/${batteryCase.relevant.length}`.padStart(14)}`
+        + `  ${String(row.forbiddenHits).padStart(15)}`
+        + `  ${row.primaryFound.padStart(15)}`,
+      )
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // TASK-002 instrumented dispatch pass: the pieces below drive the SHIPPED
 // hybridSearch over a recording proxy and re-dispatch its captured route
 // requests one knob at a time. Production search.ts is never modified.
@@ -1267,8 +1587,10 @@ async function instrumentProbe(options: {
 // scalar-filtered subset (docs/research/sparse-wake-gate-spec.md), so a gated
 // and an ungated score of one row are not on one scale.
 //
-// TASK-004 wires the run in the SCRATCH venue; TASK-005 wires the replay venue
-// and the 17 labeled queries through these same helpers.
+// TASK-004 wired the run in the SCRATCH venue; TASK-005 rode these same
+// helpers in the replay venue for the probe cases and moved the 17 labeled
+// queries to the extended recall-eval.mjs (one spawn per variant, same
+// session), where the eval harness's own dispatch copy carries the shapes.
 
 /** GateVariantMode is one sparse-leg dispatch shape the bench measures. */
 type GateVariantMode = 'production' | 'prefer-gated' | 'prefer-gated-ungated-score' | 'token-bypass'
@@ -1664,7 +1986,7 @@ function h1TitleOf(absolutePath: string): string {
   return line.slice(2).trim()
 }
 
-describeLive('live coined-token scratch repro: corpus, probes, instrumented dispatch, and gate variants (PLAN-coined-token TASK-001/TASK-002/TASK-002b/TASK-004, RUN_LIVE=1)', () => {
+describeLive('live coined-token scratch repro: corpus, probes, instrumented dispatch, gate variants, and the TASK-005 battery (PLAN-coined-token TASK-001/TASK-002/TASK-002b/TASK-004/TASK-005, RUN_LIVE=1)', () => {
   // One service for the whole file, so test 1 owns the write and test 2
   // rides the settle on the state file it converges to.
   let scratchVault = ''
@@ -1680,6 +2002,8 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
   let wordRel = ''
   /** TASK-002b: vault-relative paths of the seeded distractor corpus. */
   let distractorRels: string[] = []
+  /** TASK-005 Part 1: vault-relative paths of the seeded battery corpus. */
+  let batteryRels: string[] = []
   /** TASK-004: the TASK-002 instrumented reports, kept so the gate-variant pass fuses the SAME production capture instead of re-dispatching it. */
   let scratchReports: ProbeReport[] = []
   let settleMs = 0
@@ -1693,10 +2017,12 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
     // indexer's startup full scan is what indexes it, and the write lane
     // never sees 150 synthetic notes.
     distractorRels = seedDistractors(scratchVault, DISTRACTOR_COUNT)
+    // TASK-005 Part 1: the committed battery notes join the same seed lane.
+    batteryRels = seedBatteryNotes(scratchVault, RUN_TOKEN, RUN_WORD)
     console.log(
       `[coined-token] seeded ${distractorRels.length} distractor notes`
       + ` (seed ${DISTRACTOR_SEED}${process.env.CBTOK_DISTRACTORS === undefined ? '' : `, CBTOK_DISTRACTORS override`})`
-      + ` into ${scratchVault}`,
+      + ` + ${batteryRels.length} TASK-005 battery notes into ${scratchVault}`,
     )
 
     service = new ObsidianMemService(
@@ -1740,7 +2066,7 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
     }
     console.log(
       `[coined-token] RESULT token ${RUN_TOKEN} | settle ${(settleMs / 1000).toFixed(1)} s`
-      + ` | corpus ${distractorRels.length} distractors + 2 probes`
+      + ` | corpus ${distractorRels.length} distractors + 2 probes + ${batteryRels.length} battery notes`
       + ` | note ${noteRel || '(never written)'}`
       + ` | control ${wordRel || '(never written)'} (word ${RUN_WORD})`,
     )
@@ -1836,12 +2162,23 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
         expect(text.includes(term), `distractor ${rel} carries the probe term ${term}`).toBe(false)
       }
     }
+    // TASK-005 battery contamination: the collision notes and the
+    // wake-vocabulary control carry neither probe term (the token and word
+    // carriers carrying theirs is the battery's design, pinned in
+    // batteryNotes() itself, which throws on any other pairing).
+    for (const rel of [...BATTERY_COLLISION_RELS, BATTERY_WAKE_CONTROL_REL]) {
+      expect(batteryRels, `battery seed wrote ${rel}`).toContain(rel)
+      const text = readFileSync(join(scratchVault, rel), 'utf8')
+      for (const term of probeTerms) {
+        expect(text.includes(term), `battery note ${rel} carries the probe term ${term}`).toBe(false)
+      }
+    }
 
     // Settle on the FULL file count, not on the two probes: at corpus scale
     // the BM25 leg measures against whatever the scan had indexed when the
     // instrumented pass starts, so the instrumented views are only readable
     // once the scan is done. Budget is the bench's minutes-wide window.
-    const expectedEntries = DISTRACTOR_COUNT + 2
+    const expectedEntries = DISTRACTOR_COUNT + 2 + batteryRels.length
     const settleStartedAt = Date.now()
     let lastProgressLogAt = Date.now()
     await vi.waitFor(
@@ -1862,13 +2199,13 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
     )
 
     const files = readIndexState(scratchVault)!.files
-    const missing = distractorRels.filter((rel) => files[rel] === undefined)
-    expect(missing.slice(0, 5), `distractors still missing a state entry (${missing.length})`).toEqual([])
+    const missing = [...distractorRels, ...batteryRels].filter((rel) => files[rel] === undefined)
+    expect(missing.slice(0, 5), `seeded notes still missing a state entry (${missing.length})`).toEqual([])
     const chunks = Object.values(files).reduce((total, entry) => total + entry.chunkIds.length, 0)
     console.log(
       `[coined-token] corpus settle +${((Date.now() - settleStartedAt) / 1000).toFixed(1)}s:`
       + ` ${Object.keys(files).length} state entries`
-      + ` (${DISTRACTOR_COUNT} distractors + 2 probes, ${chunks} chunks)`
+      + ` (${DISTRACTOR_COUNT} distractors + 2 probes + ${batteryRels.length} battery notes, ${chunks} chunks)`
       + ` | indexer ${JSON.stringify(service!.status().indexer)}`,
     )
   }, READY_WAIT_MS + SETTLE_BUDGET_MS)
@@ -2103,6 +2440,121 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
       await client.closeConnection().catch(() => undefined)
     }
   }, READY_WAIT_MS)
+
+  it('battery: the committed scratch label battery measured per gate variant (TASK-005 Part 1)', async () => {
+    // The committed label battery (batteryCases) runs over the gate-variant
+    // pages: token-query found/not-found, recall-of-planted, forbidden
+    // appearances, result counts, per mode. The token and word cases reuse
+    // the instrumented pass's captures; only the collision case needs one.
+    expect(scratchReports.length, 'the instrumented pass produced the production captures').toBe(2)
+    expect(batteryRels.length, 'the battery seed wrote the committed nine notes').toBe(9)
+    const address = service!.status().milvus.address
+    if (address === null) {
+      throw new Error(`the live service reported no milvus address (state ${service!.status().state})`)
+    }
+    const client = await readyMilvusClient(address)
+    try {
+      const rowCount = Number(assertOk(await client.count({ collection_name: MILVUS_COLLECTION }), 'count').data ?? 0)
+      const topK = SEARCH_DEFAULT_TOP_K
+      const collisionReport = await instrumentProbe({
+        client,
+        // The star-marked row is the first collision note: the pass prints
+        // its stored wake_keywords, which is the collision-shape evidence.
+        spec: {
+          label: 'collision',
+          query: BATTERY_COLLISION_QUERY,
+          rel: BATTERY_COLLISION_RELS[0] as string,
+          absolute: join(scratchVault, BATTERY_COLLISION_RELS[0] as string),
+        },
+        topK,
+        corpusRows: rowCount,
+      })
+
+      const reports = await runGateVariants({
+        client,
+        logPrefix: 'coined-token',
+        topK,
+        cases: [
+          ...scratchReports.map((report) => ({ spec: report.spec, report })),
+          { spec: collisionReport.spec, report: collisionReport },
+        ],
+      })
+
+      // PIN (mirror warrant, per case): the production-shape page must
+      // reproduce hybridSearch's own page or the battery counts a pipeline
+      // that is not the shipped one.
+      for (const report of reports) {
+        const source = [...scratchReports, collisionReport].find(
+          (candidate) => candidate.spec.label === report.spec.label,
+        )
+        if (source === undefined) {
+          throw new Error(`${report.spec.label}: no production capture backs this battery case`)
+        }
+        const production = outcomeOf(report, 'production')
+        expect(
+          production.page.map((row) => String(row[MILVUS_FIELDS.chunkId])),
+          `${report.spec.label}: the fuseRrfMirror battery page reproduces the shipped page (chunk_ids)`,
+        ).toEqual(source.productionPage.map((result) => String(result.chunk_id)))
+      }
+
+      // PIN (the labels' wake mechanics): the collision notes store no
+      // collision term in wake_keywords (the gate cannot admit them), the
+      // carriers store their probe term, and the wake control populates an
+      // unrelated vocabulary. These are corpus-shape contracts, not
+      // outcomes: the battery's expected/forbidden lists are only honest
+      // while they hold.
+      const tokenCarrierRels = batteryTokenRels(RUN_TOKEN)
+      const wordCarrierRels = batteryWordRels(RUN_WORD)
+      const storedByRel = new Map<string, string[]>()
+      for (const rel of [...BATTERY_COLLISION_RELS, BATTERY_WAKE_CONTROL_REL, ...tokenCarrierRels, ...wordCarrierRels]) {
+        storedByRel.set(rel, await storedWakeKeywords(client, rel))
+      }
+      for (const rel of BATTERY_COLLISION_RELS) {
+        const stored = storedByRel.get(rel) as string[]
+        expect(stored.length, `collision note ${rel} stores a wake vocabulary`).toBeGreaterThan(0)
+        for (const term of BATTERY_COLLISION_TERMS) {
+          expect(
+            stored.some((keyword) => keyword.toLowerCase() === term),
+            `collision note ${rel} must NOT wake-key the collision term ${term}`,
+          ).toBe(false)
+        }
+      }
+      const wakeControlStored = storedByRel.get(BATTERY_WAKE_CONTROL_REL) as string[]
+      expect(wakeControlStored.length, 'the wake-vocabulary control populated wake_keywords').toBeGreaterThan(0)
+      for (const term of [...BATTERY_COLLISION_TERMS, RUN_TOKEN, RUN_WORD]) {
+        expect(
+          wakeControlStored.some((keyword) => keyword.toLowerCase() === term.toLowerCase()),
+          `the wake control must not wake-key ${term}`,
+        ).toBe(false)
+      }
+      for (const rel of tokenCarrierRels) {
+        expect(
+          (storedByRel.get(rel) as string[]).some((keyword) => keyword.toLowerCase() === RUN_TOKEN),
+          `token carrier ${rel} wake-keys the run token`,
+        ).toBe(true)
+      }
+      for (const rel of wordCarrierRels) {
+        expect(
+          (storedByRel.get(rel) as string[]).some((keyword) => keyword.toLowerCase() === RUN_WORD),
+          `word carrier ${rel} wake-keys the coined word`,
+        ).toBe(true)
+      }
+
+      // PIN (the bypass predicate's reach on the battery's queries): the
+      // bare token fires it; the word and the collision query keep the gate.
+      expect((byLabel(reports, 'collision')).bypass, 'the collision query keeps the production gate').toBe(false)
+
+      printBatterySummary(
+        'coined-token',
+        `(scratch venue: ${DISTRACTOR_COUNT} distractors + 2 probes + ${batteryRels.length} battery notes, ${rowCount} rows;`
+        + ` sparse floor -score >= ${SPARSE_SEARCH_RADIUS}, fused floor ${FUSED_SCORE_FLOOR.toFixed(6)}, topK ${topK})`,
+        batteryCases(noteRel, wordRel),
+        reports,
+      )
+    } finally {
+      await client.closeConnection().catch(() => undefined)
+    }
+  }, READY_WAIT_MS)
 })
 
 // ---------------------------------------------------------------------------
@@ -2159,6 +2611,86 @@ const REPLAY_WORD = 'quibblesnort'
 /** ReplayRouteWidthCap bounds the two OFF-production views (their widened limit and ef) at production scale instead of requesting the whole collection: an explicit ceiling. It exceeds the current collection row count, so at this corpus the views stay exhaustive and the probe's raw scores are fully reportable (the row DUMPS are already capped at PRINT_ROW_LIMIT). */
 const REPLAY_ROUTE_WIDTH_CAP = 1_000
 
+/** REPLAY_GATE_VARIANTS is the TASK-005 A/B roster, production first (the same-session baseline every variant row compares against, per the TASK-005 measurement rules). */
+const REPLAY_GATE_VARIANTS = ['production', 'prefer-gated', 'token-bypass', 'prefer-gated-ungated-score'] as const
+type ReplayGateVariant = typeof REPLAY_GATE_VARIANTS[number]
+
+/** ReplayEvalVariantOut names one variant's artifact beside the TASK-003 baseline artifact (the production run is re-spawned IN THIS INVOCATION as the baseline row; venue drift between invocations is documented, so cross-stamp rows are never compared). */
+function replayEvalVariantOut(variant: string): string {
+  return join(REPLAY_PLAN_ROOT, `replay-eval-${REPLAY_STAMP}-${variant}.json`)
+}
+
+/** PrintGateVariantComparison prints the decision table: one row per variant, aggregates plus the two synthetic probe outcomes, each non-production row carrying its deltas against the same-session production row. */
+function printGateVariantComparison(artifacts: ReadonlyMap<ReplayGateVariant, EvalArtifact>): void {
+  console.log('\n=== [coined-token-replay] TASK-005 Part 2 A/B: 17 labeled queries per gate variant (same session, same collection, same shipped knobs; deltas are against the SAME-SESSION production row)')
+  console.log(
+    '    variant                       recall-of-labeled  forbidden  forbRate  P@k    returned  labelHits  token probe          word probe',
+  )
+  const base = artifacts.get('production')
+  if (base === undefined) {
+    throw new Error('the production variant never ran; there is no baseline row')
+  }
+  for (const [variant, artifact] of artifacts) {
+    const a = artifact.aggregates
+    const delta = (value: number, reference: number): string => {
+      const diff = value - reference
+      return diff === 0 ? '' : ` (${diff > 0 ? '+' : ''}${diff})`
+    }
+    const probeLine = (id: string): string => {
+      const probe = artifact.probes?.find((candidate) => candidate.id === id)
+      if (probe === undefined) {
+        return 'MISSING'
+      }
+      return probe.surfaced ? `YES rank ${probe.fusedPageRank ?? '?'}` : 'NO'
+    }
+    console.log(
+      `    ${variant.padEnd(28)}`
+      + `  ${`${a.relevantLabelHits}/${a.relevantLabels}${variant === 'production' ? '' : delta(a.relevantLabelHits, base.aggregates.relevantLabelHits)}`.padEnd(17)}`
+      + `  ${`${a.forbidden}${variant === 'production' ? '' : delta(a.forbidden, base.aggregates.forbidden)}`.padStart(5)}          `
+      + `  ${(a.forbiddenRate ?? Number.NaN).toFixed(3).padEnd(8)}`
+      + `  ${(a.precisionAtK ?? Number.NaN).toFixed(3).padEnd(7)}`
+      + `  ${String(a.returned).padStart(5)}      `
+      + `  ${String(a.relevantLabelHits).padStart(5)}      `
+      + `  ${probeLine('token-probe').padEnd(20)}`
+      + `  ${probeLine('word-probe')}`,
+    )
+  }
+}
+
+/** PrintGateVariantRowDiffs diffs one variant's returned pages against the production artifact per labeled query, printing every moved query's before/after pages, and returns the moved-query count. The prefer-gated-ungated-score aggregate delta is a COST number, so the row-level movement gets quoted, not just the aggregate. */
+function printGateVariantRowDiffs(base: EvalArtifact, variant: EvalArtifact, variantName: string): number {
+  let moved = 0
+  const lines: string[] = []
+  for (const baseQuery of base.queries) {
+    const variantQuery = variant.queries.find((candidate) => candidate.id === baseQuery.id)
+    if (variantQuery === undefined) {
+      lines.push(`    ${baseQuery.id}: MISSING from the variant artifact`)
+      moved += 1
+      continue
+    }
+    const basePaths = baseQuery.returned.map((row) => row.source_path)
+    const variantPaths = variantQuery.returned.map((row) => row.source_path)
+    const same = basePaths.length === variantPaths.length && basePaths.every((path, index) => path === variantPaths[index])
+    if (same) {
+      continue
+    }
+    moved += 1
+    lines.push(`    ${baseQuery.id}: production page ${basePaths.length} rows -> variant page ${variantPaths.length} rows`)
+    lines.push(`      production: ${basePaths.map((path, index) => `${index + 1}:${path.split('/').pop()}`).join(' | ')}`)
+    lines.push(`      variant   : ${variantPaths.map((path, index) => `${index + 1}:${path.split('/').pop()}`).join(' | ')}`)
+    const lost = basePaths.filter((path) => !variantPaths.includes(path))
+    const gained = variantPaths.filter((path) => !basePaths.includes(path))
+    if (lost.length > 0 || gained.length > 0) {
+      lines.push(`      lost [${lost.map((p) => p.split('/').pop()).join(', ') || 'none'}] gained [${gained.map((p) => p.split('/').pop()).join(', ') || 'none'}]`)
+    }
+  }
+  console.log(`\n=== [coined-token-replay] TASK-005 row diffs: production vs ${variantName} (${moved} moved queries)`)
+  for (const line of lines) {
+    console.log(line)
+  }
+  return moved
+}
+
 /** IsReplayEligible answers whether one source-relative path is a note the indexer's own walk could ever index: a .md file with no dot segment and a name isReservedNonIndexed does not reserve. The copy filter rides this rule so copied file count == expected settle count. */
 function isReplayEligible(rel: string): boolean {
   if (!rel.endsWith('.md')) {
@@ -2210,9 +2742,10 @@ function replayProbeNote(title: string, description: string, body: string): stri
   ].join('\n')
 }
 
-/** EvalArtifactRow is one returned row of an eval artifact, as far as the fidelity comparison reads it. */
+/** EvalArtifactRow is one returned row of an eval artifact, as far as the fidelity comparison and the TASK-005 row diffs read it. */
 interface EvalArtifactRow {
   source_path: string
+  score: number
 }
 
 interface EvalArtifactQuery {
@@ -2228,8 +2761,20 @@ interface EvalArtifactQuery {
   }
 }
 
+/** EvalArtifactProbe is one SYNTHETIC --probe row of a TASK-005 variant artifact. */
+interface EvalArtifactProbe {
+  id: string
+  expected: string
+  surfaced: boolean
+  fusedPageRank: number | null
+}
+
 interface EvalArtifact {
   server: { rowCount: number }
+  config?: {
+    gateVariant?: string
+    tokenBypassCoverage?: { queries: number, firing: number, firingQueryIds: readonly string[] }
+  }
   aggregates: {
     queries: number
     returned: number
@@ -2242,6 +2787,7 @@ interface EvalArtifact {
     forbiddenRate: number | null
   }
   queries: readonly EvalArtifactQuery[]
+  probes?: readonly EvalArtifactProbe[]
 }
 
 /** MissedLabelSet returns, per query id, the string relevant labels (no `*` prefix family) with no returned row at vault-relative path equality. Both artifacts store labels.relevant as plain strings and returned rows with source_path, so the comparison is data-only. */
@@ -2296,7 +2842,7 @@ function printFidelityComparison(replay: EvalArtifact, baseline: EvalArtifact): 
 
 const describeReplay = process.env.CBTOK_REPLAY === '0' ? describe.skip : describeLive
 
-describeReplay('live coined-token replay venue: production copy, probes, battery, and eval fidelity (PLAN-coined-token TASK-003, RUN_LIVE=1)', () => {
+describeReplay('live coined-token replay venue: production copy, probes, battery, eval fidelity, and the TASK-005 gate-variant A/B (PLAN-coined-token TASK-003/TASK-005, RUN_LIVE=1)', () => {
   let service: ObsidianMemService | null = null
   let launcherRef: MilvusLauncher | null = null
   let copiedRels: string[] = []
@@ -2305,6 +2851,8 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
   let wordRel = ''
   let entryCount = 0
   let collectionRows = 0
+  /** TASK-005: the Part B probe captures, reused so the bench-side gate-variant pass fuses the SAME production dispatches instead of re-running them. */
+  let replayProbeReports: ProbeReport[] = []
 
   beforeAll(async () => {
     if (!existsSync(join(REPLAY_SOURCE_VAULT, 'GLOBAL.md'))) {
@@ -2472,6 +3020,7 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
           unbandedWidthCap: REPLAY_ROUTE_WIDTH_CAP,
         },
       })
+      replayProbeReports = reports
 
       // The same dispatch-mechanics pins as the scratch pass, never outcome
       // pins: which stage kills the token is what this pass prints.
@@ -2506,6 +3055,63 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
       await client.closeConnection().catch(() => undefined)
     }
   }, READY_WAIT_MS + SETTLE_BUDGET_MS)
+
+  it('replay gate variants: the four dispatch shapes measured per probe on the production-parity corpus (TASK-005 Part 2, bench side)', async () => {
+    // The decision venue for candidate (a): the same runGateVariants entry
+    // point TASK-004 wired in the scratch venue, on the collection where the
+    // shipped stack demonstrably drops the token note. The two cases fuse the
+    // Part B production captures (never re-dispatched).
+    expect(replayProbeReports.length, 'the Part B battery produced the production captures').toBe(2)
+    const address = service!.status().milvus.address
+    if (address === null) {
+      throw new Error(`the replay service reported no milvus address (state ${service!.status().state})`)
+    }
+    const client = await readyMilvusClient(address)
+    try {
+      const topK = SEARCH_DEFAULT_TOP_K
+      const reports = await runGateVariants({
+        client,
+        logPrefix: 'coined-token-replay',
+        topK,
+        cases: replayProbeReports.map((report) => ({ spec: report.spec, report })),
+      })
+
+      // PIN (mirror warrant): on THIS collection too the bench's production
+      // shape must reproduce hybridSearch's own page row for row.
+      for (const report of reports) {
+        const source = replayProbeReports.find((candidate) => candidate.spec.label === report.spec.label)
+        if (source === undefined) {
+          throw new Error(`${report.spec.label}: no production capture backs this replay case`)
+        }
+        const production = outcomeOf(report, 'production')
+        expect(
+          production.page.map((row) => String(row[MILVUS_FIELDS.chunkId])),
+          `${report.spec.label}: the fuseRrfMirror replay page reproduces the shipped page (chunk_ids)`,
+        ).toEqual(source.productionPage.map((result) => String(result.chunk_id)))
+        expect(
+          production.page.map((row) => Number(row.score)),
+          `${report.spec.label}: the fuseRrfMirror replay page reproduces the shipped page (fused scores)`,
+        ).toEqual(source.productionPage.map((result) => result.score))
+        expect(production.denseRows, `${report.spec.label}: every mode fused the one dense capture`)
+          .toBe(outcomeOf(report, 'prefer-gated').denseRows)
+      }
+
+      // PIN (the bypass predicate's reach): token fires, word keeps.
+      for (const report of reports) {
+        const expr = (outcomeOf(report, 'token-bypass').legs[0] as VariantSparseLeg).expr ?? ''
+        if (SPARSE_WAKE_GATE_ENABLED) {
+          expect(
+            expr.includes(`ARRAY_CONTAINS_ANY(${MILVUS_FIELDS.wakeKeywords}`),
+            `${report.spec.label}: token-bypass ${report.bypass ? 'dropped' : 'kept'} the wake clause`,
+          ).toBe(!report.bypass)
+        }
+      }
+      expect((byLabel(reports, 'token')).bypass, 'the replay token case dispatches the gate-dropped shape').toBe(true)
+      expect((byLabel(reports, 'word')).bypass, 'the replay coined word keeps the production gate').toBe(false)
+    } finally {
+      await client.closeConnection().catch(() => undefined)
+    }
+  }, READY_WAIT_MS)
 
   it('replay fidelity: recall-eval at the shipped knobs vs the committed production winner (TASK-003 Part C)', async () => {
     const portFile = join(REPLAY_DB_DIR, PORT_FILE_NAME)
@@ -2550,4 +3156,84 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
       + ' corpus drift since 2026-11-13 is explained per-query in the findings doc',
     )
   }, 900_000)
+
+  it('replay A/B: the 17 labeled queries plus synthetic probes per gate variant on the same live server (TASK-005 Part 2, eval side)', async () => {
+    // One RUN_LIVE invocation, one server, one collection: four spawned
+    // recall-eval runs, ONE PER GATE VARIANT, each also carrying the two
+    // synthetic probe queries (--probe rows, never committed labels).
+    // Variants compare ONLY against the same-session production row.
+    const portFile = join(REPLAY_DB_DIR, PORT_FILE_NAME)
+    expect(existsSync(portFile), `the launcher wrote ${portFile}`).toBe(true)
+
+    const artifacts = new Map<ReplayGateVariant, EvalArtifact>()
+    for (const variant of REPLAY_GATE_VARIANTS) {
+      const out = replayEvalVariantOut(variant)
+      const spawned = spawnSync(process.execPath, ['scripts/eval/recall-eval.mjs',
+        '--mode', 'split-rrf',
+        '--wake-gate',
+        '--gate-variant', variant,
+        '--dense-radius', String(DENSE_SEARCH_RADIUS),
+        '--dense-range', String(DENSE_RANGE_MAX),
+        '--sparse-radius', String(SPARSE_SEARCH_RADIUS),
+        '--min-score', String(FUSED_SCORE_FLOOR),
+        '--vault-path', REPLAY_VAULT_DIR,
+        '--probe', `token-probe::${RUN_TOKEN}::${tokenRel}`,
+        '--probe', `word-probe::${REPLAY_WORD}::${wordRel}`,
+        '--out', out,
+      ], {
+        cwd: REPO_ROOT,
+        env: { ...process.env, MEMLITE_JSON: portFile },
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+        timeout: 600_000,
+      })
+      console.log(spawned.stdout)
+      if (spawned.stderr !== '') {
+        console.log(spawned.stderr)
+      }
+      expect(spawned.status, `recall-eval --gate-variant ${variant} exited ${spawned.status}`).toBe(0)
+      artifacts.set(variant, JSON.parse(readFileSync(out, 'utf8')) as EvalArtifact)
+    }
+
+    for (const [variant, artifact] of artifacts) {
+      expect(artifact.aggregates.queries, `${variant}: the 17 labeled queries ran whole`).toBe(17)
+      expect(artifact.aggregates.relevantLabels, `${variant}: the label set is static between the four runs`).toBe(22)
+      expect(artifact.probes?.length ?? 0, `${variant}: both synthetic probes rode the run`).toBe(2)
+      expect(artifact.config?.gateVariant, `${variant}: the artifact echoes its variant`).toBe(variant)
+    }
+
+    printGateVariantComparison(artifacts)
+
+    // PIN (same-shape determinism): the production --gate-variant row IS
+    // this invocation's Part C shape against the same untouched server, so
+    // its aggregates must reproduce Part C exactly (and the variant rows
+    // then differ from it by dispatch shape alone).
+    const production = artifacts.get('production') as EvalArtifact
+    const partC = JSON.parse(readFileSync(REPLAY_EVAL_OUT, 'utf8')) as EvalArtifact
+    expect(
+      production.aggregates,
+      'the production --gate-variant row reproduces this session\'s Part C aggregates',
+    ).toEqual(partC.aggregates)
+
+    // token-bypass COVERAGE on the labeled set: measured by the harness
+    // (its own local tokenShaped copy) and echoed in the artifact config.
+    const bypassArtifact = artifacts.get('token-bypass') as EvalArtifact
+    const coverage = bypassArtifact.config?.tokenBypassCoverage
+    expect(coverage, 'the token-bypass run echoed its labeled-query coverage').toBeDefined()
+    console.log(
+      `[coined-token-replay] TASK-005 token-bypass COVERAGE: the bypass predicate fired on `
+      + `${coverage?.firing} of ${coverage?.queries} labeled queries [${(coverage?.firingQueryIds ?? []).join(', ') || 'none'}]`,
+    )
+
+    // Row-level diffs per variant against the same-session production row:
+    // prefer-gated-ungated-score changes score provenance for EVERY gated
+    // dispatch, so its cost is quoted per moved query, not just aggregated.
+    const movedCounts = new Map<string, number>()
+    for (const variant of ['prefer-gated', 'token-bypass', 'prefer-gated-ungated-score'] as const) {
+      movedCounts.set(variant, printGateVariantRowDiffs(production, artifacts.get(variant) as EvalArtifact, variant))
+    }
+    for (const [variant, moved] of movedCounts) {
+      console.log(`[coined-token-replay] TASK-005 moved queries vs production: ${variant} = ${moved}`)
+    }
+  }, 2_700_000)
 })

@@ -40,6 +40,19 @@ against a distractor field at 0.82 to 0.83). The wake gate being blind to
 title/filename tokens died with the file-slug wake_keywords path (985be25 and
 the stored `wake_keywords` dumps: the gate is not blind; see section 6).
 
+NOTE on the replay row (amended by TASK-005 per the TASK-004 evidence): the
+rank 16 in the last row is ONE DRAW of a stochastic process, not the site of a
+deterministic cut. Six RUN_LIVE invocations on the same recipe (the row above
+plus five TASK-004 re-runs, each a fresh stamped token, copy, and re-index of
+the live vault) put the token's corpus-wide dense rank at 16, 5, 8, 2, 4, and 5
+of 278; it surfaced on the production page ONLY in the rank-2 draw (surfaced
+NO, NO, YES, NO, NO across the five TASK-004 stamps, NO in the TASK-003
+stamp). Meanwhile the gated sparse number repeated to six decimals across
+every invocation (0.191370) and the pre-gate number moved only with the
+token's own text (8.263155, 8.284202). The stable half is the sparse-route
+finding of section 5; the page-level absence is per-run HNSW-graph and corpus
+drift moving a knife-edge rank. Section 4 carries the restated verdict.
+
 The scratch corpus never reproduced the failure at any size. The replay of the
 production vault did reproduce it, and it is the first reproduction of the
 TASK-009 observation in the harness.
@@ -120,30 +133,53 @@ Outcome lines verbatim from the log:
 [coined-token-replay] word outcome: production page 2 rows | surfaced YES | dense raw 0.860324 at rank 1 (radius 0.78 exclusive) | sparse gated raw -0.192432 at rank 1 vs pre-gate raw -8.276816 at rank 1 (floor -score >= 4.75) | stored wake_keywords CONTAINS the probe term (26 stored)
 ```
 
-## 4. Verdict: the one stage where the token dies
+## 4. Verdict: the mechanism pair where the token dies
 
-At production parity the token dies at the dense route's 12-row dispatch
-window: the probe chunk scores 0.840491, which clears the 0.78 radius
-comfortably, but ranks 16th among the replay collection's 278 chunks, and the
-shipped dense request (`SEARCH_DEFAULT_TOP_K` 6 times `CANDIDATE_OVERSAMPLE` 2)
-admits only the top 12, so the token never reaches RRF fusion; the fused floor
-and the wake gate never get to floor it because it is already absent. The 15
-chunks that outrank it are ordinary vault prose whose e5-small geometry sits
-closer to the token query than the probe note itself does. The word control,
-identical note shape, lands dense rank 1 on the same corpus and surfaces at
-fused rank 1, so the divergence is real at production parity and it is a dense
-placement effect, not a scoring failure.
+Restated at TASK-005 on the TASK-004 six-invocation evidence. The original
+TASK-003 sentence ("the ONE stage is the dense dispatch window") over-stated
+the precision of the cut: the replay re-invocations show the token's
+corpus-wide dense rank MOVES per venue rebuild (16, 5, 8, 2, 4, 5 of 278;
+surfaced only at rank 2). What kills the token is the PAIR:
 
-This is the measured shape of the alternative attribution the TASK-003 body
-anticipated ("dense rank >= 3 inside the 12-row window floored by 1/62"), one
-stage earlier: the token is not even floored at fused rank 3 or later, it is
-excluded from fusion entirely at rank 16 of 278.
+(i) The gated sparse leg is inert for rare terms (section 5): the gate's
+filtered-subset BM25 rescore pins a unique term's relevancy near 0.19 against
+the 4.75 client floor, term-agnostic at every measured corpus. The candidate
+routes therefore collapse to one: recall of a unique-term note reduces to its
+single-route dense contribution.
 
-Honest scope of the token-versus-word claim: n equals 1 per side. That these
-two particular queries land at rank 16 and rank 1 is embedding geometry of the
-queries themselves against this corpus. Whether high entropy systematically
-predicts worse dense placement than a pronounceable rare word, or these two
-queries are just unlucky and lucky placements, is out of reach for one
+(ii) With the sparse leg floored, FUSED_SCORE_FLOOR 1/(k+2) = 1/62 admits only
+single-route dense ranks 1 and 2 (rank 3 contributes 1/63 = 0.015873, under
+the 0.016129 floor), so the fused floor acts as a silent dense-rank-2 cutoff.
+Where the dense route ranks the note THIS run decides the outcome: beyond the
+12-row dispatch window it never reaches fusion (the TASK-003 rank-16 draw,
+recorded here as the first reproduction of the TASK-009 observation, one draw
+of a stochastic process); inside the window at rank 3..12 it is fused and then
+silently floored; at ranks 1..2 it survives (the TASK-004 stamps' rank-2 draw,
+surfaced YES). Per-run HNSW-graph and corpus drift moves the rank, which makes
+the miss stochastic rather than deterministic.
+
+The original one-draw observation stands as recorded: at that invocation the
+probe chunk scored 0.840491, comfortably clearing the 0.78 radius, but ranked
+16th among the replay collection's 278 chunks, so the shipped dense request
+(`SEARCH_DEFAULT_TOP_K` 6 times `CANDIDATE_OVERSAMPLE` 2) never admitted it.
+The chunks that outranked it are ordinary vault prose whose e5-small geometry
+sits closer to the token query than the probe note itself. The word control,
+identical note shape, landed dense rank 1 and surfaced at fused rank 1 on the
+same corpus in every stamp, so the token-versus-word divergence is real at
+production parity and it is a dense placement effect, not a scoring failure.
+
+Measured together, the two TASK-003-anticipated shapes ("excluded from the
+12-row window" and "dense rank >= 3 inside the window floored by 1/62") are
+both live: they are the two halves of one mechanism pair, and which half a run
+lands in is per-invocation drift, not term geometry.
+
+Honest scope of the token-versus-word claim: n equals 1 per side, and the
+token's placement is a distribution, not a point. Across the six stamps the
+word control sat at dense rank 1 every time while six fresh high-entropy
+tokens drew ranks 2 to 16 and never rank 1, so on this corpus the drift is
+consistent with high entropy placing below the pronounceable word without
+reaching a fixed rank; whether high entropy systematically predicts worse
+dense placement, or these draws are just unlucky, stays out of reach of one
 instrumented pair and is not claimed here. Phase 2 (candidate (a)) and Phase 3
 (candidate (b)) therefore proceed on the corpus-scale-invariant shipped-behavior
 finding of section 5, which needs no token-versus-word divergence at all. What
@@ -172,7 +208,10 @@ the ungated score grows with corpus IDF mass and clears the 4.75 floor at every
 corpus of realistic size. The shipped BM25 route therefore contributes nothing
 for unique-term queries at production scale; everything rides the dense leg.
 That is the candidate (a) target, and it stands on its own without any
-token-versus-word divergence.
+token-versus-word divergence. It is mechanism (i) of the section 4 pair;
+mechanism (ii), the fused floor acting as a silent dense-rank-2 cutoff once
+the sparse leg is floored, is measured in the TASK-004 gate-variant dumps
+(fusion: rank 3 contributes 1/63 = 0.015873 under the 0.016129 floor).
 
 ## 6. Premise corrections
 
@@ -246,13 +285,168 @@ future eval run against this vault must either refresh the two stale
 
 ## 8. Candidate evaluations
 
-TASK-005 (candidate (a), wake-gate variants on the replay venue): placeholder.
-Measured values land here. The venue gives (a) something section 5 never could:
-a corpus where the shipped stack demonstrably drops the TASK-009-style token
-note, so a softened gate can be evaluated end to end (does the note resurface
-on the production page), not just by sparse-leg scores. Note the TASK-005
-hazard already written into its body: the ungated-variant expr-delete
-(spread-trap) mechanics from TASK-002, `withExpr` must delete the `expr` key.
+### (a) wake-gate dispatch variants — measured by TASK-005 (2026-11-15)
+
+One `RUN_LIVE=1 pnpm exec vitest run packages/service/tests/integration/coined-token-recall.live.test.ts`
+invocation, 12 passed, in-file `VITEST_EXIT=0`, RUN stamp 1794730202835
+(2026-11-15T08:10Z, 2026-11-15 00:10 PST). Token
+`cbtokmwhk0vdf1a1de4196d3fdv0khwm`, scratch word `zomblethorn`, replay word
+`quibblesnort`. Scratch corpus 150 distractors + 2 probes + 9 battery notes
+(551 rows); replay venue 181 copied notes + 2 probes = 183 entries, 281 rows
+(find-count 194 at snapshot; the live vault keeps drifting, see the Part C
+note below). All knobs are the shipped imports (0.78 / 4.75 / 1/62 / topK 6 /
+oversample 2); none restated.
+
+Reproduction status of THIS stamp's replay draw, stated first because it
+conditions every probe cell below: this is the seventh stamped rebuild of the
+section 1 note's stochastic process and the token note's production dense rank
+drew 2 here. The production page carried the probe at fused rank 2 with score
+exactly the 0.016129 floor, so this venue did not reproduce the absence for
+this invocation; the variant comparison therefore decides candidate (a) on the
+labeled corpus, the coverage number, and the row-level costs, and the probes
+report per-variant lift rather than rescue-from-absence.
+
+#### Part 1: scratch battery (committed label lists in the live test)
+
+Nine planted notes on the distractor seed lane: two token carriers, two word
+carriers (probe terms carried in FILENAME because wake extraction feeds
+wake_keywords from filename slugs and H2+ headers, not the H1 line), four
+collision notes (BM25 vocabulary in body prose only, never wake-keyed), one
+wake-vocabulary control. Wake-shape contracts pinned in-test (stored
+wake_keywords read back: collision notes store none of the query terms,
+carriers store their probe term). Corpus: 551 rows. Pages are the
+runGateVariants final pages (topK 6).
+
+| case | mode | page | planted-found | forbidden-rows | primary-found |
+| --- | --- | --- | --- | --- | --- |
+| token-query | production | 2 | 2/3 | 0 | YES |
+| token-query | prefer-gated | 2 | 2/3 | 0 | YES |
+| token-query | prefer-gated-ungated-score | 4 | 3/3 | 0 | YES |
+| token-query | token-bypass | 4 | 3/3 | 0 | YES |
+| word-query | production | 2 | 2/3 | 0 | NO |
+| word-query | prefer-gated | 2 | 2/3 | 0 | NO |
+| word-query | prefer-gated-ungated-score | 6 | 3/3 | 0 | YES |
+| word-query | token-bypass | 2 | 2/3 | 0 | NO |
+| collision-query | production | 2 | n/a (no designed answer) | 1 | n/a |
+| collision-query | prefer-gated | 3 | n/a | 2 | n/a |
+| collision-query | prefer-gated-ungated-score | 3 | n/a | 2 | n/a |
+| collision-query | token-bypass | 2 | n/a | 1 | n/a |
+
+Readings. Prefer-gated is again a ZERO DELTA for wake-keyed terms (the TASK-004
+mechanism: gate row set and term row set coincide, nothing appends), for token
+and word alike. Only the two score-provenance/shape changes lift planted recall
+2/3 to 3/3, and they do it for the WORD too, confirming the target is the gated
+score scale, not token shape. The collision row proves the gate's protective
+job at scratch scale: the production gated leg admits zero collision rows and
+only a dense-route collision row survives; the merged-leg variants feed the
+ungated collision matches and one more forbidden row lands on the page.
+Token-bypass equals production for the word and collision queries because its
+predicate does not fire (bypass pins: token TRUE, word FALSE, collision FALSE),
+and lifts the token page exactly as the ungated-score modes do.
+
+#### Part 2: replay-corpus per-variant A/B (Questionnaire A2, same session)
+
+Bench side first: `runGateVariants` over the two Part B probe captures on the
+replay collection (production mirrors hybridSearch's own page row for row,
+pinned):
+
+| case | mode | legs | cands | fed | floor | sparse rank | fused rank | fused score | page | surfaced |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| token | production | 1 | 4 | 0 | gated | - | 2 | 0.016129 | 2 | YES |
+| token | prefer-gated | 2 | 4 | 0 | gated | - | 2 | 0.016129 | 2 | YES |
+| token | prefer-gated-ungated-score | 2 | 4 | 4 | ungated | 1 | 1 | 0.032258 | 3 | YES |
+| token | token-bypass | 1 | 4 | 4 | gated | 1 | 1 | 0.032258 | 3 | YES (gate dropped) |
+| word | production | 1 | 4 | 0 | gated | - | 1 | 0.016393 | 2 | YES |
+| word | prefer-gated | 2 | 4 | 0 | gated | - | 1 | 0.016393 | 2 | YES |
+| word | prefer-gated-ungated-score | 2 | 4 | 4 | ungated | 1 | 1 | 0.032787 | 3 | YES |
+| word | token-bypass | 1 | 4 | 0 | gated | - | 1 | 0.016393 | 2 | YES |
+
+Eval side: four spawned runs of the extended `scripts/eval/recall-eval.mjs`
+against the same live replay server (`MEMLITE_JSON=<replay db>/.memlite.json`),
+identical shipped knobs, the 17 labeled queries, and this run's token and replay
+word as SYNTHETIC `--probe` rows (artifact `probes` array only; the committed
+label file untouched). One command per variant:
+
+```text
+node scripts/eval/recall-eval.mjs --mode split-rrf --wake-gate --gate-variant <VARIANT> \
+  --dense-radius 0.78 --dense-range 1 --sparse-radius 4.75 \
+  --min-score 0.016129032258064516 --vault-path /tmp/plan-coined-token/replay-vault-1794730202835 \
+  --probe token-probe::cbtokmwhk0vdf1a1de4196d3fdv0khwm::coined-token-recall-probe-cbtokmwhk0vdf1a1de4196d3fdv0khwm.md \
+  --probe word-probe::quibblesnort::coined-word-recall-probe-quibblesnort.md \
+  --out /tmp/plan-coined-token/replay-eval-1794730202835-<VARIANT>.json
+```
+
+The production row reproduced this session's Part C artifact aggregates
+exactly (pinned). Every non-production row compares ONLY to it:
+
+| variant | recall-of-labeled | forbidden (total) | forbidden-rate | P@k | returned rows | token probe | word probe | moved queries vs production |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| production | 13/22 | 6 | 0.085 | 0.296 | 71 | YES, fused page rank 2 | YES, rank 1 | baseline |
+| prefer-gated | 13/22 | 6 (0) | 0.067 | 0.236 | 89 (+18) | YES, rank 2 (0) | YES, rank 1 (0) | 11 |
+| token-bypass | 13/22 | 6 (0) | 0.085 | 0.296 | 71 (0) | YES, rank 1 (+1 place) | YES, rank 1 (0) | 0 |
+| prefer-gated-ungated-score | 13/22 | 6 (0) | 0.065 | 0.217 | 92 (+21) | YES, rank 1 (+1 place) | YES, rank 1 (0) | 13 |
+
+token-bypass COVERAGE on the labeled set: the bypass predicate fired on 0 of
+17 labeled queries. Implication stated plainly: token-bypass changes nothing
+for typical natural-language traffic (its whole effect is on token-shaped
+queries), and correspondingly zero labeled rows moved, zero forbidden rows
+entered or left, and the probe query that IS token-shaped improved from the
+0.016129 knife-edge rank 2 to a both-routes rank 1.
+
+prefer-gated-ungated-score's aggregate delta is candidate (a)'s real cost,
+quoted at row level (13 moved queries; labelHits stay 13/22 and forbidden stays
+6, but): `dream-plan-runs-actually` lost one of its three relevant
+`obsidian-mem-dream-run-agentoptions-...` rows (3 R rows to 2), and
+`machinae-combat-systems` lost one of its two relevant
+`typescript-simulation-style` rows (the aggregate relevant-row count drops 21
+to 20, the only variant that loses one); `milvus-irrelevant-context` gained a
+duplicate relevant row; the forbidden SET rotated on two queries at net zero
+(`lywa-glossary-synonyms` gained forbidden
+`guestwise/group-relationship-query-limitation.md`, `guestwise-ticket-type-form`
+lost forbidden `lywa/lywa-php-lint-tooling.md`) while 21 neutral/acceptable
+rows of dilution pushed P@k 0.296 to 0.217. `prefer-gated` shows the same
+shape at smaller magnitude (11 moved, +18 rows, the same forbidden rotation).
+
+#### Per-variant verdicts (measured at the shipped knobs, this evidence set)
+
+- **prefer-gated** (the spec'd shape): surfaces nothing new for wake-keyed
+  terms in either venue (zero probe delta), pays +18 replay rows of dilution
+  (P@k −0.060) and +1 scratch collision row, rotates the forbidden set at net
+  zero. No demonstrated end-to-end win; a measured cost. NOT a shipping
+  candidate on this evidence.
+- **token-bypass**: at parity on every labeled metric (byte-identical pages,
+  0 of 17 queries even fire the predicate); its lift is confined to
+  token-shaped queries, where it moves the token off the dense-rank-2
+  knife-edge to a both-routes fused rank 1 in both venues (0.016129 to
+  0.032258 on replay). Zero forbidden risk on measured natural-language
+  traffic precisely because it never fires there. The narrow shape does what
+  it claims; whether token-shaped queries are traffic worth serving is the
+  TASK-009 product question, not a measurement question.
+- **prefer-gated-ungated-score**: the strongest rescue (token AND word to rank
+  1 in both venues; the only variant lifting scratch planted recall 2/3 to 3/3
+  on both carrier pairs, because the rescue is on the score scale and
+  term-agnostic), and the most expensive: largest dilution (+21 rows, P@k
+  0.217), the only relevant-row loss (21 to 20), scratch collision forbidden
+  doubled. Changing score provenance for EVERY gated dispatch is a real,
+  measurable labeled cost.
+- **Scratch-versus-replay contradiction check**: none in direction. The one
+  scale difference worth naming: on scratch the merged-leg variants ADD a
+  forbidden collision row (1 to 2), while on the replay corpus they ROTATE the
+  forbidden set at net zero. Same mechanism (ungated sparse re-admits
+  collision-shape rows), different corpus density outcome. And the section 1
+  amendment's stochasticity is now measured directly: this stamp's production
+  row surfaced the token this venue had killed in TASK-003.
+- **Standing rule (unchanged by any of the above)**: any shipped gate-SHAPE
+  change still owes its own production dispatch-parity knob re-sweep as a
+  separate follow-up. No knob was touched here; this table is measured at
+  unchanged 0.78 / 4.75 / 1/62.
+
+Part C fidelity re-measured in this invocation against the committed
+2026-11-13 baseline: missed-label sets now DIFFER (baseline total missed 7,
+replay 9; 15-of-17 era over): two further queries drifted as the live vault
+kept moving after the baseline snapshot. This does not touch the A/B above
+(all comparisons are same-session same-server), but the committed baseline is
+aging: a label refresh belongs to the parent, not to this task.
 
 TASK-007 (candidate (b), token extraction into wake_keywords on the replay
 venue): placeholder. Measured values land here. Section 6 scopes (b) to

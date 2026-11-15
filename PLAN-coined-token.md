@@ -67,7 +67,7 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 ### Phase 2 — candidate (a): wake-gate softening
 
 - [x] [TASK-004-prototype-gate-variants](docs/PLAN-coined-token-TASK-004-prototype-gate-variants.md)
-- [ ] [TASK-005-measure-gate-variants](docs/PLAN-coined-token-TASK-005-measure-gate-variants.md)
+- [x] [TASK-005-measure-gate-variants](docs/PLAN-coined-token-TASK-005-measure-gate-variants.md)
 
 ### Phase 3 — candidate (b): high-entropy wake keywords
 
@@ -95,6 +95,52 @@ home; findings land in `docs/research/coined-token-recall-findings.md`.
 
 ## Inserted-task log
 
+- TASK-005 RESULT (2026-11-15, one RUN_LIVE invocation, 12 passed, in-file
+  VITEST_EXIT=0, stamp 1794730202835): candidate (a) measured at unchanged
+  knobs; both tables and the per-variant verdicts land in
+  `docs/research/coined-token-recall-findings.md` §8(a). The eval harness grew
+  `--gate-variant production|prefer-gated|token-bypass|prefer-gated-ungated-score`
+  and repeatable SYNTHETIC `--probe id::query::expected-rel` rows (outside the
+  labeled aggregates, never in the committed label file; default runs stay
+  byte-identical); the ungated legs carry NO expr key at all (the TASK-002b
+  hazard honored in the eval's own dispatch copy; its tokenShaped is a local
+  deliberate copy of the bench predicate). The bench grew the Part 1 scratch
+  battery (nine planted notes on the seed lane: 2 token carriers, 2 word
+  carriers, 4 collision notes, 1 wake-vocabulary control; committed label lists;
+  wake-shape contracts pinned from stored wake_keywords; carrier probe terms
+  must ride FILENAMES because wake extraction feeds filename slugs and H2+
+  headers only, never the H1 line, measured the hard way by the first run).
+  Measured (scratch 551 rows; replay 183 entries 281 rows, this stamp's replay
+  draw placed the token production-fused rank 2 AT the 0.016129 floor, so the
+  venue drew a SURFACE this time, section 1's stochastic-process note): replay
+  A/B same-session, production 13/22 forb 6 P@k 0.296 returned 71;
+  prefer-gated 13/22 forb 6 P@k 0.236 returned 89, 11 moved queries;
+  token-bypass byte-identical on the labeled set (COVERAGE 0 of 17 labeled
+  queries fire the predicate, 0 moved queries; token probe lifted fused rank
+  2 to 1, 0.016129 to 0.032258); prefer-gated-ungated-score 13/22 forb 6 P@k
+  0.217 returned 92, 13 moved queries, the only variant losing a relevant row
+  (21 to 20: dream-plan-runs-actually and machinae-combat-systems each lose a
+  duplicate relevant row, lywa forbidden set rotates at net zero). Scratch
+  battery: prefer-gated zero-delta for wake-keyed terms (2/3 planted, collision
+  forbidden 1 unchanged from production); the score-provenance and bypass
+  shapes lift planted recall 2/3 to 3/3 for token AND word (term-agnostic,
+  score-scale target confirmed); collision forbidden 1 to 2 under merged legs.
+  Verdicts in the findings doc: prefer-gated no win measurable; token-bypass
+  zero effect on natural-language traffic, its whole effect on token-shaped
+  queries; ungated-score strongest rescue, real labeled cost. The findings doc's
+  §1 note and §4 verdict were amended first per the parent adjudication: the
+  TASK-003 rank-16 line is one draw of a stochastic process (dense ranks 16, 5,
+  8, 2, 4, 5, 2 across seven stamps), the mechanism is the PAIR gated-leg
+  inertness plus the 1/62 silent dense-rank-2 cutoff. Standing rule restated in
+  §8(a): any shipped gate-shape change still owes its own production
+  dispatch-parity knob re-sweep (deferred follow-up; no knob touched). Gates:
+  live single-file RUN_LIVE 12 passed VITEST_EXIT=0 in-file; pnpm build tree
+  clean; offline tier green; pnpm lint green; live file type-clean through the
+  throwaway tsconfig.testscheck recipe (deleted after); prek green.
+  Part C fidelity re-measured this session: missed-label sets now DIFFER
+  (baseline 7 vs replay 9 missed), two further queries drifted from the aging
+  2026-11-13 committed baseline; same-session A/B unaffected; a label refresh
+  is parent work.
 - TASK-004 COMPLETE (2026-11-15, live bench, one RUN_LIVE invocation, 9
   passed): the gate-softening variants run as a duplicated dispatch inside
   `packages/service/tests/integration/coined-token-recall.live.test.ts`

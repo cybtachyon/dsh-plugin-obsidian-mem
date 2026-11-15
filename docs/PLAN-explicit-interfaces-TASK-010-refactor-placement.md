@@ -14,5 +14,17 @@ Then address and resolve each risk.
 Waiver precedent: docs/research commits and byte-carrier lib emits are not
 smell subjects. Record each adjudication in the findings doc.
 
+Parent conventions for this review (as of 2026-11-15):
+- docs/research/interface-explicitness-findings.md is the TASK-001 baseline
+  snapshot and carries no landing annotations; the commits carry the landing
+  record. Review the commits against the adjudication table, not for drift
+  against the snapshot's declaration-site rows.
+- TASK-004 intentionally reduced the ui barrel's public surface (the seven
+  host shapes plus ObsidianMemRouteScope now come from ui/src/host.ts; zero
+  importers broke, suite green). Treat as a deliberate boundary-file move
+  under A2, not a regression, unless a card or test expects the barrel home.
+- The ui trailing barrel row re-exporting service-owned ObsidianMemStatus is
+  TASK-006's owned repoint (findings section 6); do not double-fix it here.
+
 DoD: adjudications recorded; any resolved risk committed (src + lib); gates
 green.

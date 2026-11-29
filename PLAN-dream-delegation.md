@@ -120,7 +120,7 @@ See the Questionnaire section below for the recorded answers.
 
 ### Phase 1: Host-boundary contracts
 
- - [ ] [TASK-001-presets-gateway-mirror](docs/PLAN-dream-delegation-TASK-001-presets-gateway-mirror.md)
+ - [x] [TASK-001-presets-gateway-mirror](docs/PLAN-dream-delegation-TASK-001-presets-gateway-mirror.md)
  - [ ] [TASK-002-preset-identity-and-definition](docs/PLAN-dream-delegation-TASK-002-preset-identity-and-definition.md)
 
 ### Phase 2: Launch composition

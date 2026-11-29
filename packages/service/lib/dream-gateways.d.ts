@@ -1,12 +1,13 @@
 /**
  * DreamGateways is the dream boundary file: the local structural mirrors of
  * the external host objects the dreaming engine reaches only through
- * reflection (`ctx.get('agents')`, `ctx.get('agentDefaultModel')`) and
- * through the live agent objects those services hand back. The owners are
- * host cordis/dsh services, never typed and never imported (PLAN TASK-031
- * canon), so these mirrors live in this dedicated file beside the cast
- * sites' contract, per the A2 host-boundary pattern
- * (PLAN-explicit-interfaces TASK-004; precedent: packages/tools/src/host.ts).
+ * reflection (`ctx.get('agents')`, `ctx.get('agentDefaultModel')`,
+ * `ctx.get('agentPresets')`) and through the live agent objects those
+ * services hand back. The owners are host cordis/dsh services, never typed
+ * and never imported (PLAN TASK-031 canon), so these mirrors live in this
+ * dedicated file beside the cast sites' contract, per the A2 host-boundary
+ * pattern (PLAN-explicit-interfaces TASK-004; precedent:
+ * packages/tools/src/host.ts).
  * The reflection casts ride single-type assertions in service.ts: the host
  * objects answer these shapes structurally at runtime.
  * @module dsh-plugin-obsidian-mem/service/dream-gateways
@@ -68,6 +69,45 @@ export interface DreamAgentsGateway {
  */
 export interface DreamDefaultModelGateway {
     currentSelection(): DreamAgentRoute;
+}
+/**
+ * DreamAgentPresetDefinition is the local structural mirror of the host
+ * `PresetDefinition` the `agentPresets` registry accepts (installed
+ * `@deepseek-ai/dsh-agent-preset-registry` 0.2.1-alpha.3,
+ * lib/types/definition.d.ts): identity and display fields plus the child
+ * Cordis plugin rows the HOST loader resolves. The host row widens
+ * `EntryOptions` (loader `config` is `any`, plus optional `group`,
+ * `disabled`, `inject` members); this mirror keeps only the members a
+ * declaring plugin actually sends, so the plugin never speaks the loader's
+ * full vocabulary. PLAN-dream-delegation TASK-001.
+ */
+export interface DreamAgentPresetDefinition {
+    id: string;
+    name?: string;
+    description?: string;
+    order?: number;
+    plugins: readonly {
+        id?: string;
+        name: string;
+        config?: Record<string, unknown>;
+    }[];
+}
+/**
+ * DreamAgentPresetsGateway is the reflection-gateway slice of the host
+ * `agentPresets` service (`AgentPresetRegistry`, never typed;
+ * PLAN-dream-delegation TASK-001). Host-side evidence, 0.2.1-alpha.3:
+ * `register(definition)` is the declaring-plugin seam, registering and
+ * eagerly activating a preset declaration and answering an async
+ * unregister disposer the declaring plugin owns; `mount(ctx, id)` binds an
+ * unpublished Agent to the current preset revision and runs inside the
+ * `agents.create` `setup` callback, the exact pattern
+ * `dsh-api-session-controller.composeAgent` uses, so its context parameter
+ * rides the `DreamAgentPromptScope` mirror above. Both answers are
+ * `unknown`: the dream launcher consumes settlement, not return values.
+ */
+export interface DreamAgentPresetsGateway {
+    register(definition: DreamAgentPresetDefinition): Promise<() => unknown>;
+    mount(agentCtx: DreamAgentPromptScope, id: string): Promise<unknown>;
 }
 /** The host agent handle `agents.create` resolves; a live object mirror. */
 export interface DreamAgentHandle {

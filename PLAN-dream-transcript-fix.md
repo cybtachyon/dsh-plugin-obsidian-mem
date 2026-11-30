@@ -127,7 +127,7 @@ corrupted on disk, and prove the fix on a live run.
 ### Phase 3: repair the transcripts already on disk
 
  - [x] [TASK-005-repair-script-dry-run](docs/PLAN-dream-transcript-fix-TASK-005-repair-script-dry-run.md)
- - [ ] [TASK-006-apply-repair-and-validate](docs/PLAN-dream-transcript-fix-TASK-006-apply-repair-and-validate.md)
+ - [x] [TASK-006-apply-repair-and-validate](docs/PLAN-dream-transcript-fix-TASK-006-apply-repair-and-validate.md)
 
 ### Phase 4: gates and runtime proof
 

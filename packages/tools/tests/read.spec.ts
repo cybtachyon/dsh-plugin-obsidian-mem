@@ -29,6 +29,8 @@ const noteText = serializeNote({
     created: '2026-01-05',
     updated: '2026-01-05',
     read_count: 2,
+    // The ninth modelled key (TASK-009): the read render must carry it.
+    aliases: ['Topic alt', 'Scenario hook'],
   },
   body: noteBody,
 })
@@ -97,6 +99,9 @@ describe('memory_read execution', () => {
     // Frontmatter renders as the first part of the verbatim text.
     expect(value.content).toContain("index_title: 'Topic: Scenario'")
     expect(value.content).toContain('read_count: 2')
+    // The modelled aliases reach the read output through serializeNote.
+    expect(value.content).toContain('aliases:')
+    expect(value.content).toContain('- Topic alt')
     expect(value.content).toContain('Body line three.')
     expect(matchesOutput(createReadTool(service), value)).toEqual([])
   })

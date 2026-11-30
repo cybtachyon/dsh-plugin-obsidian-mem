@@ -116,13 +116,15 @@ describe('memory_search definition shape', () => {
 describe('memory_write definition shape', () => {
   const definition: ToolDefinition = createWriteTool(fakeSeam())
 
-  it('carries the write timeout and the five required frontmatter parameters', () => {
+  it('carries the write timeout, the five required frontmatter parameters, and the optional aliases', () => {
     expect(definition.timeoutMs).toBe(WRITE_TIMEOUT_MS)
     expect(WRITE_TIMEOUT_MS).toBe(10_000)
     expect(definition.parameters.required)
       .toEqual(['path', 'index_title', 'index_description', 'type', 'contents'])
+    // aliases is the optional ninth-key parameter (TASK-009): a string array.
     expect(Object.keys(definition.parameters.properties ?? {}))
-      .toEqual(['path', 'index_title', 'index_description', 'type', 'contents', 'archive'])
+      .toEqual(['path', 'index_title', 'index_description', 'type', 'contents', 'archive', 'aliases'])
+    expect(definition.parameters.properties?.aliases).toMatchObject({ type: 'array' })
   })
 
   it('states the critical constraints in the description once', () => {

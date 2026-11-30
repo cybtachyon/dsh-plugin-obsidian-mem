@@ -61,7 +61,7 @@ export interface AuditedNote {
     indexed: boolean;
     /** `[[wikilink]] targets in the body (core wikilinkTargets); [] when the body was never read. */
     linkTargets: string[];
-    /** Frontmatter `aliases` strings (the Obsidian alias convention); [] when absent or unread. */
+    /** Modelled frontmatter `aliases` (the Obsidian alias convention), read from the parsed meta; [] when absent or unread. */
     aliases: string[];
 }
 /** One vault's stat facts. */

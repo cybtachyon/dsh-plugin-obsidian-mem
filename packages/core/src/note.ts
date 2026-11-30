@@ -31,7 +31,8 @@ export interface Note {
  * index_title follows the "Topic: Scenario" discipline; index_description
  * is the recall hook that decides whether to open the note; type is a named
  * scope or a project slug; archive retires the note from search defaults
- * and reindexing; read stats (last_read_at, read_count) drive dreaming.
+ * and reindexing; read stats (last_read_at, read_count) drive dreaming;
+ * aliases are the Obsidian alias convention, the note's alternative names.
  */
 export interface NoteMeta {
   index_title: string
@@ -45,6 +46,8 @@ export interface NoteMeta {
   /** ISO 8601 date of the last recall read; absent when never read. */
   last_read_at?: string
   read_count: number
+  /** Obsidian aliases (alternative note names); absent when the note carries none. */
+  aliases?: string[]
 }
 
 /** Soft ceiling for index_description; longer text warns, never errors. */
@@ -99,6 +102,7 @@ export function parseNote(text: string): Note {
   const data = (parsed.data ?? {}) as Record<string, unknown>
 
   const lastReadAt = stampOf(data['last_read_at'])
+  const aliases = aliasesOf(data['aliases'])
   const meta: NoteMeta = {
     index_title: textOf(data['index_title']),
     index_description: textOf(data['index_description']),
@@ -108,6 +112,7 @@ export function parseNote(text: string): Note {
     updated: stampOf(data['updated']),
     ...(lastReadAt === '' ? {} : { last_read_at: lastReadAt }),
     read_count: countOf(data['read_count']),
+    ...(aliases === undefined ? {} : { aliases }),
   }
   return { meta, body: parsed.content, raw: data }
 }
@@ -122,6 +127,7 @@ export const NOTE_FRONTMATTER_KEYS: readonly string[] = [
   'updated',
   'last_read_at',
   'read_count',
+  'aliases',
 ]
 
 // The modelled frontmatter block in its one stable key order, shared by
@@ -137,6 +143,7 @@ function orderedMeta(meta: NoteMeta): Record<string, unknown> {
     ...(meta.updated === '' ? {} : { updated: meta.updated }),
     ...(meta.last_read_at ? { last_read_at: meta.last_read_at } : {}),
     read_count: meta.read_count,
+    ...(meta.aliases === undefined || meta.aliases.length === 0 ? {} : { aliases: meta.aliases }),
   }
 }
 
@@ -150,9 +157,10 @@ function normalizedBody(body: string): string {
 /**
  * serializeNote renders {meta, body} back to note text: frontmatter keys in
  * one stable order (index_title, index_description, type, archive, created,
- * updated, last_read_at, read_count), CRLF collapsed to LF, body ending in
- * exactly one newline. Optional timestamps are omitted when empty, so a
- * re-serialize of untouched content is byte-identical. It renders the
+ * updated, last_read_at, read_count, aliases), CRLF collapsed to LF, body
+ * ending in exactly one newline. Optional timestamps and `aliases` are
+ * omitted when empty, so a re-serialize of untouched content is
+ * byte-identical. It renders the
  * modelled keys only; a rewrite of an authored note must use
  * serializeNoteWithRaw to keep the keys it does not model.
  */
@@ -231,6 +239,11 @@ export function validateMeta(meta: Partial<NoteMeta>): MetaValidation {
   }
   if (meta.last_read_at !== undefined && !isIsoStamp(meta.last_read_at)) {
     errors.push(`last_read_at must be a valid ISO 8601 date, got "${meta.last_read_at}"`)
+  }
+  if (meta.aliases !== undefined
+    && (!Array.isArray(meta.aliases)
+      || meta.aliases.some((alias) => typeof alias !== 'string' || alias.trim() === ''))) {
+    errors.push('aliases must be an array of non-empty strings')
   }
 
   return { errors, warnings }
@@ -417,6 +430,24 @@ function countOf(value: unknown): number {
     }
   }
   return 0
+}
+
+/**
+ * aliasesOf normalizes the frontmatter `aliases` value to a trimmed string
+ * list. Obsidian accepts a bare scalar or a YAML list; non-strings and
+ * blanks are dropped, and an empty result is `undefined` (absent), so an
+ * untouched note without aliases re-serializes byte-identically.
+ */
+function aliasesOf(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) {
+    return undefined
+  }
+  const list = Array.isArray(value) ? value : [value]
+  const aliases = list
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '')
+  return aliases.length === 0 ? undefined : aliases
 }
 
 // Shape first, then calendar: Date.parse rolls impossible days like

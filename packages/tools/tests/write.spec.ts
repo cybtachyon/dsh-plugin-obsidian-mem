@@ -187,6 +187,17 @@ describe('memory_write guards', () => {
     expect(matchesOutput(createWriteTool(service), value)).toEqual([])
     expect(service.writeRequests).toEqual([])
   })
+
+  it('refuses malformed aliases instead of silently dropping them (TASK-009)', async () => {
+    const notAList = await write({ path: join(sharedRoot, 'a.md'), aliases: 'Alias One' })
+    expect(notAList.kind).toBe('invalid_meta')
+    if (notAList.kind !== 'invalid_meta') return
+    expect(notAList.errors.join('\n')).toContain('aliases')
+
+    const blankEntry = await write({ path: join(sharedRoot, 'b.md'), aliases: ['ok', '  '] })
+    expect(blankEntry.kind).toBe('invalid_meta')
+    expect(service.writeRequests).toEqual([])
+  })
 })
 
 describe('memory_write success paths', () => {
@@ -209,6 +220,8 @@ describe('memory_write success paths', () => {
     expect(note.meta.created).toBe(localToday())
     expect(note.meta.updated).toBe(localToday())
     expect(note.meta.read_count).toBe(0)
+    // A new note starts with no aliases (TASK-009).
+    expect(note.meta.aliases).toBeUndefined()
     expect(note.body).toContain('How to apply:')
   })
 
@@ -314,6 +327,39 @@ describe('memory_write success paths', () => {
     })
     expect(value.kind).toBe('written')
     expect(onDisk(existingPath).meta.archive).toBe(false)
+  })
+
+  it('authors aliases when given and preserves them when omitted (TASK-009)', async () => {
+    // Given: the value is authored, each entry trimmed.
+    const written = await write({ path: join(sharedRoot, 'aliased.md'), aliases: [' Friday deploys ', 'release-checks'] })
+    expect(written.kind).toBe('written')
+    if (written.kind !== 'written') return
+    expect(onDisk(written.path).meta.aliases).toEqual(['Friday deploys', 'release-checks'])
+
+    // Omitted on an update: a body-only rewrite keeps the stored list.
+    seedReadRecord(written.path)
+    const kept = await write({
+      path: written.path,
+      index_title: 'Deploys: Friday releases',
+      index_description: 'Open before any Friday deploy: refreshed hook.',
+      type: 'global',
+      contents: 'Steps refreshed.\n\nWhy: last incident.\nHow to apply: run both checks.',
+    })
+    expect(kept.kind).toBe('written')
+    expect(onDisk(written.path).meta.aliases).toEqual(['Friday deploys', 'release-checks'])
+
+    // Given again: the value re-authors, and the empty list clears the key.
+    seedReadRecord(written.path)
+    const cleared = await write({
+      path: written.path,
+      index_title: 'Deploys: Friday releases',
+      index_description: 'Open before any Friday deploy: refreshed hook.',
+      type: 'global',
+      aliases: [],
+      contents: 'Steps refreshed.\n\nWhy: last incident.\nHow to apply: run both checks.',
+    })
+    expect(cleared.kind).toBe('written')
+    expect(onDisk(written.path).meta.aliases).toBeUndefined()
   })
 
   it('returns discipline warnings without rejecting the note', async () => {

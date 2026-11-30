@@ -255,22 +255,12 @@ function readNote(vault, abs, fileKeys, fs) {
             malformed: null,
             meta: note.meta,
             linkTargets: wikilinkTargets(note.body),
-            aliases: noteAliases(note.raw?.['aliases']),
+            aliases: note.meta.aliases ?? [],
         };
     }
     catch (error) {
         return { ...base, flaggedNotRead: false, malformed: quoted(describeError(error)), meta: null, linkTargets: [], aliases: [] };
     }
-}
-// noteAliases normalizes the frontmatter `aliases` value to a string list.
-// Obsidian accepts a bare scalar or a YAML list; anything else contributes
-// no alias. Trimmed, empties dropped.
-function noteAliases(value) {
-    const list = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
-    return list
-        .filter((entry) => typeof entry === 'string')
-        .map((entry) => entry.trim())
-        .filter((entry) => entry !== '');
 }
 function toRel(vaultPath, abs) {
     const rel = abs.startsWith(vaultPath) ? abs.slice(vaultPath.length) : abs;

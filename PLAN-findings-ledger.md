@@ -96,7 +96,7 @@ refused) and its commit per F entry.
 ### Phase C: config and format boundaries
 
  - [x] [TASK-008-f5-budgets-positive-integer](docs/PLAN-findings-ledger-TASK-008-f5-budgets-positive-integer.md)
- - [ ] [TASK-009-f6-model-aliases-key](docs/PLAN-findings-ledger-TASK-009-f6-model-aliases-key.md)
+ - [x] [TASK-009-f6-model-aliases-key](docs/PLAN-findings-ledger-TASK-009-f6-model-aliases-key.md)
  - [ ] [TASK-010-f7-note-root-directory](docs/PLAN-findings-ledger-TASK-010-f7-note-root-directory.md)
 
 ### Phase D: intents write boundary

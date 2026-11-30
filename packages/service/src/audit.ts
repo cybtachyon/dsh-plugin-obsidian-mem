@@ -102,7 +102,7 @@ export interface AuditedNote {
   indexed: boolean
   /** `[[wikilink]] targets in the body (core wikilinkTargets); [] when the body was never read. */
   linkTargets: string[]
-  /** Frontmatter `aliases` strings (the Obsidian alias convention); [] when absent or unread. */
+  /** Modelled frontmatter `aliases` (the Obsidian alias convention), read from the parsed meta; [] when absent or unread. */
   aliases: string[]
 }
 
@@ -540,22 +540,11 @@ function readNote(vault: VaultEntry, abs: string, fileKeys: Set<string>, fs: Aud
       malformed: null,
       meta: note.meta,
       linkTargets: wikilinkTargets(note.body),
-      aliases: noteAliases(note.raw?.['aliases']),
+      aliases: note.meta.aliases ?? [],
     }
   } catch (error: unknown) {
     return { ...base, flaggedNotRead: false, malformed: quoted(describeError(error)), meta: null, linkTargets: [], aliases: [] }
   }
-}
-
-// noteAliases normalizes the frontmatter `aliases` value to a string list.
-// Obsidian accepts a bare scalar or a YAML list; anything else contributes
-// no alias. Trimmed, empties dropped.
-function noteAliases(value: unknown): string[] {
-  const list = Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
-  return list
-    .filter((entry): entry is string => typeof entry === 'string')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== '')
 }
 
 function toRel(vaultPath: string, abs: string): string {

@@ -148,6 +148,25 @@ describe('parseNote', () => {
     expect(note.meta.read_count).toBe(0)
     expect(note.meta.type).toBe('global')
   })
+
+  it('normalizes the Obsidian aliases shapes into a trimmed string list (TASK-009)', () => {
+    // A bare scalar and a YAML list are both authored spellings Obsidian
+    // accepts; items are trimmed and empties/non-strings are parse-dropped.
+    expect(parseNote('---\naliases: Alias One\n---\nb\n').meta.aliases).toEqual(['Alias One'])
+    const list = parseNote([
+      '---', 'type: global', 'aliases:', "  - ' First '", '  - Second', '  - ""', '  - 42', '---', 'b', '',
+    ].join('\n'))
+    expect(list.meta.aliases).toEqual(['First', 'Second'])
+
+    // A wholly malformed value contributes no alias instead of a hostile one.
+    expect(parseNote('---\naliases: 42\n---\nb\n').meta.aliases).toBeUndefined()
+
+    // An empty value is an absent key: re-serializing an untouched note must
+    // not resurrect an empty aliases line, or byte-identity breaks.
+    const empty = parseNote('---\naliases: []\n---\nb\n')
+    expect(empty.meta.aliases).toBeUndefined()
+    expect(serializeNote(empty)).not.toContain('aliases')
+  })
 })
 
 describe('serializeNote', () => {
@@ -157,9 +176,22 @@ describe('serializeNote', () => {
       body: '# Writing style\n',
     })
 
+    // The render above carries no aliases: the optional key is simply
+    // absent (the omitted-when-empty half of the TASK-009 contract).
     expect(frontmatterKeys(text)).toEqual([
       'index_title', 'index_description', 'type', 'archive',
       'created', 'updated', 'last_read_at', 'read_count',
+    ])
+
+    // With aliases the key holds the stable trailing slot after read_count;
+    // the trailing '- ' entries are the block-list items, not keys.
+    const withAliases = serializeNote({
+      meta: { ...baseMeta(), last_read_at: '2026-11-10', aliases: ['Alias One'] },
+      body: '# Writing style\n',
+    })
+    expect(frontmatterKeys(withAliases).slice(0, 9)).toEqual([
+      'index_title', 'index_description', 'type', 'archive',
+      'created', 'updated', 'last_read_at', 'read_count', 'aliases',
     ])
   })
 
@@ -191,6 +223,19 @@ describe('serializeNote', () => {
     expect(serializeNote(parseNote(once))).toBe(once)
     expect(parseNote(once).meta).toEqual(note.meta)
     expect(parseNote(once).body).toBe(note.body)
+  })
+
+  it('round-trips a note carrying aliases with no drift (TASK-009)', () => {
+    const note: Note = {
+      meta: { ...baseMeta(), aliases: ['Alias One', 'alias two'] },
+      body: '# Writing style\n\nWhy: alternative names.\n\nHow to apply: link by alias.\n',
+    }
+
+    const once = serializeNote(note)
+    expect(once).toContain('aliases:')
+    expect(serializeNote(parseNote(once))).toBe(once)
+    expect(parseNote(once).meta).toEqual(note.meta)
+    expect(parseNote(once).meta.aliases).toEqual(['Alias One', 'alias two'])
   })
 })
 
@@ -259,6 +304,20 @@ describe('validateMeta', () => {
       .toMatch(/read_count/)
     expect(validateMeta({ ...baseMeta(), archive: 'yes' as unknown as boolean }).errors.join())
       .toMatch(/archive/)
+  })
+
+  it('accepts clean alias lists and rejects malformed shapes (TASK-009)', () => {
+    // No hard requirement: none (absent) and the empty list both pass.
+    expect(validateMeta(baseMeta()).errors).toEqual([])
+    expect(validateMeta(baseMeta({ aliases: [] })).errors).toEqual([])
+    expect(validateMeta(baseMeta({ aliases: ['Alias One', 'alias two'] })).errors).toEqual([])
+
+    expect(validateMeta(baseMeta({ aliases: 'Alias One' as unknown as string[] })).errors.join())
+      .toMatch(/aliases/)
+    expect(validateMeta(baseMeta({ aliases: ['ok', '   '] })).errors.join())
+      .toMatch(/aliases/)
+    expect(validateMeta(baseMeta({ aliases: ['ok', 42 as unknown as string] })).errors.join())
+      .toMatch(/aliases/)
   })
 })
 
@@ -488,10 +547,12 @@ body
   it('renders the modelled keys in the serializeNote order first', () => {
     const raw = { keywords: 'k', index_title: 'IGNORED', archive: true }
     const text = serializeNoteWithRaw(
-      { meta: baseMeta({ index_title: 'Real', last_read_at: '2026-11-03' }), body: 'x' },
+      { meta: baseMeta({ index_title: 'Real', last_read_at: '2026-11-03', aliases: ['Real alias'] }), body: 'x' },
       raw,
     )
     const keys = frontmatterKeys(text)
+    // aliases renders its block-list entry line right after its key, and
+    // the un-modelled keyword rides after the whole modelled block.
     expect(keys).toEqual([
       'index_title',
       'index_description',
@@ -501,11 +562,39 @@ body
       'updated',
       'last_read_at',
       'read_count',
+      'aliases',
+      '- Real alias',
       'keywords',
     ])
-    expect(keys).toEqual([...NOTE_FRONTMATTER_KEYS, 'keywords'])
+    // The exact-model-list pin: the modelled prefix is NOTE_FRONTMATTER_KEYS
+    // in its one order, aliases the ninth key (TASK-009).
+    expect(keys.slice(0, NOTE_FRONTMATTER_KEYS.length)).toEqual([...NOTE_FRONTMATTER_KEYS])
     expect(text).toContain('index_title: Real')
     expect(text).not.toContain('IGNORED')
+  })
+
+  it('renders an aliases value once, from the model, not the raw copy (TASK-009)', () => {
+    // parseNote keeps the key in raw too; the serializer must not let the
+    // raw copy duplicate or replace the modelled rendering.
+    const note = parseNote([
+      '---',
+      'index_title: T',
+      'type: global',
+      'read_count: 1',
+      'aliases:',
+      '  - Alias A',
+      '---',
+      'body',
+      '',
+    ].join('\n'))
+    const rewritten = serializeNoteWithRaw(
+      { meta: { ...note.meta, index_title: 'T2' }, body: note.body },
+      note.raw,
+    )
+    expect(rewritten.match(/^aliases:/gm)).toHaveLength(1)
+    const roundTrip = parseNote(rewritten)
+    expect(roundTrip.meta.aliases).toEqual(['Alias A'])
+    expect(roundTrip.meta.index_title).toBe('T2')
   })
 
   it('equals serializeNote when there is no raw or no extras', () => {

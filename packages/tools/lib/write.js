@@ -30,7 +30,7 @@ import { defineMemoryTool, makePresentCall, noticeHeader, withNotice } from './t
  * call also bounds core provisioning. Index and git settle after return. */
 export const WRITE_TIMEOUT_MS = 10_000;
 /** The description the model sees for `memory_write`. */
-export const WRITE_DESCRIPTION = 'Create or update one memory note in a shared vault (the vault root is the note root). Updating an existing file requires a prior memory_read of that exact path in this session; a path not on disk yet is written without one, and its filename is derived from index_title (the path you pass supplies the directory). Notes in read-only vaults are refused. The note is written atomically and confirmed on disk; indexing and the git commit settle asynchronously afterwards. The result reports the final absolute path and any discipline warnings.';
+export const WRITE_DESCRIPTION = 'Create or update one memory note in a shared vault (the vault root is the note root). Updating an existing file requires a prior memory_read of that exact path in this session; a path not on disk yet is written without one, and its filename is derived from index_title (the path you pass supplies the directory). Notes in read-only vaults are refused. The note is written atomically and confirmed on disk; indexing and the git commit settle asynchronously afterwards. The result reports the final absolute path and any discipline warnings. The note\'s Obsidian aliases are modelled frontmatter: author them with the aliases parameter.';
 /** Parameter schema; every pairing and naming rule lives on its parameter. */
 export const WRITE_PARAMETERS = {
     type: 'object',
@@ -60,6 +60,11 @@ export const WRITE_PARAMETERS = {
         archive: {
             type: 'boolean',
             description: 'Set true to retire the note from search defaults. Omitted: an existing note keeps its current archive state, a new note starts unarchived.',
+        },
+        aliases: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Obsidian aliases for the note: alternative names it should resolve from. Given: they author the modelled aliases frontmatter key (an empty array clears it). Omitted: an existing note keeps its current aliases, a new note starts without aliases.',
         },
     },
 };
@@ -235,6 +240,18 @@ export async function executeWrite(service, args) {
         }
         existingMeta = parseNote(current).meta;
     }
+    // Aliases (TASK-009): a given value authors the key (trimmed); a
+    // present-but-malformed one reaches validateMeta's shape rule verbatim
+    // instead of a silent drop. An omitted one preserves the existing note's
+    // list from the staleness guard's parse (one read, no second), and a new
+    // note starts with none.
+    const aliasesParam = raw['aliases'] ?? null;
+    const authoredAliases = Array.isArray(aliasesParam)
+        && aliasesParam.every((entry) => typeof entry === 'string')
+        ? aliasesParam.map((entry) => entry.trim())
+        : undefined;
+    const aliases = authoredAliases
+        ?? (aliasesParam === null ? existingMeta?.aliases : aliasesParam);
     // Guard 6: frontmatter contract. Errors refuse; discipline nudges ride
     // along on the success value. applyWrite additionally hard-throws on
     // validateMeta errors; this guard stays the invalid_meta value channel.
@@ -248,6 +265,7 @@ export async function executeWrite(service, args) {
         updated: today,
         ...(existingMeta?.last_read_at === undefined ? {} : { last_read_at: existingMeta.last_read_at }),
         read_count: existingMeta?.read_count ?? 0,
+        ...(aliases === undefined ? {} : { aliases }),
     };
     const validation = validateMeta(meta);
     if (validation.errors.length > 0) {

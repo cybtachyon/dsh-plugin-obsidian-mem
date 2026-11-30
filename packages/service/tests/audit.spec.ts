@@ -603,12 +603,10 @@ describe('runStoreAudit: note bloat classes', () => {
 })
 
 describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
-  // linkedNote: a note whose body carries one `[[target]]` per entry. The
-  // raw record carries un-modelled frontmatter (aliases).
-  function linkedNote(targets: string[], over: Partial<NoteMeta> = {}, raw?: Record<string, unknown>): string {
+  // linkedNote: a note whose body carries one `[[target]]` per entry.
+  function linkedNote(targets: string[], over: Partial<NoteMeta> = {}): string {
     return serializeNoteWithRaw(
       { meta: meta(over), body: `${targets.map((target) => `[[${target}]]`).join(' and ')}.\n` },
-      raw,
     )
   }
 
@@ -637,9 +635,10 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
     expect(report.ok).toBe(true)
   })
 
-  it('resolves alias links through the target note\'s frontmatter aliases', async () => {
+  it('resolves alias links through the modelled aliases of the target note (TASK-009)', async () => {
     const fs = linkFs({
-      '/v/gamma.md': linkedNote([], { index_title: 'Gamma: aliased' }, { aliases: ['Alfy', 'Gammish'] }),
+      // aliases arrives through NoteMeta now, not a second raw parse.
+      '/v/gamma.md': linkedNote([], { index_title: 'Gamma: aliased', aliases: ['Alfy', 'Gammish'] }),
       '/v/delta.md': linkedNote(['Alfy', 'Gammish']),
     })
     const report = await run({ fs, vaults: [vault('/v')] })

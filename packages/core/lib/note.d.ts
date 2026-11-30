@@ -26,7 +26,8 @@ export interface Note {
  * index_title follows the "Topic: Scenario" discipline; index_description
  * is the recall hook that decides whether to open the note; type is a named
  * scope or a project slug; archive retires the note from search defaults
- * and reindexing; read stats (last_read_at, read_count) drive dreaming.
+ * and reindexing; read stats (last_read_at, read_count) drive dreaming;
+ * aliases are the Obsidian alias convention, the note's alternative names.
  */
 export interface NoteMeta {
     index_title: string;
@@ -40,6 +41,8 @@ export interface NoteMeta {
     /** ISO 8601 date of the last recall read; absent when never read. */
     last_read_at?: string;
     read_count: number;
+    /** Obsidian aliases (alternative note names); absent when the note carries none. */
+    aliases?: string[];
 }
 /** Soft ceiling for index_description; longer text warns, never errors. */
 export declare const MAX_INDEX_DESCRIPTION_CHARS = 120;
@@ -64,9 +67,10 @@ export declare const NOTE_FRONTMATTER_KEYS: readonly string[];
 /**
  * serializeNote renders {meta, body} back to note text: frontmatter keys in
  * one stable order (index_title, index_description, type, archive, created,
- * updated, last_read_at, read_count), CRLF collapsed to LF, body ending in
- * exactly one newline. Optional timestamps are omitted when empty, so a
- * re-serialize of untouched content is byte-identical. It renders the
+ * updated, last_read_at, read_count, aliases), CRLF collapsed to LF, body
+ * ending in exactly one newline. Optional timestamps and `aliases` are
+ * omitted when empty, so a re-serialize of untouched content is
+ * byte-identical. It renders the
  * modelled keys only; a rewrite of an authored note must use
  * serializeNoteWithRaw to keep the keys it does not model.
  */

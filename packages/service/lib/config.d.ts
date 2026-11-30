@@ -87,6 +87,7 @@ export interface ObsidianMemConfig {
     budgets?: {
         turnStartRecallTokens?: number;
         globalMemoryTokens?: number;
+        recallSpendTokens?: number;
         readSections?: number;
         readSectionTokens?: number;
         searchTopK?: number;
@@ -127,6 +128,7 @@ export interface ObsidianMemResolvedConfig {
     budgets: {
         turnStartRecallTokens: number;
         globalMemoryTokens: number;
+        recallSpendTokens: number;
         readSections: number;
         readSectionTokens: number;
         searchTopK: number;
@@ -199,6 +201,7 @@ export interface CardEditableConfig {
     budgets: {
         turnStartRecallTokens: number;
         globalMemoryTokens: number;
+        recallSpendTokens: number;
         readSections: number;
         readSectionTokens: number;
         searchTopK: number;
@@ -231,6 +234,7 @@ export type CardEditablePartial = {
 export declare const DEFAULT_BUDGETS: {
     readonly turnStartRecallTokens: 1200;
     readonly globalMemoryTokens: 2860;
+    readonly recallSpendTokens: 40000;
     readonly readSections: 2;
     readonly readSectionTokens: 350;
     readonly searchTopK: 6;

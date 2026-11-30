@@ -216,6 +216,7 @@ export function baseStatus(overrides: Partial<ObsidianMemStatus> = {}): Obsidian
     budgets: {
       turnStartRecallTokens: 600,
       globalMemoryTokens: 20_000,
+      recallSpendTokens: 40_000,
       readSections: 4,
       readSectionTokens: 250,
       searchTopK: 6,
@@ -241,6 +242,7 @@ export function baseCardSettings(): CardSettingsView {
       budgets: {
         turnStartRecallTokens: 600,
         globalMemoryTokens: 20_000,
+        recallSpendTokens: 40_000,
         readSections: 4,
         readSectionTokens: 250,
         searchTopK: 6,

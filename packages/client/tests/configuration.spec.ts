@@ -188,6 +188,7 @@ describe('whitelist and field table', () => {
       CONFIG_FIELDS.find((field) => field.path === path)?.placeholder
     expect(placeholder('budgets.turnStartRecallTokens')).toBe(String(DEFAULT_BUDGETS.turnStartRecallTokens))
     expect(placeholder('budgets.globalMemoryTokens')).toBe(String(DEFAULT_BUDGETS.globalMemoryTokens))
+    expect(placeholder('budgets.recallSpendTokens')).toBe(String(DEFAULT_BUDGETS.recallSpendTokens))
     expect(placeholder('budgets.readSections')).toBe(String(DEFAULT_BUDGETS.readSections))
     expect(placeholder('budgets.readSectionTokens')).toBe(String(DEFAULT_BUDGETS.readSectionTokens))
     expect(placeholder('budgets.searchTopK')).toBe(String(DEFAULT_BUDGETS.searchTopK))

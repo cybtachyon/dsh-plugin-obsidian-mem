@@ -659,6 +659,14 @@ var CONFIG_FIELDS = [
     placeholder: "2860"
   },
   {
+    path: "budgets.recallSpendTokens",
+    group: "Recall budgets",
+    label: "Recall spend tokens",
+    kind: "number",
+    tooltip: "Token ceiling for every recall token injected across all four recall paths until a dream run or restart zeroes it",
+    placeholder: "40000"
+  },
+  {
     path: "budgets.readSections",
     group: "Recall budgets",
     label: "Read sections",

@@ -94,7 +94,7 @@ each commit. Additional rules specific to this plan:
 
  - [x] [TASK-001-measure-seed-confirm](docs/PLAN-budget-split-TASK-001-measure-seed-confirm.md)
  - [x] [TASK-002-constants-two-budgets](docs/PLAN-budget-split-TASK-002-constants-two-budgets.md)
- - [ ] [TASK-003-config-knob](docs/PLAN-budget-split-TASK-003-config-knob.md)
+ - [x] [TASK-003-config-knob](docs/PLAN-budget-split-TASK-003-config-knob.md)
  - [ ] [TASK-004-core-budget-contract](docs/PLAN-budget-split-TASK-004-core-budget-contract.md)
 
 ### Phase 2: Events (counters, windows, gates)

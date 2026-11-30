@@ -30,6 +30,7 @@ import {
   modelCacheDir,
   RECALL_READ_MAX_SECTIONS,
   RECALL_READ_SECTION_TOKENS,
+  RECALL_SPEND_TOKENS,
   RECALL_TURN_START_TOKENS,
   resolveGlobalFile,
   SEARCH_DEFAULT_TOP_K,
@@ -115,6 +116,7 @@ export interface ObsidianMemConfig {
   budgets?: {
     turnStartRecallTokens?: number
     globalMemoryTokens?: number
+    recallSpendTokens?: number
     readSections?: number
     readSectionTokens?: number
     searchTopK?: number
@@ -142,6 +144,7 @@ export interface ObsidianMemResolvedConfig {
   budgets: {
     turnStartRecallTokens: number
     globalMemoryTokens: number
+    recallSpendTokens: number
     readSections: number
     readSectionTokens: number
     searchTopK: number
@@ -199,6 +202,7 @@ export const CARD_SETTINGS_KEYS: readonly string[] = [
   'milvus.dbPath',
   'budgets.turnStartRecallTokens',
   'budgets.globalMemoryTokens',
+  'budgets.recallSpendTokens',
   'budgets.readSections',
   'budgets.readSectionTokens',
   'budgets.searchTopK',
@@ -226,6 +230,7 @@ export interface CardEditableConfig {
   budgets: {
     turnStartRecallTokens: number
     globalMemoryTokens: number
+    recallSpendTokens: number
     readSections: number
     readSectionTokens: number
     searchTopK: number
@@ -259,6 +264,7 @@ const VAULT_ENTRY_KEYS = ['path', 'mode', 'globalFile'] as const
 export const DEFAULT_BUDGETS = {
   turnStartRecallTokens: RECALL_TURN_START_TOKENS,
   globalMemoryTokens: GLOBAL_MEMORY_TOKENS,
+  recallSpendTokens: RECALL_SPEND_TOKENS,
   readSections: RECALL_READ_MAX_SECTIONS,
   readSectionTokens: RECALL_READ_SECTION_TOKENS,
   searchTopK: SEARCH_DEFAULT_TOP_K,

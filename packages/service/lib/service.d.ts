@@ -259,6 +259,7 @@ export interface MemoryEventsService {
         budgets: {
             turnStartRecallTokens: number;
             globalMemoryTokens: number;
+            recallSpendTokens: number;
             readSections: number;
             readSectionTokens: number;
             searchTopK: number;

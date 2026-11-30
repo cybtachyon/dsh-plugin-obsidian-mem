@@ -186,6 +186,20 @@ describe('settings.json card overrides (TASK-002)', () => {
     expect(service.config.model).toEqual(expectedConfig({}).model)
   })
 
+  it('propagates budgets.recallSpendTokens from the row, beaten by a card override', () => {
+    const row: ObsidianMemConfig = { budgets: { recallSpendTokens: 12_345 } }
+    const mounted = harness({ config: row })
+    expect(mounted.service.config.budgets.recallSpendTokens).toBe(12_345)
+    // A row that sets only this leaf keeps the shipped sibling defaults.
+    expect(mounted.service.config.budgets.turnStartRecallTokens)
+      .toBe(DEFAULT_BUDGETS.turnStartRecallTokens)
+    const overridden = harness({
+      config: row,
+      settings: record({ budgets: { recallSpendTokens: 7_777 } }),
+    })
+    expect(overridden.service.config.budgets.recallSpendTokens).toBe(7_777)
+  })
+
   it('loads settings.json from the fixed core stateDir even when the row moves dbPath', () => {
     const row: ObsidianMemConfig = { milvus: { dbPath: '/custom/db' } }
     const { service } = harness({
@@ -279,6 +293,7 @@ describe('settings.json card overrides (TASK-002)', () => {
       'budgets.globalMemoryTokens',
       'budgets.readSectionTokens',
       'budgets.readSections',
+      'budgets.recallSpendTokens',
       'budgets.searchTopK',
       'budgets.thinkShotsPerTurn',
       'budgets.turnStartRecallTokens',

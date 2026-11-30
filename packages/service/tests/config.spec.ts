@@ -111,11 +111,12 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
   })
 
   it('truncates fractional budget numbers to integers', () => {
-    const result = validate({ budgets: { searchTopK: 5.9, readSections: 2.2 } })
+    const result = validate({ budgets: { searchTopK: 5.9, readSections: 2.2, recallSpendTokens: 30_000.5 } })
 
     const resolved = (result as { value: ResolvedObsidianMemConfig }).value
     expect(resolved.budgets.searchTopK).toBe(5)
     expect(resolved.budgets.readSections).toBe(2)
+    expect(resolved.budgets.recallSpendTokens).toBe(30_000)
   })
 
   it('keeps mounted git values and truncates churnWindowCommits like the budgets', () => {
@@ -187,6 +188,7 @@ describe('validateObsidianMemConfig: rejection table', () => {
     ['milvus.address not a string', { milvus: { address: 42 } }, ['milvus.address']],
     ['budgets not an object', { budgets: 10 }, ['budgets']],
     ['budget not a positive number', { budgets: { searchTopK: -1 } }, ['budgets.searchTopK']],
+    ['budget recallSpendTokens not a positive number', { budgets: { recallSpendTokens: 0 } }, ['budgets.recallSpendTokens']],
     ['llm not an object', { llm: true }, ['llm']],
     ['llm.enabled not a boolean', { llm: { enabled: 'yes' } }, ['llm.enabled']],
     ['llm.model not a string', { llm: { model: 7 } }, ['llm.model']],

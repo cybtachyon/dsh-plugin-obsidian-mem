@@ -14,7 +14,7 @@
  * @module dsh-plugin-obsidian-mem/service/config
  */
 import { isAbsolute, join, resolve } from 'node:path';
-import { dbDir, DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, DEFAULT_MODEL_ID, DREAM_NEAR_DUPLICATE_THRESHOLD, GLOBAL_MEMORY_TOKENS, isVaultMode, isVectorDim, MILVUS_SCALAR_MAX_LENGTHS, modelCacheDir, RECALL_READ_MAX_SECTIONS, RECALL_READ_SECTION_TOKENS, RECALL_TURN_START_TOKENS, resolveGlobalFile, SEARCH_DEFAULT_TOP_K, TRANSFORMERS_PIPELINE_OPTIONS, VAULT_MODE_SHARED, VAULT_MODES, VECTOR_DIM_DEFAULT, VECTOR_DIM_LOSSY, } from '../../core/lib/index.js';
+import { dbDir, DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, DEFAULT_MODEL_ID, DREAM_NEAR_DUPLICATE_THRESHOLD, GLOBAL_MEMORY_TOKENS, isVaultMode, isVectorDim, MILVUS_SCALAR_MAX_LENGTHS, modelCacheDir, RECALL_READ_MAX_SECTIONS, RECALL_READ_SECTION_TOKENS, RECALL_SPEND_TOKENS, RECALL_TURN_START_TOKENS, resolveGlobalFile, SEARCH_DEFAULT_TOP_K, TRANSFORMERS_PIPELINE_OPTIONS, VAULT_MODE_SHARED, VAULT_MODES, VECTOR_DIM_DEFAULT, VECTOR_DIM_LOSSY, } from '../../core/lib/index.js';
 /** G13: cold uvx on an empty cache can exceed 400 s (1.3 GB wheels). */
 export const DEFAULT_READINESS_TIMEOUT_MS = 600_000;
 /**
@@ -39,6 +39,7 @@ export const CARD_SETTINGS_KEYS = [
     'milvus.dbPath',
     'budgets.turnStartRecallTokens',
     'budgets.globalMemoryTokens',
+    'budgets.recallSpendTokens',
     'budgets.readSections',
     'budgets.readSectionTokens',
     'budgets.searchTopK',
@@ -61,6 +62,7 @@ const VAULT_ENTRY_KEYS = ['path', 'mode', 'globalFile'];
 export const DEFAULT_BUDGETS = {
     turnStartRecallTokens: RECALL_TURN_START_TOKENS,
     globalMemoryTokens: GLOBAL_MEMORY_TOKENS,
+    recallSpendTokens: RECALL_SPEND_TOKENS,
     readSections: RECALL_READ_MAX_SECTIONS,
     readSectionTokens: RECALL_READ_SECTION_TOKENS,
     searchTopK: SEARCH_DEFAULT_TOP_K,

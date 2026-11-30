@@ -1538,6 +1538,9 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(status.defaultVaultPath).toBe(DEFAULT_VAULT)
     expect(status.indexer).toEqual({ indexed: 3, pending: 0, errors: 0, llmErrors: 0 })
     expect(status.vectorDim).toBe(VECTOR_DIM_DEFAULT)
+    // status().budgets spreads the resolved group: the new Budget A knob
+    // must ride it out to the card without any extra wiring.
+    expect(status.budgets.recallSpendTokens).toBe(DEFAULT_BUDGETS.recallSpendTokens)
   })
 
   it('globalMemoryIndex reports the configured budget with zero use until wired', () => {

@@ -72,7 +72,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
 ## Task index
 
 ### Phase A: LLM pass config path
- - [ ] [TASK-001-llm-apikey-sentinel](docs/PLAN-honest-signals-TASK-001-llm-apikey-sentinel.md)
+ - [x] [TASK-001-llm-apikey-sentinel](docs/PLAN-honest-signals-TASK-001-llm-apikey-sentinel.md)
  - [ ] [TASK-002-llm-timeout-knob](docs/PLAN-honest-signals-TASK-002-llm-timeout-knob.md)
  - [ ] [TASK-003-llm-reindex-verify](docs/PLAN-honest-signals-TASK-003-llm-reindex-verify.md)
  - [ ] [TASK-004-refactor-phase-a](docs/PLAN-honest-signals-TASK-004-refactor-phase-a.md)

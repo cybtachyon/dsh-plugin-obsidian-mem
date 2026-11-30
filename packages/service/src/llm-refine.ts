@@ -26,8 +26,14 @@ export interface LlmRefineConfig {
   /** OpenAI-compatible base URL; the pass POSTs `<baseUrl>/chat/completions`. */
   baseUrl: string
   model: string
-  /** Env var NAME holding the bearer key; unset means no auth header. */
-  apiKeyEnv?: string
+  /**
+   * Env var NAME holding the bearer key. `''` names no env var, so the pass
+   * stays inert: refine returns base with 0 calls and 0 failures. Omission
+   * is the no-auth shape (the POST carries no authorization header),
+   * reserved for programmatic use; the resolved service config always
+   * passes a string, so omission is not a reachable production shape.
+   */
+  apiKeyEnv: string
 }
 
 /** Fetch-slice the LLM pass calls; tests inject a fake, Node 22 fetch fits. */
@@ -76,7 +82,8 @@ export class LlmRefiner {
   private failureCount = 0
 
   constructor(options: LlmRefinerOptions = {}) {
-    this.config = options.config ?? { enabled: false, baseUrl: '', model: '' }
+    this.config = options.config
+      ?? { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' }
     // The production call seam defaults here, like env and log below: the
     // service mounts the indexer with config only, and a pass that waited
     // for someone to hand it a fetch silently never ran (found 2026-11-13
@@ -117,8 +124,13 @@ export class LlmRefiner {
     if (!this.config.enabled || fetchImpl === null || this.circuitOpen) {
       return base
     }
-    const apiKey = this.config.apiKeyEnv !== undefined ? this.env[this.config.apiKeyEnv] : ''
-    if (this.config.apiKeyEnv !== undefined && (apiKey === undefined || apiKey === '')) {
+    // The type requires a name; the reserved no-auth shape omits it, so
+    // this widened read resolves both runtime shapes without lying.
+    const envName: string | undefined = this.config.apiKeyEnv
+    const apiKey = envName === undefined ? '' : (this.env[envName] ?? '')
+    // '' names no env var (the resolved config's default sentinel) and a
+    // named var that is unset or empty answers the same way: stay inert.
+    if (envName !== undefined && apiKey === '') {
       return base
     }
 
@@ -159,7 +171,7 @@ export class LlmRefiner {
   private async fetchReply(
     fetchImpl: LlmFetch,
     chunkText: string,
-    apiKey: string | undefined,
+    apiKey: string,
   ): Promise<unknown> {
     const response = await fetchImpl(
       `${this.config.baseUrl.replace(/\/+$/, '')}/chat/completions`,
@@ -167,7 +179,7 @@ export class LlmRefiner {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          ...(apiKey !== undefined && apiKey !== '' ? { authorization: `Bearer ${apiKey}` } : {}),
+          ...(apiKey !== '' ? { authorization: `Bearer ${apiKey}` } : {}),
         },
         body: JSON.stringify({
           model: this.config.model,

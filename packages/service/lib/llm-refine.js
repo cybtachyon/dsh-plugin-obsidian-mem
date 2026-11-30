@@ -35,7 +35,8 @@ export class LlmRefiner {
     circuitOpen = false;
     failureCount = 0;
     constructor(options = {}) {
-        this.config = options.config ?? { enabled: false, baseUrl: '', model: '' };
+        this.config = options.config
+            ?? { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' };
         // The production call seam defaults here, like env and log below: the
         // service mounts the indexer with config only, and a pass that waited
         // for someone to hand it a fetch silently never ran (found 2026-11-13
@@ -73,8 +74,13 @@ export class LlmRefiner {
         if (!this.config.enabled || fetchImpl === null || this.circuitOpen) {
             return base;
         }
-        const apiKey = this.config.apiKeyEnv !== undefined ? this.env[this.config.apiKeyEnv] : '';
-        if (this.config.apiKeyEnv !== undefined && (apiKey === undefined || apiKey === '')) {
+        // The type requires a name; the reserved no-auth shape omits it, so
+        // this widened read resolves both runtime shapes without lying.
+        const envName = this.config.apiKeyEnv;
+        const apiKey = envName === undefined ? '' : (this.env[envName] ?? '');
+        // '' names no env var (the resolved config's default sentinel) and a
+        // named var that is unset or empty answers the same way: stay inert.
+        if (envName !== undefined && apiKey === '') {
             return base;
         }
         try {
@@ -111,7 +117,7 @@ export class LlmRefiner {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
-                ...(apiKey !== undefined && apiKey !== '' ? { authorization: `Bearer ${apiKey}` } : {}),
+                ...(apiKey !== '' ? { authorization: `Bearer ${apiKey}` } : {}),
             },
             body: JSON.stringify({
                 model: this.config.model,

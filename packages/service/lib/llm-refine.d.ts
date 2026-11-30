@@ -21,8 +21,14 @@ export interface LlmRefineConfig {
     /** OpenAI-compatible base URL; the pass POSTs `<baseUrl>/chat/completions`. */
     baseUrl: string;
     model: string;
-    /** Env var NAME holding the bearer key; unset means no auth header. */
-    apiKeyEnv?: string;
+    /**
+     * Env var NAME holding the bearer key. `''` names no env var, so the pass
+     * stays inert: refine returns base with 0 calls and 0 failures. Omission
+     * is the no-auth shape (the POST carries no authorization header),
+     * reserved for programmatic use; the resolved service config always
+     * passes a string, so omission is not a reachable production shape.
+     */
+    apiKeyEnv: string;
 }
 /** Fetch-slice the LLM pass calls; tests inject a fake, Node 22 fetch fits. */
 export type LlmFetch = (url: string, init: {

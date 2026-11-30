@@ -22,6 +22,7 @@ import type {
   IndexDirEntry,
   IndexerFs,
   LlmFetch,
+  LlmRefineConfig,
   WatchFactory,
   WatchListener,
 } from '../src/indexer.ts'
@@ -182,7 +183,7 @@ function makeFixture(overrides: {
   embedder?: Embedder
   watchFactory?: WatchFactory
   writerOptions?: StubWriterOptions
-  llm?: { enabled: boolean; baseUrl: string; model: string; apiKeyEnv?: string }
+  llm?: { enabled: boolean; baseUrl: string; model: string; apiKeyEnv: string }
   fetch?: LlmFetch
   env?: Record<string, string | undefined>
 } = {}): IndexerFixture {
@@ -508,9 +509,6 @@ describe('watcher triggers', () => {
 
 describe('LLM refinement', () => {
   const llmConfig = { enabled: true, baseUrl: 'https://llm.test/v1/', model: 'gpt-test', apiKeyEnv: 'MEM_LLM_KEY' }
-  // llmNoApiKey: the row with apiKeyEnv absent; exactOptionalPropertyTypes
-  // forbids the old `{ ...llmConfig, apiKeyEnv: undefined }` spelling.
-  const { apiKeyEnv: _apiKeyEnv, ...llmNoApiKey } = llmConfig
 
   it('merges LLM wake_keywords and frameworks onto the heuristics', async () => {
     const fetchCalls: Array<{ url: string; body: string; headers: Record<string, string> }> = []
@@ -563,7 +561,8 @@ describe('LLM refinement', () => {
     }))
     try {
       const refiner = new LlmRefiner({
-        config: { enabled: true, baseUrl: 'https://glob.test/v1', model: 'm' },
+        config: { enabled: true, baseUrl: 'https://glob.test/v1', model: 'm', apiKeyEnv: 'GLOB_TEST_KEY' },
+        env: { GLOB_TEST_KEY: 'sk-glob' },
       })
       const merged = await refiner.refine('chunk text', {
         wake_keywords: ['base'],
@@ -607,8 +606,9 @@ describe('LLM refinement', () => {
       }),
     })
     const { writer, indexer } = makeFixture({
-      llm: llmNoApiKey,
+      llm: llmConfig,
       fetch: fetchImpl,
+      env: { MEM_LLM_KEY: 'sk-test' },
     })
 
     await indexer.reindex()
@@ -648,8 +648,9 @@ describe('LLM refinement', () => {
       throw new Error('ECONNREFUSED')
     }
     const { writer, indexer } = makeFixture({
-      llm: llmNoApiKey,
+      llm: llmConfig,
       fetch: fetchImpl,
+      env: { MEM_LLM_KEY: 'sk-test' },
     })
 
     await indexer.reindex()
@@ -667,8 +668,9 @@ describe('LLM refinement', () => {
       throw new Error('offline')
     }
     const { fs, indexer } = makeFixture({
-      llm: llmNoApiKey,
+      llm: llmConfig,
       fetch: fetchImpl,
+      env: { MEM_LLM_KEY: 'sk-test' },
     })
     fs.add('/vault/c.md', '# Gamma\n\n**gamma** signal.\n', 3)
     fs.add('/vault/d.md', '# Delta\n\n**delta** signal.\n', 4)
@@ -690,6 +692,57 @@ describe('LLM refinement', () => {
     await indexer.reindex()
 
     expect(fetchCount).toBe(0)
+  })
+
+  it('counts 0 calls and 0 failures for an empty apiKeyEnv sentinel', async () => {
+    // The config's "unconfigured" signal: '' names no env var, so the pass
+    // stays inert. This is the shape buildIndexer now hands through
+    // verbatim; the old omission read as "no auth, fire anyway".
+    let fetchCount = 0
+    const fetchImpl: LlmFetch = async () => {
+      fetchCount += 1
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: '{"wake_keywords":["never"]}' } }] }),
+      }
+    }
+    const refiner = new LlmRefiner({
+      config: { enabled: true, baseUrl: 'http://x/v1', model: 'm', apiKeyEnv: '' },
+      fetch: fetchImpl,
+    })
+    const base = { wake_keywords: ['base'], trigger_extensions: [], trigger_frameworks: [] }
+
+    const merged = await refiner.refine('chunk text', base)
+
+    expect(fetchCount).toBe(0)
+    expect(refiner.failures).toBe(0)
+    expect(merged).toBe(base)
+  })
+
+  it('POSTs without an auth header when the key name is omitted (programmatic shape)', async () => {
+    const headers: Array<Record<string, string>> = []
+    const fetchImpl: LlmFetch = async (_url, init) => {
+      headers.push(init.headers)
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }] }) }
+    }
+    // The required apiKeyEnv keeps omission out of typed production code;
+    // the cast models the deliberate untyped no-auth caller.
+    const refiner = new LlmRefiner({
+      config: { enabled: true, baseUrl: 'http://x/v1', model: 'm' } as LlmRefineConfig,
+      fetch: fetchImpl,
+    })
+
+    const merged = await refiner.refine('chunk text', {
+      wake_keywords: ['base'],
+      trigger_extensions: [],
+      trigger_frameworks: [],
+    })
+
+    expect(headers).toHaveLength(1)
+    expect(headers[0]!.authorization).toBeUndefined()
+    expect(refiner.failures).toBe(0)
+    expect(merged.wake_keywords).toContain('base')
   })
 })
 

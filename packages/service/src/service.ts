@@ -2137,13 +2137,15 @@ export class ObsidianMemService
       // SDK `MilvusClient` cast to the IndexWriter slice; see the search()
       // casts for why the structural cast is needed.
       writer: this.client as unknown as IndexWriter,
+      // apiKeyEnv passes through even as '': the refiner reads '' as
+      // "inert" and an omitted name as "no auth, fire anyway".
       ...(this.config.llm.enabled
         ? {
           llm: {
             enabled: true,
             baseUrl: this.config.llm.baseUrl,
             model: this.config.llm.model,
-            ...(this.config.llm.apiKeyEnv === '' ? {} : { apiKeyEnv: this.config.llm.apiKeyEnv }),
+            apiKeyEnv: this.config.llm.apiKeyEnv,
           },
         }
         : {}),

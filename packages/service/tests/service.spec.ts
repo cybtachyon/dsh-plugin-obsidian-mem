@@ -1926,6 +1926,21 @@ describe('card settings live apply (TASK-004)', () => {
     expect(h.client.calls).not.toContain('dropCollection')
   })
 
+  it('hands an empty apiKeyEnv through to the built indexer options', async () => {
+    // The old buildIndexer dropped apiKeyEnv when it was '', turning the
+    // refiner's inert signal into the no-auth omission shape. The key must
+    // arrive present even when empty.
+    const h = harness(vaultSeeds)
+    await h.service.ensureMemoryAccess()
+    await h.service.updateCardSettings({
+      set: { llm: { enabled: true, baseUrl: 'https://infer.local', model: 'm1', apiKeyEnv: '' } },
+    })
+    const llm = h.indexer.builtWithOptions[1]!.llm
+    expect(llm).toBeDefined()
+    expect('apiKeyEnv' in llm!).toBe(true)
+    expect(llm).toEqual({ enabled: true, baseUrl: 'https://infer.local', model: 'm1', apiKeyEnv: '' })
+  })
+
   it('rebuilds the collection and re-forms over a new embedder on a vectorDim move', async () => {
     const h = harness({ ...vaultSeeds, existingDim: 384, noEmbedderSeam: true })
     await h.service.ensureMemoryAccess()

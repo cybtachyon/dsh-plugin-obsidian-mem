@@ -54,10 +54,12 @@ corrupted on disk, and prove the fix on a live run.
 - Age: introduced with the dreaming orchestrator in `3053b06` (TASK-035). The
   `agentOptions` / `meta.cwd` fixes (`6ebb4e7..c944e92`, `52ec26d`) addressed
   different dream-launch defects and left this one intact.
-- Blast radius, `~/.dsh/sessions/`: 13 of 21 `dream-*` transcripts are corrupt,
-  each with exactly one unidentified `user/message`
-  (12 under `--home-derek-.dsh-obsidian-mem-db--/`, 1 under `_no-cwd/` from the
-  pre-`meta.cwd` era). The 8 clean ones never admitted a launch message.
+- Blast radius, `~/.dsh/sessions/` (re-measured at the TASK-002 commit
+  `0388fab`): 13 of 21 `dream-*` transcripts are corrupt, each with exactly one
+  unidentified `user/message` (11 under `--home-derek-.dsh-obsidian-mem-db--/`,
+  2 under `_no-cwd/` from the pre-`meta.cwd` era). The 8 clean ones are all
+  `_no-cwd` sessions that never admitted a launch message: zero `user/message`
+  events. Repair scope is validator-driven, never this count.
 - Repair-relevant persistence invariants: the reader requires the first zstd
   frame to decode to exactly one header line (`assertZstdHeaderFrame`,
   `@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js:2298`); frames after

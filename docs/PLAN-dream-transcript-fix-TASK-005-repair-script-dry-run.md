@@ -63,8 +63,10 @@ that is TASK-006.
    TASK-006 will be gated on, per transcript: path, record count, the `seq` of
    each record it would patch, and a PASS/WOULD-PATCH/SKIP verdict.
 4. In the same report, run the validator replica over every transcript and
-   state which ones currently FAIL it, and confirm the 8 transcripts with no
-   `user/message` at all are untouched SKIPs.
+   state which ones currently FAIL it, and confirm the transcripts with no
+   `user/message` at all are untouched SKIPs. The blueprint records 13 corrupt
+   of 21 as of `0388fab`; the report is authoritative at run time and the tool
+   patches what it flags, never a hardcoded count.
 
 ## Definition of Done
 

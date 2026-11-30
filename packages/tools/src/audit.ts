@@ -81,6 +81,9 @@ judgment call, not an implicit write step.
    assisted you. Check if there were any significant patterns in your language
    that would indicate a use for the memory then update
    {{FIRST_SHARED_VAULT}}/.INTENTS.md with those intent(s).
+10. Summarize your turn and learnings for the user as a sleek preview with
+    a full semantically-correct HTML document starting from:
+   \`<!-- @render: preview --><!DOCTYPE html><html lang=\`...
 `
 
 /** Parameter schema; view meanings and the rollup guarantee live on them. */

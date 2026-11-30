@@ -149,11 +149,11 @@ Pressure-test each memory by simulating its use:
 2. Imagine an example scenario that uses the memory together with the
    memories most likely related to it. Re-add to the abstraction the
    important details that affect its meaning.
-3. Launch a subagent and ask it to reason about the scenario, providing it
-   only the scenario and the relevant abstracted memories. This is a reasoning
-   task only and must not result in any real change to the file system.
-4. Compare the subagent's result against the original memory for semantic
-   principles and learnings.
+3. Use the \`subagent\` tool with a \`prompt\`: reason about the imagined scenario,
+   providing it only the scenario and the relevant abstractions. This
+   is a reasoning task and must not result in any changes to the file system.
+4. Compare the subagent's result from the \`send_message\` tool against the
+   original memory for semantic principles and learnings.
 5. Correct whatever that scenario exposes as wrong, vague, or stale, then
    ensure the memory note covers lessons learned.
 

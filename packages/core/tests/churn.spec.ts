@@ -67,6 +67,13 @@ describe('commitCreditPaths', () => {
     expect(commitCreditPaths(plainCommit(message))).toEqual([])
   })
 
+  it('returns nothing for a read_stats commit subject', () => {
+    // TASK-020: the read-bump commit names the note it dirtied, but the
+    // subject carries no memory_write marker, so it can never credit.
+    const message = datedCommitMessage('read_stats topic.md', FIXTURE_DATE)
+    expect(commitCreditPaths(plainCommit(message, ['topic.md']))).toEqual([])
+  })
+
   it('names a path the commit never touched', () => {
     // The subject answers which note the commit recorded; churnByPath
     // credits it, and these unit pins show the touched list is never read.
@@ -155,6 +162,17 @@ describe('churnByPath', () => {
     // churn asks "which note did this commit record", so the touched list
     // cannot veto the named path.
     expect(churnByPath(commits)).toEqual(new Map([['ghost.md', 1]]))
+  })
+
+  it('holds a window slot for a read_stats commit while crediting no path', () => {
+    // TASK-020: repeat reads add read_stats commits to the history; each
+    // one joins the denominator and earns no entry, diluting a churn-heavy
+    // note exactly like a dream commit does.
+    const commits = [
+      writeCommit('a.md', { hash: 'c1' }),
+      plainCommit(datedCommitMessage('read_stats a.md', FIXTURE_DATE), ['a.md'], 'r1'),
+    ]
+    expect(churnByPath(commits, 40)).toEqual(new Map([['a.md', 0.5]]))
   })
 
   it('counts every window commit in the denominator: one write among two commits is 0.5', () => {

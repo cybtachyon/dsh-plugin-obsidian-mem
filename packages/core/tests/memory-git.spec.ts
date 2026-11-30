@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import * as core from '../src/index.ts'
 import { PLUGIN_VAULT_DIR } from '../src/constants.ts'
+import { commitCreditPaths } from '../src/churn.ts'
 import {
   INITIAL_COMMIT_MESSAGE,
   MEMORY_GITIGNORE_FILE,
@@ -622,6 +623,23 @@ describe('MemoryGit against real git', () => {
     const history = await git.log(10)
     expect(history.map((entry) => entry.message)).toEqual(['note: add one', INITIAL_COMMIT_MESSAGE])
     expect(history[0]?.paths).toEqual(['note.md'])
+  })
+
+  it('records a stats-only commit whose read_stats convention subject reads back from the log (real git)', async () => {
+    const dir = tempDir()
+    const git = realGit(dir)
+    await git.ensureRepo()
+    writeFileSync(join(dir, 'note.md'), '# Note\nread_count: 5\n')
+    const subject = datedCommitMessage('read_stats note.md')
+    await expect(git.commitAll(subject)).resolves.toMatch(/^[0-9a-f]{40}$/)
+    await expect(git.status()).resolves.toMatchObject({ clean: true })
+    const history = await git.log(10)
+    expect(history[0]?.message).toBe(subject)
+    expect(history[0]?.paths).toEqual(['note.md'])
+    // The subject names the bumped note but carries no memory_write marker:
+    // the stats commit holds a churn window slot while crediting nothing
+    // (the read-bump-dirt fix, TASK-020).
+    expect(history[0] === undefined ? [] : commitCreditPaths(history[0])).toEqual([])
   })
 
   it('keeps the .obsidian-mem vault sidecar out of every commit (real git)', async () => {

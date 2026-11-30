@@ -1381,7 +1381,7 @@ describe('write follow-up chains', () => {
     const first = await h.service.applyWrite(join(DEFAULT_VAULT, 'bad.md'), testMeta(), 'b\n')
     expect(first.created).toBe(true)
     await expect(h.service.flushWriteFollowUps()).resolves.toBeUndefined()
-    expect(h.ctx.warnings.join('\n')).toContain('write follow-up failed: embed exploded')
+    expect(h.ctx.warnings.join('\n')).toContain('memory follow-up failed: embed exploded')
 
     // The rejected chain left no wedge: the next write's chain still runs.
     const second = await h.service.applyWrite(join(DEFAULT_VAULT, 'good.md'), testMeta(), 'b\n')
@@ -2485,6 +2485,91 @@ describe('vault git wiring', () => {
 
     expect(parseNote(h.fs.content(join(h.vault, 'retired.md')) ?? '').meta.archive).toBe(true)
     expect(commitMessages(git)).toHaveLength(1)
+  })
+
+  // read_stats commit (TASK-020): a shared-vault read's stats bump is
+  // working-tree dirt; the same serial lane commits it under a subject
+  // that earns no churn credit (the core churn.spec pins the credit rule),
+  // so the tree settles clean instead of carrying dirt to the next write.
+
+  /** One note the read path can bump, as the fixture seeds it. */
+  const readNoteText = serializeNote({ meta: testMeta(), body: 'The fact, stated plainly\n' })
+
+  /** ReadStatsHarness: a git-enabled service over one adopted shared vault holding one note. */
+  function readStatsHarness() {
+    const vault = gitTempDir()
+    const notePath = join(vault, 'topic.md')
+    const git = recordingGit()
+    const h = harness({
+      gitEnabled: true,
+      seedDirs: [vault],
+      seedFiles: { [notePath]: readNoteText },
+      config: { vaults: [{ path: vault }] },
+      gitRunner: git.gitRunner,
+    })
+    return { git, vault, notePath, ...h }
+  }
+
+  it('a shared read lands one read_stats commit and the tree settles clean', async () => {
+    const { git, vault, notePath, ...h } = readStatsHarness()
+    await h.service.ensureMemoryAccess()
+    git.calls.length = 0
+    // Script the working-tree change the stats write lands: the fake git
+    // boundary cannot see the MemFs-only note edit (same fixture rule the
+    // write-commit tests follow).
+    git.markDirty()
+
+    const result = await h.service.read(notePath)
+    await h.service.flushWriteFollowUps()
+
+    expect(result.statsUpdated).toBe(true)
+    expect(commitMessages(git)).toEqual([
+      expect.stringMatching(
+        /^obsidian-mem: read_stats topic\.md \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+      ),
+    ])
+    // The recorded commit cleaned the fake tree: a read-only burst in a
+    // quiet vault now leaves the audit's git rollup answering clean.
+    await expect(h.service.vaultGit.statusShared(vault)).resolves.toMatchObject({ clean: true })
+    expect(h.ctx.errors).toEqual([])
+  })
+
+  it('two rapid reads commit once: the later scheduled commit hits the clean early-return', async () => {
+    const { git, vault, notePath, service, ctx } = readStatsHarness()
+    await service.ensureMemoryAccess()
+    git.calls.length = 0
+    git.markDirty()
+
+    await service.read(notePath)
+    await service.read(notePath)
+    await service.flushWriteFollowUps()
+
+    // Both reads scheduled a lane commit; the first swept the dirt and the
+    // second found a clean tree, so commitAll's clean early-return fired
+    // (now the normal outcome, TASK-020's point) without a second commit.
+    expect(git.calls.filter((call) => call.argv.includes('commit'))).toHaveLength(1)
+    expect(git.calls.filter((call) => call.argv.includes('status')).length).toBeGreaterThanOrEqual(2)
+    await expect(service.vaultGit.statusShared(vault)).resolves.toMatchObject({ clean: true })
+    expect(ctx.errors).toEqual([])
+  })
+
+  it('git disabled: the read bumps stats but never reaches the git boundary', async () => {
+    const vault = gitTempDir()
+    const notePath = join(vault, 'topic.md')
+    const git = recordingGit()
+    const h = harness({
+      seedDirs: [vault],
+      seedFiles: { [notePath]: readNoteText },
+      config: { vaults: [{ path: vault }] },
+      gitRunner: git.gitRunner,
+    })
+    await h.service.ensureMemoryAccess()
+
+    const result = await h.service.read(notePath)
+    await h.service.flushWriteFollowUps()
+
+    expect(result.statsUpdated).toBe(true)
+    expect(git.calls).toEqual([])
   })
 
   it('a read-only vault write is refused before git is ever consulted', async () => {

@@ -154,7 +154,7 @@ const SETTINGS_FILE_VERSION = 1
 /** Card settings whose apply re-forms the embedder and the indexer (TASK-004 escalation class). */
 const EMBEDDER_CARD_SETTINGS_KEYS: readonly string[] = ['vectorDim', 'model.id', 'model.cacheDir']
 
-/** Milliseconds teardown waits for unsettled write follow-ups before it proceeds (PLAN-async-writes Q3). */
+/** Milliseconds teardown waits for unsettled memory follow-ups before it proceeds (PLAN-async-writes Q3). */
 export const TEARDOWN_FLUSH_TIMEOUT_MS = 60_000
 
 /** Who registered a vault: the row config, the settings card, or lazy provisioning. */
@@ -658,8 +658,9 @@ export class ObsidianMemService
   private registry: VaultRegistryView | null = null
   private sessionRegistryValue: SessionRegistryView | null = null
   private readonly readRegistry = new Map<string, ReadRegistryEntry>()
-  // Fired-but-unsettled write follow-up chains (index + git); each handle
-  // removes itself on settle and flushWriteFollowUps drains the set.
+  // Fired-but-unsettled write and read follow-up chains (index, write
+  // commit, read_stats commit); each handle removes itself on settle and
+  // flushWriteFollowUps drains the set.
   private readonly pendingFollowUps = new Set<Promise<void>>()
   private access: ProvisioningPass | null = null
   private phase: ObsidianMemStatus['state'] = 'inactive'
@@ -982,7 +983,11 @@ export class ObsidianMemService
    * for shared vaults via the raw-preserving serializer; read-only vaults
    * skip the stats write and answer statsUpdated: false. Every read
    * records {contentHash, mtimeMs, at} in the read registry for the
-   * memory_write staleness guard (TASK-033).
+   * memory_write staleness guard (TASK-033). A shared-vault stats bump
+   * rides a tracked follow-up that commits it on the vault's git lane
+   * under a `read_stats <relPath>` subject (TASK-020), so the working
+   * tree settles clean; the commit earns no churn credit and never
+   * unwinds the read.
    */
   async read(
     absPath: string,
@@ -1013,6 +1018,16 @@ export class ObsidianMemService
       this.writeAtomic(target, finalText)
       statsUpdated = true
       note.meta = nextMeta
+      // TASK-020: the bumped bytes are working-tree dirt until committed;
+      // they get their own commit on the vault's serial lane so a quiet
+      // vault settles clean and commitAll's clean early-return can fire.
+      // The `read_stats` subject names no write path, so churn credits it
+      // to nothing; repeat reads coalesce into the first scheduled commit
+      // and the later ones answer through that early-return.
+      this.trackFollowUp(this.vaultGit.commitVault(
+        classified.vault.path,
+        datedCommitMessage(`read_stats ${relative(classified.vault.path, target)}`),
+      ))
     }
 
     // The registry records the bytes the plugin last produced, so the
@@ -1150,17 +1165,17 @@ export class ObsidianMemService
   }
 
   /**
-   * TrackFollowUp retains one fired write follow-up until it settles: the
-   * handle removes itself from the pending set and a rejection is
-   * warn-logged here, so a chain never rejects unobserved and never wedges
-   * flushWriteFollowUps.
+   * TrackFollowUp retains one fired write or read follow-up until it
+   * settles: the handle removes itself from the pending set and a
+   * rejection is warn-logged here, so a chain never rejects unobserved and
+   * never wedges flushWriteFollowUps.
    * @param followUp - the chain's promise; its value is not used.
    */
   private trackFollowUp(followUp: Promise<unknown>): void {
     const settled = followUp
       .then(() => undefined)
       .catch((error: unknown) => {
-        this.log.warn(`write follow-up failed: ${describeError(error)}`)
+        this.log.warn(`memory follow-up failed: ${describeError(error)}`)
       })
       .finally(() => {
         this.pendingFollowUps.delete(settled)
@@ -1169,10 +1184,10 @@ export class ObsidianMemService
   }
 
   /**
-   * FlushWriteFollowUps awaits every tracked write follow-up chain,
-   * re-checking until the pending set drains; it answers resolved when
-   * nothing is pending. Callers that must observe a write's indexing or
-   * commit (tests, the bounded TASK-002 teardown) ride this.
+   * FlushWriteFollowUps awaits every tracked write and read follow-up
+   * chain, re-checking until the pending set drains; it answers resolved
+   * when nothing is pending. Callers that must observe a write's indexing
+   * or commit (tests, the bounded TASK-002 teardown) ride this.
    */
   async flushWriteFollowUps(): Promise<void> {
     while (this.pendingFollowUps.size > 0) {
@@ -1681,9 +1696,9 @@ export class ObsidianMemService
   }
 
   /**
-   * Stop tears effects down once: pending write follow-ups get up to
-   * TEARDOWN_FLUSH_TIMEOUT_MS to drain (on timeout it warns and proceeds),
-   * then indexers stop, the child dies, the client closes.
+   * Stop tears effects down once: pending write and read follow-ups get up
+   * to TEARDOWN_FLUSH_TIMEOUT_MS to drain (on timeout it warns and
+   * proceeds), then indexers stop, the child dies, the client closes.
    */
   stop(): Promise<void> {
     this.teardownPromise ??= this.teardown()

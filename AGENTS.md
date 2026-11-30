@@ -69,12 +69,14 @@
     per vault; it adopts shared vaults on `main` and schedules one
     whole-tree commit per successful `applyWrite` (the `memory_write`
     tool and card-write path), riding the write's async follow-up chain
-    after the note is confirmed, and once when a dream run finishes. A
-    batch whose writes outrun that serial lane shares its commit, so
-    per-write history is observable only for writes landing while the
-    lane is idle. Every git failure warn-don't-dies to a settled `null`
-    and never unwinds a memory write. The audit reads churn through the
-    same manager.
+    after the note is confirmed, one per shared-vault `memory_read`
+    stat bump (subject `read_stats <relPath>`, earning no churn credit,
+    so the working tree settles clean), and once when a dream run
+    finishes. A batch whose writes outrun that serial lane shares its
+    commit, so per-write history is observable only for writes landing
+    while the lane is idle. Every git failure warn-don't-dies to a
+    settled `null` and never unwinds a memory write. The audit reads
+    churn through the same manager.
   - Card settings overrides: `CARD_SETTINGS_KEYS` (`config.ts`) whitelists
     the card-editable config paths, the values persist to `settings.json`
     under the fixed core `stateDir`, and the store merges them over the

@@ -412,9 +412,12 @@ export class DreamOrchestrator {
     // The delegation preset memo (PLAN-dream-delegation TASK-003): null is
     // 'unset'; the first ensureDelegationPreset consult of the agentPresets
     // seam parks the answer here, and every later call answers the parked
-    // value without touching the gateway. `disposer` is the unregister
-    // disposer a successful register hands back: the declaring plugin owns
-    // it, so it is held on the instance (no run path calls it).
+    // value without touching the gateway. On 'ready', `disposer` is the
+    // unregister disposer a successful register hands back (the declaring
+    // plugin owns it, so it is held on the instance; no run path calls it)
+    // and `gateway` is the registry that accepted the registration, so the
+    // launch setup mount (TASK-004) binds through the same registry that
+    // holds the preset instead of re-resolving the seam.
     delegationPreset = null;
     constructor(deps) {
         this.deps = deps;
@@ -623,15 +626,16 @@ export class DreamOrchestrator {
      * (dreamAgentPresetDefinition) through the agentPresets seam, at most
      * once per orchestrator instance: the parked memo answers every later
      * call without touching the gateway; the first call consults it and
-     * parks 'ready' (register resolved; its unregister disposer is held on
-     * the instance) or 'unavailable' (no seam at all, or register threw or
-     * rejected, one logged reason line). Returns whether the preset is
-     * registered; TASK-004 composes the agents.create setup mount on a true
-     * answer. The method never throws: delegation is an upgrade, never a
-     * launch precondition (Q3), and startRun/blockedReason keep their
-     * current refusals only for the existing reasons. drive() is the only
-     * caller and the single-flight run guard serializes it, so one register
-     * attempt per instance is structural, not a race won.
+     * parks 'ready' (register resolved; its unregister disposer and the
+     * gateway are held on the instance) or 'unavailable' (no seam at all,
+     * or register threw or rejected, one logged reason line). Returns
+     * whether the preset is registered; drive() composes the agents.create
+     * setup mount on a true answer (TASK-004). The method never throws:
+     * delegation is an upgrade, never a launch precondition (Q3), and
+     * startRun/blockedReason keep their current refusals only for the
+     * existing reasons. drive() is the only caller and the single-flight
+     * run guard serializes it, so one register attempt per instance is
+     * structural, not a race won.
      */
     async ensureDelegationPreset() {
         if (this.delegationPreset !== null) {
@@ -644,7 +648,7 @@ export class DreamOrchestrator {
         }
         try {
             const disposer = await gateway.register(dreamAgentPresetDefinition());
-            this.delegationPreset = { state: 'ready', disposer };
+            this.delegationPreset = { state: 'ready', disposer, gateway };
             return true;
         }
         catch (error) {
@@ -652,6 +656,38 @@ export class DreamOrchestrator {
             this.deps.log(`dream delegation preset registration failed: ${describeError(error)}`);
             return false;
         }
+    }
+    /**
+     * DreamLaunchSetup builds the `setup` callback `drive()` hands
+     * `agents.create`: the prompt-isolation setup runs verbatim first (the
+     * empty complete section, then `suppressRuntimeContext`), and only when
+     * the delegation preset is registered does the callback then await
+     * `mount(agentCtx, DREAM_AGENT_PRESET_ID)` through the gateway that
+     * accepted the registration. Both halves compose in the same
+     * creation-time scope as the isolation section, before the agent's
+     * first prompt assembly (the host awaits setup before publication).
+     * The mount is try/catch-logged because a setup throw would roll the
+     * launch back: delegation is an upgrade, never a launch precondition
+     * (Q3), so a failed mount launches preset-free with one logged reason
+     * and the run outcome untouched.
+     */
+    dreamLaunchSetup(presetReady) {
+        const isolationSetup = dreamPromptIsolationSetup();
+        const presets = presetReady && this.delegationPreset?.state === 'ready'
+            ? this.delegationPreset.gateway
+            : undefined;
+        return async (agentCtx) => {
+            isolationSetup(agentCtx);
+            if (presets === undefined) {
+                return;
+            }
+            try {
+                await presets.mount(agentCtx, DREAM_AGENT_PRESET_ID);
+            }
+            catch (error) {
+                this.deps.log(`dream delegation preset mount failed: ${describeError(error)}`);
+            }
+        };
     }
     /**
      * ApplyDreamScoring assembles the private DreamScoring state record in a
@@ -834,11 +870,10 @@ export class DreamOrchestrator {
             // Delegation preset (PLAN-dream-delegation TASK-003): registered
             // lazily and best-effort right before the launch, so the host
             // registry holds the preset by the time agents.create composes the
-            // agent. The parked answer decides the setup mount TASK-004
-            // composes; an unavailable preset (absent seam, failed register)
-            // launches preset-free exactly as today (Q3), and the call never
-            // throws.
-            await this.ensureDelegationPreset();
+            // agent. A parked true lets the launch setup below mount it; an
+            // unavailable preset (absent seam, failed register) launches
+            // preset-free exactly as today (Q3), and the call never throws.
+            const presetReady = await this.ensureDelegationPreset();
             const handle = await gateway.create({
                 sessionId: `${DREAM_SESSION_PREFIX}${id}`,
                 agentOptions: route,
@@ -849,10 +884,13 @@ export class DreamOrchestrator {
                 // plugin dbPath is absolute by config contract, one deterministic
                 // bucket, no fallback chain.
                 meta: { cwd: this.deps.config.milvus.dbPath },
-                // Prompt isolation (PLAN-dream-isolation TASK-002): the setup
-                // composes the agent's scoped world before publication, so the
-                // empty complete section is in place at the first assembly.
-                setup: dreamPromptIsolationSetup(),
+                // Launch setup (PLAN-dream-isolation TASK-002, PLAN-dream-
+                // delegation TASK-004): the prompt-isolation section, then the
+                // delegation preset mount when registered, compose in the same
+                // creation-time scope before the first assembly, so the published
+                // agent carries the empty complete section and the preset's tool
+                // face (or neither, preset-free).
+                setup: this.dreamLaunchSetup(presetReady),
             });
             try {
                 handle.agent.followup({ content: [{ type: 'text', text: launchText }], source: { kind: 'user' } });

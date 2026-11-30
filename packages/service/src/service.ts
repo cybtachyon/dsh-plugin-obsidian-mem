@@ -108,7 +108,7 @@ import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js'
 import type { AuditFs, AuditGitFacts, AuditReport, AuditRequest, CollectionProbeResult, VaultInventory } from './audit.js'
 import { DreamOrchestrator } from './dream.js'
 import type { DreamEngineResult, DreamRequest, DreamRunSummary, DreamVectorTarget } from './dream.js'
-import type { DreamAgentsGateway, DreamDefaultModelGateway } from './dream-gateways.js'
+import type { DreamAgentPresetsGateway, DreamAgentsGateway, DreamDefaultModelGateway } from './dream-gateways.js'
 import { createEmbedder } from './embedder.js'
 import type { Embedder } from './embedder.js'
 import { describeError } from './errors.js'
@@ -1449,6 +1449,14 @@ export class ObsidianMemService
         // for an unmounted service, so no try/catch.
         agentsGateway: () => this.ctx.get('agents') as DreamAgentsGateway | undefined,
         defaultAgentOptions: () => (this.ctx.get('agentDefaultModel') as DreamDefaultModelGateway | undefined)?.currentSelection() ?? undefined,
+        // agentPresetsGateway as DreamAgentPresetsGateway over
+        // ctx.get('agentPresets'), the same reflection-cast pattern
+        // (PLAN-dream-delegation TASK-004). It is optional because hosts
+        // without the `agent-preset-registry` row answer undefined, and
+        // their dream launches stay isolation-only and preset-free,
+        // exactly as before (Q3: delegation is an upgrade, never a
+        // launch precondition).
+        agentPresetsGateway: () => this.ctx.get('agentPresets') as DreamAgentPresetsGateway | undefined,
         noteVectors: (targets) => this.fetchNoteVectors(targets),
         // Dream-end git seam (PLAN-git-versioning TASK-006): the manager's
         // live gate answers [] when git is disabled, so the ok path calls

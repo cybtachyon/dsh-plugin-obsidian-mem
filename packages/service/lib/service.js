@@ -959,6 +959,14 @@ export class ObsidianMemService extends Service {
                 // for an unmounted service, so no try/catch.
                 agentsGateway: () => this.ctx.get('agents'),
                 defaultAgentOptions: () => this.ctx.get('agentDefaultModel')?.currentSelection() ?? undefined,
+                // agentPresetsGateway as DreamAgentPresetsGateway over
+                // ctx.get('agentPresets'), the same reflection-cast pattern
+                // (PLAN-dream-delegation TASK-004). It is optional because hosts
+                // without the `agent-preset-registry` row answer undefined, and
+                // their dream launches stay isolation-only and preset-free,
+                // exactly as before (Q3: delegation is an upgrade, never a
+                // launch precondition).
+                agentPresetsGateway: () => this.ctx.get('agentPresets'),
                 noteVectors: (targets) => this.fetchNoteVectors(targets),
                 // Dream-end git seam (PLAN-git-versioning TASK-006): the manager's
                 // live gate answers [] when git is disabled, so the ok path calls

@@ -227,8 +227,9 @@ export interface DreamDeps {
      * Reflection gateway to the host `agentPresets` registry
      * (`ctx.get('agentPresets')`); undefined when the host offers no preset
      * service. Consumed by ensureDelegationPreset, which drive() calls
-     * lazily at launch and memoizes per instance (TASK-003); TASK-004
-     * mounts the registered preset in the launch `setup`. An absent
+     * lazily at launch and memoizes per instance (TASK-003); the setup
+     * dreamLaunchSetup builds for agents.create mounts the registered
+     * preset (TASK-004). An absent
      * gateway degrades to a preset-free launch exactly as today (Q3:
      * delegation is an upgrade, never a launch precondition), and the
      * optional seam keeps every current call site compiling.
@@ -361,17 +362,33 @@ export declare class DreamOrchestrator {
      * (dreamAgentPresetDefinition) through the agentPresets seam, at most
      * once per orchestrator instance: the parked memo answers every later
      * call without touching the gateway; the first call consults it and
-     * parks 'ready' (register resolved; its unregister disposer is held on
-     * the instance) or 'unavailable' (no seam at all, or register threw or
-     * rejected, one logged reason line). Returns whether the preset is
-     * registered; TASK-004 composes the agents.create setup mount on a true
-     * answer. The method never throws: delegation is an upgrade, never a
-     * launch precondition (Q3), and startRun/blockedReason keep their
-     * current refusals only for the existing reasons. drive() is the only
-     * caller and the single-flight run guard serializes it, so one register
-     * attempt per instance is structural, not a race won.
+     * parks 'ready' (register resolved; its unregister disposer and the
+     * gateway are held on the instance) or 'unavailable' (no seam at all,
+     * or register threw or rejected, one logged reason line). Returns
+     * whether the preset is registered; drive() composes the agents.create
+     * setup mount on a true answer (TASK-004). The method never throws:
+     * delegation is an upgrade, never a launch precondition (Q3), and
+     * startRun/blockedReason keep their current refusals only for the
+     * existing reasons. drive() is the only caller and the single-flight
+     * run guard serializes it, so one register attempt per instance is
+     * structural, not a race won.
      */
     private ensureDelegationPreset;
+    /**
+     * DreamLaunchSetup builds the `setup` callback `drive()` hands
+     * `agents.create`: the prompt-isolation setup runs verbatim first (the
+     * empty complete section, then `suppressRuntimeContext`), and only when
+     * the delegation preset is registered does the callback then await
+     * `mount(agentCtx, DREAM_AGENT_PRESET_ID)` through the gateway that
+     * accepted the registration. Both halves compose in the same
+     * creation-time scope as the isolation section, before the agent's
+     * first prompt assembly (the host awaits setup before publication).
+     * The mount is try/catch-logged because a setup throw would roll the
+     * launch back: delegation is an upgrade, never a launch precondition
+     * (Q3), so a failed mount launches preset-free with one logged reason
+     * and the run outcome untouched.
+     */
+    private dreamLaunchSetup;
     /**
      * ApplyDreamScoring assembles the private DreamScoring state record in a
      * deterministic post-pass: relevancy is bumped to the target from

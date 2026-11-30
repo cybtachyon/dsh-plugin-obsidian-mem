@@ -56,9 +56,12 @@ export interface DreamAgentsGateway {
      * `CreateAgentOptions.setup` seam): everything registered through
      * the agent context exists before the first prompt assembly.
      * Forwarded unchanged; a gateway that ignores the option launches
-     * exactly as before (it is additive).
+     * exactly as before (it is additive). Async is allowed because the
+     * host `AgentSetup` type is awaitable (dsh-agent index.d.ts: `create`
+     * awaits setup before publication, PLAN-dream-delegation TASK-004);
+     * our setup resolves to void, never an `AgentSetupCommit`.
      */
-    setup?: (agentCtx: DreamAgentPromptScope) => void
+    setup?: (agentCtx: DreamAgentPromptScope) => void | Promise<unknown>
   }): Promise<DreamAgentHandle>
 }
 

@@ -210,6 +210,13 @@ describe('budget defaults', () => {
     expect(RECALL_TURN_START_TOKENS).toBe(1200)
     expect(RECALL_READ_SECTION_TOKENS).toBe(350)
     expect(RECALL_READ_MAX_SECTIONS).toBe(2)
+    // Pins the shipped default with a bare literal instead of reusing the
+    // constant: importing GLOBAL_MEMORY_TOKENS into this assertion would
+    // make it a tautology, so the literal is the independent witness that
+    // catches an accidental edit of the source constant. Sizing record is
+    // docs/research/recall-budget-sizing-findings.md §11: a measured mean
+    // of 32,855.52 injected tokens per completed memory-active
+    // development cycle, plus a 25% buffer, at three significant figures.
     expect(GLOBAL_MEMORY_TOKENS).toBe(41_100)
     expect(SEARCH_DEFAULT_TOP_K).toBe(6)
     expect(SEARCH_MAX_RESULTS).toBe(20)

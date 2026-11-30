@@ -38,7 +38,18 @@ Then address and resolve each risk.
   dream fixture echo + renderer pins) stops recurring (69657e6 finding 3).
 - The two `BUDGET_CYCLE_WINDOW` / `BUDGET_CYCLE_RESET` consts exported from
   service audit.ts (69657e6) are approved single-source shape; do not
-  re-privatize them.
+  re-privatize them. Constraint (2a978a3 finding a): the browser card can
+  never import them (service audit.ts pulls node:fs at top level;
+  build-client.mjs is platform:'browser'), so the card window clauses stay
+  literals pinned against the consts in client specs. True browser-side
+  single source needs a node-import-free home (core) for the consts.
+- Card copy candidates (2a978a3): the indexStatus "Budgets" summary row
+  lists turn recall / global / topK caps but omits the recallSpendTokens
+  cap (finding c); bundle.spec "ships the card surface" copy pins do not
+  cover the new meter labels or 'Turn-start memory tokens' (finding d).
+- Optional sweep cleanup: packages/client/tests/testkit.ts fakeReact never
+  executes function components; a shared component-rendering helper would
+  remove per-spec boilerplate (2a978a3 finding b).
 - Known open items stay open (not this task): the envelope-markup charge,
   the context-window bound, moving the probes into the repo.
 

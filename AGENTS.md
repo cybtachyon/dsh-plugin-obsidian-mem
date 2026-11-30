@@ -47,8 +47,8 @@
     share of the most recent commits whose subject names it, and the audit
     rows report those fractions raw (TASK-007 deleted the never-called
     `churnStressors` filter; nothing thresholds churn); the
-    `DEFAULT_CHURN_*` constants seed the `git.*` config defaults only (the
-    percent additionally steers the dream Step 4 prompt as advisory copy)
+    `DEFAULT_CHURN_*` constants seed the `git.*` config defaults only (both
+    figures additionally steer the dream Step 4 prompt as advisory copy)
 - **service** is the `ctx.obsidianMem` Cordis service:
   - `ensureMemoryAccess()`: the idempotent lazy-provisioning seam. The first
     tool call or lifecycle hook that touches memory provisions the default
@@ -67,16 +67,21 @@
   - `VaultGitManager` (`vault-git.ts`): one `MemoryGit` per registered
     SHARED vault behind the live `git.enabled` gate and a serial queue
     per vault; it adopts shared vaults on `main` and schedules one
-    whole-tree commit per successful `applyWrite` (the `memory_write`
-    tool and card-write path), riding the write's async follow-up chain
-    after the note is confirmed, one per shared-vault `memory_read`
-    stat bump (subject `read_stats <relPath>`, earning no churn credit,
-    so the working tree settles clean), and once when a dream run
-    finishes. A batch whose writes outrun that serial lane shares its
-    commit, so per-write history is observable only for writes landing
-    while the lane is idle. Every git failure warn-don't-dies to a
-    settled `null` and never unwinds a memory write. The audit reads
-    churn through the same manager.
+    whole-tree commit per successful `applyWrite` (its callers are the
+    `memory_write` tool and the service's own `write()` wrapper; card
+    settings writes are not vault git events), riding the write's
+    async follow-up chain after the note is confirmed, one per
+    shared-vault `memory_read` stat bump (subject `read_stats
+    <relPath>`, earning no churn credit, so the working tree settles
+    clean), and once when a dream run finishes. Each commit is
+    `commitAll`'s whole-tree `add -A` sweep: it records every change
+    present in the vault when it runs, so a batch whose writes outrun
+    the lane shares one commit and dirt from outside the lane, other
+    writers' vault edits included, rides along. Per-write history is
+    observable only when the tree is otherwise clean at commit time;
+    the `read_stats` commits keep read bumps out of that dirt. Every
+    git failure warn-don't-dies to a settled `null` and never unwinds
+    a memory write. The audit reads churn through the same manager.
   - Card settings overrides: `CARD_SETTINGS_KEYS` (`config.ts`) whitelists
     the card-editable config paths, the values persist to `settings.json`
     under the fixed core `stateDir`, and the store merges them over the
@@ -85,19 +90,28 @@
     dbPath-derived and is carried forward when a dbPath override lands.
 - **ui** carries the host web routes (`/obsidian-mem/*`) behind the settings
   card: vault registry CRUD, the card settings view plus its apply and
-  reset-all mutations (`/obsidian-mem/settings` GET/POST/DELETE), index
-  state, audit/dream state.
+  reset-all mutations (`/obsidian-mem/settings` GET/POST/DELETE; the GET
+  answer additionally carries a host-derived `defaults` slice, so the
+  card renders the shipped defaults without restating them), index
+  state, audit/dream state, the dreaming-schedules CRUD, and the card
+  search probe.
 - **tools** registers the five model-facing tools:
   - `memory_read`, `memory_search`, `memory_write`, `memory_dream`,
     `memory_audit` (its `checkpoint` view appends the
     completion-checkpoint instructions the agent runs at the end of real
     work), plus the system-prompt section that tells the agent when to
-    reach for them.
+    reach for them. The `memory_write` warnings ride the advisory fold
+    `applyWrite` computes on its success value (validateMeta warnings,
+    the Why:/How to apply: lines, the named-scope known-set check, the
+    `[[wikilink]]` form check); the tool forwards that array unchanged.
 - **events** carries the lifecycle hooks: turn-start recall injection, the
   Read-tool intercept, the Think-stream keyword intercept, the memory-tool
   watch (the plugin-ctx `tools/result` observer flagging per-turn
   `memory_*` usage; the old turn-end save/audit reminder steer is gone),
-  and the two recall budget counters: Budget A's spend cap
+  the write-ledger observer (a second plugin-ctx `tools/result` observer
+  mirroring every successful `memory_write` into the session's
+  written-source ledger, so the recall flows exclude notes the session
+  authored), and the two recall budget counters: Budget A's spend cap
   (`budgets.recallSpendTokens`) summed over every live session since the last
   successful dream or host restart, and Budget B's turn-start meter
   (`budgets.globalMemoryTokens`) over one development cycle, zeroed by a new

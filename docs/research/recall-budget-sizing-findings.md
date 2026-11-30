@@ -1,4 +1,4 @@
-# DSH session-store recall sizing basis and budget decision (PLAN-recall-budget TASK-001 measurement, TASK-002 decision, TASK-010 reproduction)
+# DSH session-store recall sizing basis and budget decision (PLAN-recall-budget TASK-001 measurement, TASK-002 decision, TASK-010 reproduction; PLAN-budget-split TASK-001 seed confirmation)
 
 Measured quantity: the memory-recall context this plugin injected into DSH
 development cycles, charged with the plugin's own estimator. `approxTokens` is
@@ -20,8 +20,10 @@ TASK-010 reproduction: the spliced-embedded charging policy and its measured
 size, the sizing families side by side, the reproducible figures for the two
 rejected units, and the corrected projection-cache join coverage. §13 records the
 value that shipped, 39,300, and why §12's recommendation to keep 41,100 was
-overruled. The closing section reviews the shipped change against the design
-intent of the budget and lists the follow-up steps in priority order.
+overruled. §14 reviews the shipped change against the design intent of the
+budget and lists the follow-up steps in priority order. §15, added under the
+follow-on plan PLAN-budget-split, measures the turn-start channel directly and
+replaces that plan's 3,000 Budget B seed with the measured default 2,860.
 
 ## 1. Sources, script, and reproduction
 
@@ -743,3 +745,100 @@ listed with their commit.
   1500 tokens used" during this plan). A host restart or a bundle toggle off and
   on is what makes 39,300 live; a page refresh does not, because the host half
   loads at startup.
+
+## 15. Budget split seed confirmation (PLAN-budget-split TASK-001)
+
+PLAN-budget-split splits the one `budgets.globalMemoryTokens` knob into two
+budgets: Budget A `budgets.recallSpendTokens`, a spend cap over all four
+injection paths on the unchanged summed-live-counter window, and Budget B,
+which keeps the `budgets.globalMemoryTokens` name and counts only what turn
+start injects, over a development-cycle window. The plan's Budget B row seeded
+3,000 from arithmetic, not measurement: §6's store-wide 8.0% turn-start
+channel share applied to §12's 31,476.50 cycle mean, times a 1.25 buffer, is
+3,147. This section measures the channel directly and replaces the estimate.
+The recipe is the plan's recorded Q-SEED answer: the §11 sizing recipe (the
+memory-active completed-cycle population, mean x 1.25, three significant
+figures) applied to the measured per-cycle channel mean.
+
+**What was added to the probe.** One block in
+`~/.dsh/experiments/recall-budget-sizing/measure.py`, beside the §3 cycle
+tables (the probe stays outside the repo; the §14.3 step 9 move into the repo
+stays out of scope). The channel is the three injection summaries
+`obsidian-mem: turn-start recall`, `obsidian-mem: pinned global memory`, and
+`obsidian-mem: memory_search guidance`, matched through the script's existing
+`recall_path` grouping (constant `BUDGET_B_PATHS`). `scan_session` now also
+charges each notice into the channel per message id on both charge families
+(`chan_durable`, `chan_union`); every one of the store's 1,719 spliced entries
+carries a `data.inserted[].source.summary`, so spliced-only ids get their
+label and the union charges each notice once as elsewhere. The block prints
+the per-cycle population for completed cycles, the store-wide channel share on
+both families, and the +25/+50/+100% ladder. Each row's memory-active filter
+follows its own charge family, the §3 (durable) and §12 (union) convention.
+
+**Reproduction.** Run date 2026-11-29 (America/Los_Angeles), 23:40, against a
+store of 993 session logs (987 at the §12 snapshot). Two consecutive runs of
+`python3 measure.py` printed byte-identical output (both 8,774 bytes, md5
+`29eb957459ce76e93ae5902e39070cac`, at 23:40:36 and 23:40:46; `cmp` clean),
+captured as `run5.txt` and `run6.txt`. Two consecutive runs of
+`python3 measure.py --all` printed byte-identical output (both 47,858 bytes,
+md5 `9b2771b7f68f229df1a1db552784774a`, at 23:40:51 and 23:40:53; `cmp`
+clean), captured as `all5.txt` and `all6.txt`. Excluded live cycle, both
+scopes: `session-654507dd-61f5-49f1-acf1-9a0b3513ad44`, created 2026-11-29
+23:20, 3,355 union tokens charged at run time, 1 descendant excluded with it.
+
+**Channel population (this repo's cwd, completed cycles).**
+
+| charge family (population: memory-active completed cycles) | n | sum | mean | median | p90 | max |
+| --- | --- | --- | --- | --- | --- | --- |
+| durable+spliced union | 23 | 52,663 | 2,289.70 | 1,427.0 | 3,339 | 16,754 |
+| durable | 22 | 51,097 | 2,322.59 | 1,417.0 | 3,339 | 16,754 |
+
+Store-wide channel share, identical in both scope outputs because the path
+counters fold before the scope filter (§10): durable form 68,375 of 813,541 =
+8.40%; durable+spliced union 74,462 of 820,735 = 9.07%.
+
+**Log drift since the §6 run.** The durable channel rows grew from §6's
+43,135 + 19,826 + 2,201 = 65,162 (8.28% of 787,095) to 45,214 + 20,870 +
+2,291 = 68,375 (8.40% of 813,541): channel +3,213 tokens (+4.9%), store-wide
+charge +26,446 (+3.4%), share +0.12 pt, across the six logs added since
+TASK-010. The population deltas from §12 to this run: the live
+root excluded at §1 and §12, `session-15972883-4dd9-44a2-9945-c241b82d5f6a`
+(2026-11-29 20:18), completed and entered the union memory-active population
+with a 24,752-token tree, taking it from 22 cycles to 23 (the durable
+memory-active population from 21 to 22). The repo union cycle-sum grew
+692,483 -> 717,235, exactly that 24,752 tree, and the union cycle mean moved
+31,476.50 -> 31,184.13. Budget A's shipped sizing figures in §12 and §13
+describe their own snapshot and are not restated here.
+
+**Q-SEED arithmetic, one line.** `52,663 / 23 = 2,289.6956` injected channel
+tokens per memory-active completed development cycle on the §12 union charge;
+`x 1.25 = 2,862.1196`; three significant figures: **2,860 tokens**, 1.1% of a
+262,144-token context window. That is the measured Budget B default: 4.7%
+below the plan's 3,000 seed and 9.1% below the blueprint's arithmetic
+estimate 3,147, each measured against its own figure. The printed ladder
+rows +50% 3,430 and +100% 4,580 are kept for reproducibility, not candidate
+defaults, as in §8. Coverage: 20 of the 23 measured cycles finish inside
+2,860.
+
+The estimate ran high because it applied a store-wide share to a repo-scope
+cycle mean: the store-wide durable channel share is 8.40% at this snapshot,
+while inside this repo's completed cycles the channel is 52,663 of 717,235
+union tokens, a 7.34% share. Other cwds are largely short single-session
+cycles of the §7 kind, where the channel carries a far larger share of the
+cycle charge (in `all5.txt`, 18,586 of the 96,847 union tokens in non-repo
+memory-active cycles, 19.2%), and they lift the store-wide share above this
+repo's per-cycle share. The direct measurement replaces the ratio; the
+measured per-cycle channel mean 2,289.70 sits 9.1% under the estimate's
+implied 2,518.12.
+
+**Store scope, for the record.** `all5.txt`: 44 memory-active completed cycles
+across every cwd, channel union sum 71,249, mean 1,619.30, +25% line 2,020
+(0.8% of a 262,144 window), coverage 38 of 44. As decided in §11, this repo's
+memory-active completed-cycle population is the sizing basis; the store-scope
+figures are recorded, not shipped.
+
+**Chosen default.** Budget B, `budgets.globalMemoryTokens`, ships **2,860**.
+TASK-002 (constants-two-budgets) carries the integer into the constant and the
+witness. Budget A `budgets.recallSpendTokens` keeps the plan table's 40,000.
+The probe's pre-existing `shipped basis 41,100` line still compares against
+be6a6be's value; it feeds neither this section nor TASK-002.

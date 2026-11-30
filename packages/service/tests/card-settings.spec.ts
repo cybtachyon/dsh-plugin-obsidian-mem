@@ -276,9 +276,12 @@ describe('updateCardSettings (TASK-003)', () => {
     // Bad enum member.
     await expect(service.updateCardSettings({ set: { vectorDim: 999 } }))
       .rejects.toThrow(/vectorDim must be 384/)
-    // Negative budget.
+    // Negative budget, and the fractional value the old budgets loop trunced
+    // silently (TASK-008): the positive integer rule reports both.
     await expect(service.updateCardSettings({ set: { budgets: { searchTopK: -1 } } }))
-      .rejects.toThrow(/budgets\.searchTopK must be a positive number/)
+      .rejects.toThrow(/budgets\.searchTopK must be a positive integer/)
+    await expect(service.updateCardSettings({ set: { budgets: { searchTopK: 5.9 } } }))
+      .rejects.toThrow(/budgets\.searchTopK must be a positive integer/)
     // model.id keeps its non-empty rule.
     await expect(service.updateCardSettings({ set: { model: { id: '  ' } } }))
       .rejects.toThrow(/model\.id must be a non-empty string/)

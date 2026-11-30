@@ -194,8 +194,8 @@ function ok(overrides: Partial<CardSettingsGetView> = {}): Answer {
   return { status: 200, body: view(overrides) }
 }
 
-const TOP_K_TITLE = 'Result count memory_search returns when the caller omits limit'
-const READ_SECTIONS_TITLE = 'Most sections a Read-tool recall may inject'
+const TOP_K_TITLE = 'Whole result count memory_search returns when the caller omits limit'
+const READ_SECTIONS_TITLE = 'Whole count of the sections a Read-tool recall may inject'
 const CACHE_DIR_TITLE = 'Directory transformers.js reads and downloads the model in'
 const MODEL_ID_TITLE = 'ONNX model id used to embed every note'
 const BASE_URL_TITLE = 'OpenAI-compatible endpoint base URL'
@@ -239,6 +239,7 @@ describe('whitelist and field table', () => {
       kind: 'number',
       label: 'Turn-start memory tokens',
     })
+    expect(turnStart.tooltip).toContain('Whole token budget')
     expect(turnStart.tooltip).toContain('in one development cycle')
     expect(turnStart.tooltip).toContain('never suppresses')
     expect(turnStart.tooltip!.endsWith(BUDGET_CYCLE_RESET)).toBe(true)
@@ -249,8 +250,19 @@ describe('whitelist and field table', () => {
       label: 'Recall spend tokens',
     })
     expect(recallSpend.tooltip).toBe(
-      'Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters',
+      'Whole token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters',
     )
+  })
+
+  // TASK-008: the host validator enforces the positiveInteger rule on all
+  // seven budgets knobs; the rows' tooltips state the whole-token/whole-
+  // count semantics so a card author learns the rule before applying.
+  it('states whole-number semantics on every budgets row (TASK-008)', () => {
+    const budgetRows = CONFIG_FIELDS.filter((field) => field.path.startsWith('budgets.'))
+    expect(budgetRows).toHaveLength(7)
+    for (const field of budgetRows) {
+      expect(field.tooltip, field.path).toMatch(/^Whole (token|result|count)/)
+    }
   })
 
   // The Git pane copy is requirement-locked (TASK-011, reworded by

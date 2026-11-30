@@ -663,49 +663,49 @@ var CONFIG_FIELDS = [
     group: "Retrieval",
     label: "Search top K",
     kind: "number",
-    tooltip: "Result count memory_search returns when the caller omits limit"
+    tooltip: "Whole result count memory_search returns when the caller omits limit"
   },
   {
     path: "budgets.turnStartRecallTokens",
     group: "Recall budgets",
     label: "Turn-start tokens",
     kind: "number",
-    tooltip: "Token budget one turn-start recall injection may spend"
+    tooltip: "Whole token budget one turn-start recall injection may spend"
   },
   {
     path: "budgets.globalMemoryTokens",
     group: "Recall budgets",
     label: "Turn-start memory tokens",
     kind: "number",
-    tooltip: "Token budget for the memory a turn start injects in one development cycle (pinned global files, recall package, guidance line); over budget it recommends compaction and never suppresses; a new root session starts a fresh cycle and a host restart clears the counter"
+    tooltip: "Whole token budget for the memory a turn start injects in one development cycle (pinned global files, recall package, guidance line); over budget it recommends compaction and never suppresses; a new root session starts a fresh cycle and a host restart clears the counter"
   },
   {
     path: "budgets.recallSpendTokens",
     group: "Recall budgets",
     label: "Recall spend tokens",
     kind: "number",
-    tooltip: "Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters"
+    tooltip: "Whole token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters"
   },
   {
     path: "budgets.readSections",
     group: "Recall budgets",
     label: "Read sections",
     kind: "number",
-    tooltip: "Most sections a Read-tool recall may inject"
+    tooltip: "Whole count of the sections a Read-tool recall may inject"
   },
   {
     path: "budgets.readSectionTokens",
     group: "Recall budgets",
     label: "Read section tokens",
     kind: "number",
-    tooltip: "Token budget each injected Read-tool section may spend"
+    tooltip: "Whole token budget each injected Read-tool section may spend"
   },
   {
     path: "budgets.thinkShotsPerTurn",
     group: "Recall budgets",
     label: "Think shots per turn",
     kind: "number",
-    tooltip: "Most keyword-extraction shots one turn may spend"
+    tooltip: "Whole count of the keyword-extraction shots one turn may spend"
   },
   {
     path: "model.id",

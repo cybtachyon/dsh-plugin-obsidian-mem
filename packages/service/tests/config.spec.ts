@@ -12,6 +12,7 @@ import {
   modelCacheDir,
 } from '../../core/lib/index.js'
 import {
+  DEFAULT_BUDGETS,
   DEFAULT_READINESS_TIMEOUT_MS,
   DEFAULT_LLM_TIMEOUT_MS,
   expandHomePath,
@@ -124,13 +125,41 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     expect(resolved.git.enabled).toBe(false)
   })
 
-  it('truncates fractional budget numbers to integers', () => {
-    const result = validate({ budgets: { searchTopK: 5.9, readSections: 2.2, recallSpendTokens: 30_000.5 } })
+  it('answers a fractional budget with a report, pinning the whole-token rule on all seven keys (TASK-008)', () => {
+    // All seven budgets keys share the positiveInteger rule the churn and
+    // timeout knobs set (TASK-007): budgets are whole tokens and counts, so
+    // the F5 defect (searchTopK: 5.9 silently resolving 5 through
+    // positiveNumber + Math.trunc) is a validator report now. The pin shape
+    // ports the churnWindowCommits table: one representative sub-1
+    // fraction, zero, and negative per key, each reporting alone at its
+    // leaf and yielding no resolved value (the reports-plus-keeps half).
+    for (const key of Object.keys(DEFAULT_BUDGETS)) {
+      for (const given of [0.5, 0, -3]) {
+        const failed = validate({ budgets: { [key]: given } })
+        const issues = issuesOf(failed)
+        expect(paths(issues)).toEqual([`budgets.${key}`])
+        expect(issues[0]!.message).toBe(`budgets.${key} must be a positive integer`)
+        expect('value' in failed).toBe(false)
+      }
+    }
 
-    const resolved = (result as { value: ResolvedObsidianMemConfig }).value
-    expect(resolved.budgets.searchTopK).toBe(5)
-    expect(resolved.budgets.readSections).toBe(2)
-    expect(resolved.budgets.recallSpendTokens).toBe(30_000)
+    // The exact F5 answer: 5.9 reports at budgets.searchTopK; no resolved
+    // value exists, so the shipped default is what a corrected mount runs on.
+    const fractional = validate({ budgets: { searchTopK: 5.9 } })
+    expect(paths(issuesOf(fractional))).toEqual(['budgets.searchTopK'])
+
+    // Floor of the rule: integer 1 is the smallest accepted budget, and a
+    // valid integer is a known leaf that keeps its own value.
+    const floor = validate({ budgets: { searchTopK: 1 } })
+    expect(issuesOf(floor)).toEqual([])
+    expect((floor as { value: ResolvedObsidianMemConfig }).value.budgets.searchTopK).toBe(1)
+    expect(unknownKeysOf(floor)).toEqual([])
+
+    // The kept-default mirror: a sibling leaf still resolves the rest of
+    // the group to the shipped DEFAULT_BUDGETS table.
+    const kept = validate({ budgets: { readSections: 3 } })
+    expect((kept as { value: ResolvedObsidianMemConfig }).value.budgets)
+      .toStrictEqual({ ...DEFAULT_BUDGETS, readSections: 3 })
   })
 
   it('keeps a mounted llm.timeoutMs, the 1 ms floor included (no truncation rule)', () => {
@@ -143,8 +172,9 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     // on UNKNOWN_CONFIG_KEYS while still validating clean.
     expect(unknownKeysOf(accepted)).toEqual([])
 
-    // The rule is positive INTEGER ms: unlike the budgets loop, 0.5 reports
-    // (a truncated 0 would abort every chat request) instead of rounding.
+    // The rule is positive INTEGER ms, the rule TASK-008 extended to the
+    // budgets loop: 0.5 reports (a truncated 0 would abort every chat
+    // request) instead of rounding.
     const floor = validate({ llm: { timeoutMs: 1 } })
     expect(issuesOf(floor)).toEqual([])
     expect((floor as { value: ResolvedObsidianMemConfig }).value.llm.timeoutMs).toBe(1)
@@ -164,9 +194,9 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
       expect(issuesOf(validate({ git: { churnThresholdPercent: percent } }))).toEqual([])
     }
 
-    // The window is a commit count, not a truncating budget: 8.7 reports
-    // instead of silently becoming 8 (the llm.timeoutMs and
-    // churnThresholdPercent integer rule), and 0.5 reports instead of
+    // The window is a commit count: 8.7 reports instead of silently
+    // becoming 8 (the integer rule llm.timeoutMs, churnThresholdPercent,
+    // and since TASK-008 budgets share), and 0.5 reports instead of
     // truncing to 0 and disabling churn (the TASK-007 defect). A failing
     // leaf yields issues and no resolved config, so the group's default is
     // what survives and 0 is unresolvable.
@@ -299,8 +329,9 @@ describe('validateObsidianMemConfig: rejection table', () => {
     ['milvus.readinessTimeoutMs not positive', { milvus: { readinessTimeoutMs: 0 } }, ['milvus.readinessTimeoutMs']],
     ['milvus.address not a string', { milvus: { address: 42 } }, ['milvus.address']],
     ['budgets not an object', { budgets: 10 }, ['budgets']],
-    ['budget not a positive number', { budgets: { searchTopK: -1 } }, ['budgets.searchTopK']],
-    ['budget recallSpendTokens not a positive number', { budgets: { recallSpendTokens: 0 } }, ['budgets.recallSpendTokens']],
+    ['budget not a positive integer', { budgets: { searchTopK: -1 } }, ['budgets.searchTopK']],
+    ['budget recallSpendTokens not a positive integer', { budgets: { recallSpendTokens: 0 } }, ['budgets.recallSpendTokens']],
+    ['budget searchTopK fractional', { budgets: { searchTopK: 5.9 } }, ['budgets.searchTopK']],
     ['llm not an object', { llm: true }, ['llm']],
     ['llm.enabled not a boolean', { llm: { enabled: 'yes' } }, ['llm.enabled']],
     ['llm.model not a string', { llm: { model: 7 } }, ['llm.model']],

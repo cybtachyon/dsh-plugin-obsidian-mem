@@ -464,11 +464,15 @@ function validateConfig(value: unknown): ObsidianMemConfigValidation {
       for (const key of keys) {
         const given = value.budgets[key]
         if (given === undefined) continue
-        const parsed = positiveNumber(given)
+        // Budgets are whole tokens and counts (TASK-008): the loop shares
+        // llm.timeoutMs's positiveInteger rule, so 5.9 reports at
+        // ['budgets', key] and keeps the shipped default instead of
+        // silently resolving 5 through the old positiveNumber + Math.trunc.
+        const parsed = positiveInteger(given)
         if (parsed === null) {
-          issues.push({ message: `budgets.${key} must be a positive number`, path: ['budgets', key] })
+          issues.push({ message: `budgets.${key} must be a positive integer`, path: ['budgets', key] })
         } else {
-          ;(resolved.budgets as Record<string, number>)[key] = Math.trunc(parsed)
+          ;(resolved.budgets as Record<string, number>)[key] = parsed
         }
       }
     }
@@ -679,11 +683,11 @@ function validateLlm(
 /**
  * ValidateGit validates and defaults the mounted `git` group: the boolean
  * gate and the two whole-number churn knobs. Both numbers share the
- * positiveInteger rule (TASK-007, matching llm.timeoutMs and
- * churnThresholdPercent): the commit window no longer truncs like the
- * budgets loop, because a sub-1 window (0.5) trunced to 0 and silently
- * disabled all churn. Each failing leaf keeps its resolved default and
- * reports at its ['git', leaf] path; a non-record group reports at ['git'].
+ * positiveInteger rule (TASK-007, matching llm.timeoutMs and since
+ * TASK-008 the budgets loop): a sub-1 window (0.5) trunced to 0 under the
+ * old rule and silently disabled all churn. Each failing leaf keeps its
+ * resolved default and reports at its ['git', leaf] path; a non-record
+ * group reports at ['git'].
  * Unknown keys join the caller's list.
  */
 function validateGit(
@@ -715,9 +719,9 @@ function validateGit(
   let churnWindowCommits = fallback.churnWindowCommits
   if (given.churnWindowCommits !== undefined) {
     const parsed = positiveInteger(given.churnWindowCommits)
-    // The window is a commit count: whole commits, no upper bound. Stricter
-    // than the budgets loop's truncation on purpose (TASK-007): the old
-    // positiveNumber + Math.trunc resolved 0.5 to 0 and disabled churn.
+    // The window is a commit count: whole commits, no upper bound. The
+    // positiveInteger rule replaced the old positiveNumber + Math.trunc
+    // shape (TASK-007), which resolved 0.5 to 0 and disabled churn.
     if (parsed === null) {
       issues.push({
         message: 'git.churnWindowCommits must be a positive integer number of commits',

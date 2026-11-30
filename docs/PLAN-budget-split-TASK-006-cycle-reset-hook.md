@@ -22,7 +22,7 @@ Reset the Budget B cycle window when a new root session registers.
 
 ## Definition of Done
 
-- Tests prove: registering a fresh root zeroes `totalTurnStartTokensUsed()`
+- Tests prove: registering a fresh root zeroes `turnStartTokensUsedTotal()`
   while leaving Budget A's `totalRecallTokensUsed()` untouched; a subagent
   registration does not zero it; a dream-lineage registration does not zero
   it (per Q-CYCLE).

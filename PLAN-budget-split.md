@@ -45,6 +45,10 @@ each commit. Additional rules specific to this plan:
 - Commit messages carry no external assistant attribution (prek commit-msg hook).
 - For a single-file test run spell the filter as a bare positional:
   `pnpm exec vitest run <file>`; `pnpm test -- <file>` runs the whole tier.
+- Any change to a shipped budget default also moves the card placeholder
+  literal in `packages/client/src/sections/configuration.tsx` (pinned in
+  `configuration.spec.ts` against `DEFAULT_BUDGETS`) and re-emits
+  `dsh/client.js` (precedent: 51a1fd0, ae51d07).
 - Sibling sessions may share this checkout and git index. Stage with explicit
   paths, commit with `git commit -- <explicit paths>`, and verify
   `git status --porcelain` shows only this task's paths staged before

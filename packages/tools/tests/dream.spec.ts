@@ -16,6 +16,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { TOOL_MEMORY_DREAM } from '../../core/lib/index.js'
+import { BUDGET_CYCLE_WINDOW, budgetCycleUsage } from '../../service/lib/audit.js'
 import { DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError } from '../../service/lib/dream.js'
 import type { DreamEngineResult, DreamPlan } from '../../service/lib/dream.js'
 import { DREAM_OUTPUT, DREAM_PARAMETERS, DREAM_TIMEOUT_MS, createDreamTool, executeDream, renderDream } from '../src/dream.ts'
@@ -29,7 +30,11 @@ function planFixture(over: Partial<DreamPlan> = {}): DreamPlan {
     generatedAt: 1730000000000,
     lastDreamAt: 1729000000000,
     prompt: '# dreaming protocol\nbudget 1500\n',
-    plan: '1. Compact global note /v/a.md.\n2. Global budget headroom: 2 live global notes, 1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter.',
+    // The headroom sentence echoes the service `renderPlanText` shape; the
+    // cycle clause is imported, not restated (TASK-014: the fixture echo
+    // drifted with every wording change; the service specs keep the bare
+    // literal wording witness).
+    plan: `1. Compact global note /v/a.md.\n2. Global budget headroom: 2 live global notes, ${budgetCycleUsage(1800, 1500)}.`,
     candidates: [
       {
         path: '/v/a.md',
@@ -216,7 +221,7 @@ describe('memory_dream render', () => {
     expect(text).toContain('last dream: 2024-10-15')
     expect(text).toContain('2 stale or never-read')
     expect(text).toContain('1. Compact global note /v/a.md.')
-    expect(text).toContain('OVER BUDGET: 1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; 2 live global notes inject, compactable least-read first:')
+    expect(text).toContain(`OVER BUDGET: ${budgetCycleUsage(1800, 1500)}; 2 live global notes inject, compactable least-read first:`)
     expect(text).toContain('As the lighter remedy, compact just these notes: survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves. Also suggest to the user that executing this plan via operation run is the much heavier, more complete optimization of the whole memory store.')
     expect(text).toContain('- /v/a.md [shared] (never-read, global-over-budget; never read)')
     expect(text).toContain('omitted here')
@@ -235,7 +240,7 @@ describe('memory_dream render', () => {
       },
     })
     const text = renderDream(await executeDream(service, {}))
-    expect(text).toContain('Budget headroom: 2 live global notes, 1200 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter.')
+    expect(text).toContain(`Budget headroom: 2 live global notes, ${budgetCycleUsage(1200, 1500)}.`)
     expect(text).not.toContain('OVER BUDGET')
   })
 
@@ -254,7 +259,7 @@ describe('memory_dream render', () => {
     })
     const text = renderDream(await executeDream(service, {}))
     expect(text).toContain('last dream: never')
-    expect(text).toContain('No turn-start memory injected in this development cycle (configured budget 1500 tokens)')
+    expect(text).toContain(`No turn-start memory injected ${BUDGET_CYCLE_WINDOW} (configured budget 1500 tokens)`)
     expect(text).not.toContain('OVER BUDGET')
   })
 
@@ -277,7 +282,7 @@ describe('memory_dream render', () => {
       },
     })
     const text = renderDream(await executeDream(service, {}))
-    expect(text).toContain('OVER BUDGET: 1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; compaction cannot help')
+    expect(text).toContain(`OVER BUDGET: ${budgetCycleUsage(1800, 1500)}; compaction cannot help`)
     expect(text).toContain('with the user\'s approval, tighten these files by hand to reclaim budget')
     expect(text).toContain('- /v/GLOBAL.md')
     expect(text).not.toContain('compactable least-read first')

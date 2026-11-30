@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { defaultVaultPath, TOOL_MEMORY_AUDIT } from '../../core/lib/index.js'
 import type { AuditReport } from '../../service/lib/audit.js'
-import { AUDIT_VIEWS } from '../../service/lib/audit.js'
+import { AUDIT_VIEWS, BUDGET_CYCLE_WINDOW, budgetCycleUsage } from '../../service/lib/audit.js'
 import type { VaultEntry } from '../../service/lib/index.js'
 import { AUDIT_PARAMETERS, AUDIT_TIMEOUT_MS, createAuditTool, executeAudit, firstSharedVaultPath, renderAudit } from '../src/audit.ts'
 import { createFakeService, matchesOutput, renderTool, vaultEntries } from './testkit.ts'
@@ -28,7 +28,7 @@ function reportFixture(over: Partial<AuditReport> = {}): AuditReport {
     issues: [
       { id: 'vault.writable', severity: 'ISSUE', detail: 'shared vault "/v" is not writable', remediation: 'make the directory writable or switch to read-only' },
       { id: 'index.live', severity: 'INFO', detail: 'milvus at 127.0.0.1:19530', remediation: 'none' },
-      { id: 'budget.over', severity: 'ISSUE', detail: 'global memory is over budget: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter', remediation: 'as the lighter remedy, compact the global memory only, least-read first: "/v/unread.md", "/v/a.md"; survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves; also suggest to the user that the much heavier memory_dream is available for a more complete optimization of the whole memory store' },
+      { id: 'budget.over', severity: 'ISSUE', detail: `global memory is over budget: ${budgetCycleUsage(2000, 1500)}`, remediation: 'as the lighter remedy, compact the global memory only, least-read first: "/v/unread.md", "/v/a.md"; survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves; also suggest to the user that the much heavier memory_dream is available for a more complete optimization of the whole memory store' },
     ],
     stats: {
       vaultCount: 1,
@@ -171,9 +171,11 @@ describe('memory_audit render', () => {
     const issueLines = lines.filter((line) => line.startsWith('- [ISSUE]') || line.startsWith('- [INFO]'))
     expect(issueLines[0]).toContain('vault.writable')
     // TASK-011: the tracker line and the OVER BUDGET opener carry Budget B's
-    // cycle clause word for word (PLAN-budget-split, service TASK-010 shape).
-    expect(text).toContain('Global memory budget: 2 live global notes, 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter.')
-    expect(text).toContain('OVER BUDGET: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; as the lighter remedy, compact the global memory only')
+    // cycle clause word for word (PLAN-budget-split, service TASK-010
+    // shape); the clause is imported from its service home, not restated
+    // (TASK-014 cross-tier pin).
+    expect(text).toContain(`Global memory budget: 2 live global notes, ${budgetCycleUsage(2000, 1500)}.`)
+    expect(text).toContain(`OVER BUDGET: ${budgetCycleUsage(2000, 1500)}; as the lighter remedy, compact the global memory only`)
     expect(text).toContain('ask the user to approve this manual compaction and do not start until the user approves')
     expect(text).toContain('the much heavier memory_dream is available for a more complete optimization of the whole memory store')
     expect(text).toContain('Global notes to compact, least-read first:')
@@ -227,7 +229,7 @@ describe('memory_audit render', () => {
       budget: { budgetTokens: 1500, usedTokens: 0, measured: false, overBudget: false, globalNoteCount: 0, globalNotePaths: [], compactableGlobalNotePaths: [] },
     }))
     const text = renderAudit(await executeAudit(service, {}))
-    expect(text).toContain('no turn-start memory injected in this development cycle (configured budget 1500 tokens)')
+    expect(text).toContain(`no turn-start memory injected ${BUDGET_CYCLE_WINDOW} (configured budget 1500 tokens)`)
     expect(text).toContain('found no problems')
     expect(text).toContain('- none')
   })
@@ -239,7 +241,7 @@ describe('memory_audit render', () => {
       // protected file, not the ordinary compactable-list one.
       issues: [
         ...reportFixture().issues.slice(0, 2),
-        { id: 'budget.over', severity: 'ISSUE', detail: 'global memory is over budget: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter', remediation: 'compaction cannot help: every live global note is a vault global file the dreaming pass never compacts; with the user\'s approval, manually tighten "/v/GLOBAL.md" to reclaim budget' },
+        { id: 'budget.over', severity: 'ISSUE', detail: `global memory is over budget: ${budgetCycleUsage(2000, 1500)}`, remediation: 'compaction cannot help: every live global note is a vault global file the dreaming pass never compacts; with the user\'s approval, manually tighten "/v/GLOBAL.md" to reclaim budget' },
       ],
       budget: {
         budgetTokens: 1500,
@@ -252,7 +254,7 @@ describe('memory_audit render', () => {
       },
     }))
     const text = renderAudit(await executeAudit(service, {}))
-    expect(text).toContain('OVER BUDGET: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; compaction cannot help')
+    expect(text).toContain(`OVER BUDGET: ${budgetCycleUsage(2000, 1500)}; compaction cannot help`)
     expect(text).toContain('with the user\'s approval, tighten these files by hand to shrink every session')
     expect(text).toContain('- /v/GLOBAL.md')
     const overLine = text.split('\n').find((line) => line.startsWith('OVER BUDGET:')) ?? ''

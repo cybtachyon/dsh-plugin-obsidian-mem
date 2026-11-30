@@ -122,7 +122,7 @@ corrupted on disk, and prove the fix on a live run.
  - [x] [TASK-001-launch-message-mirror](docs/PLAN-dream-transcript-fix-TASK-001-launch-message-mirror.md)
  - [x] [TASK-002-identified-launch-followup](docs/PLAN-dream-transcript-fix-TASK-002-identified-launch-followup.md)
  - [x] [TASK-003-launch-message-spec-pins](docs/PLAN-dream-transcript-fix-TASK-003-launch-message-spec-pins.md)
- - [ ] [TASK-004-refactor-launch-identity](docs/PLAN-dream-transcript-fix-TASK-004-refactor-launch-identity.md)
+ - [x] [TASK-004-refactor-launch-identity](docs/PLAN-dream-transcript-fix-TASK-004-refactor-launch-identity.md)
 
 ### Phase 3: repair the transcripts already on disk
 

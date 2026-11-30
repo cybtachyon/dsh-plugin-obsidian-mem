@@ -135,7 +135,7 @@ See the Questionnaire section below for the recorded answers.
 
 ### Phase 4: Verification
 
- - [ ] [TASK-007-gate-sweep](docs/PLAN-dream-delegation-TASK-007-gate-sweep.md)
+ - [x] [TASK-007-gate-sweep](docs/PLAN-dream-delegation-TASK-007-gate-sweep.md)
 
 ## Task dependencies
 

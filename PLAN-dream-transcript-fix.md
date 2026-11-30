@@ -131,7 +131,7 @@ corrupted on disk, and prove the fix on a live run.
 
 ### Phase 4: gates and runtime proof
 
- - [ ] [TASK-007-gate-sweep](docs/PLAN-dream-transcript-fix-TASK-007-gate-sweep.md)
+ - [x] [TASK-007-gate-sweep](docs/PLAN-dream-transcript-fix-TASK-007-gate-sweep.md)
  - [ ] [TASK-008-live-dream-runtime-proof](docs/PLAN-dream-transcript-fix-TASK-008-live-dream-runtime-proof.md)
 
 ## Task dependencies

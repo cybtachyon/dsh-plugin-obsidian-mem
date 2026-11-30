@@ -131,7 +131,7 @@ See the Questionnaire section below for the recorded answers.
 ### Phase 3: Tests and refactor
 
  - [x] [TASK-005-delegation-launch-specs](docs/PLAN-dream-delegation-TASK-005-delegation-launch-specs.md)
- - [ ] [TASK-006-refactor-delegation-launch](docs/PLAN-dream-delegation-TASK-006-refactor-delegation-launch.md)
+ - [x] [TASK-006-refactor-delegation-launch](docs/PLAN-dream-delegation-TASK-006-refactor-delegation-launch.md)
 
 ### Phase 4: Verification
 

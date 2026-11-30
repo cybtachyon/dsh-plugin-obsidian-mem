@@ -86,7 +86,9 @@ recording every gate result and the Done-when map.
    `14dc484` demotes the client digit pins to payload-derivation pins
    (non-shipped fixture values), digit truth keeps one home in core
    `constants.spec` / `churn.spec` plus the service `cardSettingsDefaults`
-   equality pin. Vault side: `config-defaults-changing-a-shipped-default-value-and-chasing-its-mirrors.md`
+   equality pin; the rejected option B (a node-free core defaults module the
+   card bundles) is recorded here and in the vault note, not in the repo.
+   Vault side: `config-defaults-changing-a-shipped-default-value-and-chasing-its-mirrors.md`
    (vault commits `8f535a7` + `6a642eb`) is the split-out section, host
    note slimmed 11,588 to 9,296 bytes.
 6. **Vault retag + zh + diary marks + aliases.** Retags: `GLOBAL.md`

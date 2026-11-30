@@ -10,6 +10,7 @@ packages/*/tsconfig.tsbuildinfo
 # extra tsbuildinfo files next to the tracked lib output; they are state,
 # never artifacts.
 packages/*/lib/tsconfig*.tsbuildinfo
+packages/*/tsconfig*.tsbuildinfo
 
 # Generated client bundle intermediate (scripts/build-client.mjs)
 dsh/.build/

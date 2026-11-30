@@ -377,9 +377,10 @@ measurable for every completed cycle.
 ## 11. Decisions (questionnaire answered 2026-11-29, recorded by TASK-002)
 
 Recorded from the Step 4 questionnaire the plan's human user answered on
-2026-11-29. This section and the `## Decisions` section of
-[PLAN-recall-budget.md](../../PLAN-recall-budget.md) state the same
-population, exclusions, buffer, rounding, and arithmetic.
+2026-11-29. The plan blueprint carried a matching `## Decisions` section and was
+retired with its task files at plan close, so this section is the surviving
+record of the population, exclusions, buffer, rounding, and arithmetic; the
+blueprint's history is `git log --diff-filter=D --name-only -- PLAN-recall-budget.md`.
 
 **Metric.** The answered question, quoted: "It should match the average of
 what it actually measures: injected global memory context." The sizing basis

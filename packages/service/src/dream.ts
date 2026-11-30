@@ -57,7 +57,7 @@ import {
   SCOPE_GLOBAL,
   VAULT_MODE_SHARED,
 } from '../../core/lib/index.js'
-import type { VaultMode } from '../../core/lib/index.js'
+import type { MemoryGitBranchFact, VaultMode } from '../../core/lib/index.js'
 import type { ResolvedObsidianMemConfig } from './config.js'
 import type { DreamAgentHandle, DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway } from './dream-gateways.js'
 import { describeError } from './errors.js'
@@ -172,9 +172,19 @@ Settle relevancy, surface stressors, and forget on purpose:
    commits. Annotate each stressor with a set of investigative questions
    oriented toward reducing its future churn, and instruct future agents
    to resolve them at the next memory edit.
-2. For each near-duplicate cluster, merge and archive the losers;
-   for each stale or never-read candidate, verify it and set archive=true when 
-   it no longer holds.
+2. For each near-duplicate cluster, merge and archive the losers.
+3. Forget on positive evidence. For each stale or never-read candidate,
+   first name what fact would void it: a branch it awaits landing, or a
+   version or pin it names being superseded. Ask the plugin with
+   \`memory_dream\`: \`operation: 'git_branches'\` with the repo the note
+   names answers whether a branch has merged into \`main\`;
+   \`operation: 'git_history'\` with the same repo answers recent commit
+   subjects (add \`path\` for the file whose version or pin it pins),
+   where bumps appear. Set archive=true ONLY when the answer voids the
+   note: the awaited branch is merged, or the pinned version was
+   superseded. Never archive on absence of evidence: when the facts do
+   not void the claim, keep the note and record the abstention and the
+   missing evidence in the diary.
 
 Global memory injection budget: {{GLOBAL_MEMORY_TOKENS}} tokens.
 Near-duplicate cosine threshold: {{NEAR_DUPLICATE_THRESHOLD}}.
@@ -187,13 +197,20 @@ Here is the work plan for Step 1:
 // ---------------------------------------------------------------------------
 // Public shapes.
 
+/** Default commit window a dream `git_history` facts read answers. */
+export const GIT_HISTORY_DEFAULT_COUNT = 20
+
+/** Upper bound on the commit window a dream `git_history` facts read answers. */
+export const GIT_HISTORY_MAX_COUNT = 100
+
 /**
- * One dreaming request; `plan` never calls a model, `run` launches one, and
- * the three `log_*` operations maintain the DREAMS.md diary in place of the
- * file tools (PLAN-dream-log-ops).
+ * One dreaming request; `plan` never calls a model, `run` launches one, the
+ * three `log_*` operations maintain the DREAMS.md diary in place of the
+ * file tools (PLAN-dream-log-ops), and the two `git_*` operations read
+ * forgetting-evidence facts from a repo the request names (TASK-014).
  */
 export interface DreamRequest {
-  operation?: 'plan' | 'run' | 'log_edit' | 'log_read' | 'log_append'
+  operation?: 'plan' | 'run' | 'log_edit' | 'log_read' | 'log_append' | 'git_history' | 'git_branches'
   /**
    * Per-run model override; empty counts as unset and falls through to
    * config dreaming.model, then the host default model. It never changes
@@ -205,6 +222,18 @@ export interface DreamRequest {
    * appends to it. Ignored by every other operation.
    */
   contents?: string
+  /**
+   * The git repository a `git_history` or `git_branches` read answers
+   * from: any path (absolute, or `~`-prefixed), not registry-scoped.
+   * Ignored by every other operation.
+   */
+  repo?: string
+  /** `git_history`: narrow the subjects to commits touching this repo-relative path. */
+  path?: string
+  /** `git_history`: how many commit subjects to read; the service clamps it. */
+  count?: number
+  /** `git_branches`: answer for this one branch instead of listing them all. */
+  branch?: string
 }
 
 /** A note the plan proposes work for. */
@@ -263,6 +292,39 @@ export interface DreamRunHandle {
   done: Promise<DreamRunSummary>
 }
 
+/**
+ * DreamGitHistoryFacts is the settled `git_history` answer (TASK-014):
+ * recent commit subjects of a named repo, newest first. A failed read
+ * answers the same shape with `error` naming the cause and no subjects;
+ * the read never rejects and never adopts, inits, or writes anything.
+ */
+export interface DreamGitHistoryFacts {
+  /** The expanded repo path the read ran at. */
+  repo: string
+  /** The path filter, or null when the whole-repo log was read. */
+  path: string | null
+  /** Commit subjects, newest first; empty on failure or no history. */
+  subjects: string[]
+  /** null on success; the settled failure cause otherwise. */
+  error: string | null
+}
+
+/**
+ * DreamGitBranchFacts is the settled `git_branches` answer (TASK-014):
+ * local branches with the merged-into-main fact. A failed read answers
+ * the same shape with `error` naming the cause and no branches.
+ */
+export interface DreamGitBranchFacts {
+  /** The expanded repo path the read ran at. */
+  repo: string
+  /** The branch filter, or null when every local branch was listed. */
+  branch: string | null
+  /** Branch facts, git's order; empty on failure or no branches. */
+  branches: MemoryGitBranchFact[]
+  /** null on success; the settled failure cause otherwise. */
+  error: string | null
+}
+
 /** The seam answer for any dream request, discriminated by operation. */
 export type DreamEngineResult
   = { operation: 'plan', plan: DreamPlan }
@@ -270,6 +332,8 @@ export type DreamEngineResult
   | { operation: 'log_read', path: string, contents: string }
   | { operation: 'log_edit', path: string, message: string }
   | { operation: 'log_append', path: string, message: string }
+  | { operation: 'git_history', facts: DreamGitHistoryFacts }
+  | { operation: 'git_branches', facts: DreamGitBranchFacts }
 
 /** Thrown when a second run arrives while one is in flight. */
 export class DreamBusyError extends Error {

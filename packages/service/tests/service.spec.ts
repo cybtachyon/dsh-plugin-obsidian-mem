@@ -2848,3 +2848,193 @@ describe('vault git wiring', () => {
     expect(launchText(h.agents)).not.toContain('Memory git roots')
   })
 })
+
+// Dream git facts (PLAN-findings-ledger TASK-014): the two git_* dream
+// operations read forgetting evidence about an arbitrary repo path through
+// their own read-only MemoryGit. These pins hold the boundary: absolute
+// paths and isRepo answers only (never adoption, init, or a write), the
+// settled failure shapes, and no dependency on the git.enabled gate or the
+// vault registry. The repo roots are real directories so isRepo runs the
+// probe; the fake runner scripts every git answer, so no case forks git.
+describe('dream git facts boundary (TASK-014)', () => {
+  // FactsHarness: a repo-rooted fake runner that always answers the
+  // isRepo probe as "is a repo" and scripts the fact-read replies.
+  function factsHarness(
+    repo: string,
+    replier: (argv: string[]) => { code: number, stdout: string, stderr: string } = () => ({ code: 0, stdout: '', stderr: '' }),
+  ) {
+    const calls: Array<{ root: string, argv: string[] }> = []
+    const gitRunner = (root: string): GitRunner => async (argv) => {
+      calls.push({ root, argv })
+      if (argv[0] === 'rev-parse') {
+        return { code: 0, stdout: '.git\n', stderr: '' }
+      }
+      return replier(argv)
+    }
+    const h = harness({ seedDirs: [repo], gitRunner })
+    return { calls, h }
+  }
+
+  it('answers git_history from the whole repo log with bounded argv', async () => {
+    const repo = gitTempDir()
+    const { calls, h } = factsHarness(repo, () => ({
+      code: 0,
+      stdout: '\x1ebbbb2222\x1f2026-01-02T00:00:00+00:00\x1fBump the pin to 3.1.0\n',
+      stderr: '',
+    }))
+
+    const result = await h.service.dream({ operation: 'git_history', repo, count: 3 })
+    if (result.operation !== 'git_history') {
+      throw new Error('expected the git_history operation')
+    }
+    expect(result.facts).toEqual({
+      repo,
+      path: null,
+      subjects: ['Bump the pin to 3.1.0'],
+      error: null,
+    })
+    const logCall = calls.find((call) => call.argv.includes('log'))
+    expect(logCall?.root).toBe(repo)
+    expect(logCall?.argv).toContain('--max-count=3')
+    // The path-less read rides core's log() and answers its subjects;
+    // only the path-filtered read carries a `--` pathspec.
+    expect(logCall?.argv).not.toContain('--')
+  })
+
+  it('narrows git_history to commits touching one path through the pathspec', async () => {
+    const repo = gitTempDir()
+    const { calls, h } = factsHarness(repo, () => ({
+      code: 0,
+      stdout: '\x1eBump the pin to 3.1.0\n',
+      stderr: '',
+    }))
+
+    const result = await h.service.dream({ operation: 'git_history', repo, path: 'docs/pin.md' })
+    if (result.operation !== 'git_history') {
+      throw new Error('expected the git_history operation')
+    }
+    expect(result.facts.subjects).toEqual(['Bump the pin to 3.1.0'])
+    expect(result.facts.path).toBe('docs/pin.md')
+    const logCall = calls.find((call) => call.argv.includes('log'))
+    expect(logCall?.argv.slice(-3)).toEqual(['--format=\x1e%s', '--', 'docs/pin.md'])
+  })
+
+  it('answers git_branches with the merged-into-main facts and narrows to one branch', async () => {
+    const repo = gitTempDir()
+    const { calls, h } = factsHarness(repo, (argv) => argv.includes('--merged')
+      ? { code: 0, stdout: 'main\nlanding/feature-42\n', stderr: '' }
+      : { code: 0, stdout: 'main\nlanding/feature-42\ndead-idea\n', stderr: '' })
+
+    const all = await h.service.dream({ operation: 'git_branches', repo })
+    if (all.operation !== 'git_branches') {
+      throw new Error('expected the git_branches operation')
+    }
+    expect(all.facts.branches).toEqual([
+      { name: 'main', mergedToMain: true },
+      { name: 'landing/feature-42', mergedToMain: true },
+      { name: 'dead-idea', mergedToMain: false },
+    ])
+    expect(all.facts.error).toBeNull()
+
+    const one = await h.service.dream({ operation: 'git_branches', repo, branch: 'dead-idea' })
+    if (one.operation !== 'git_branches') {
+      throw new Error('expected the git_branches operation')
+    }
+    expect(one.facts.branch).toBe('dead-idea')
+    expect(one.facts.branches).toEqual([{ name: 'dead-idea', mergedToMain: false }])
+
+    // An awaited branch that is not a local branch answers nothing:
+    // absence is the honest answer, not a guess.
+    const missing = await h.service.dream({ operation: 'git_branches', repo, branch: 'gone-branch' })
+    if (missing.operation !== 'git_branches') {
+      throw new Error('expected the git_branches operation')
+    }
+    expect(missing.facts.branches).toEqual([])
+    expect(missing.facts.error).toBeNull()
+    expect(calls.every((call) => call.root === repo)).toBe(true)
+  })
+
+  it('a path that is not a git repo answers settled errors and never adopts', async () => {
+    const repo = gitTempDir()
+    const calls: Array<{ root: string, argv: string[] }> = []
+    const gitRunner = (root: string): GitRunner => async (argv) => {
+      calls.push({ root, argv })
+      return argv[0] === 'rev-parse'
+        ? { code: 128, stdout: '', stderr: 'fatal: not a git repository (fake)' }
+        : { code: 0, stdout: '', stderr: '' }
+    }
+    const h = harness({ seedDirs: [repo], gitRunner })
+
+    const history = await h.service.dream({ operation: 'git_history', repo })
+    if (history.operation !== 'git_history') {
+      throw new Error('expected the git_history operation')
+    }
+    expect(history.facts.error).toBe(`${repo} is not a git repository`)
+    expect(history.facts.subjects).toEqual([])
+
+    const branches = await h.service.dream({ operation: 'git_branches', repo })
+    if (branches.operation !== 'git_branches') {
+      throw new Error('expected the git_branches operation')
+    }
+    expect(branches.facts.error).toBe(`${repo} is not a git repository`)
+    expect(branches.facts.branches).toEqual([])
+
+    // The isRepo probe is all git ever sees: no init, no add, no commit.
+    expect(calls.map((call) => call.argv)).toEqual([['rev-parse', '--git-dir'], ['rev-parse', '--git-dir']])
+  })
+
+  it('a relative repo path is refused before git is consulted', async () => {
+    const calls: Array<{ root: string, argv: string[] }> = []
+    const gitRunner = (root: string): GitRunner => async (argv) => {
+      calls.push({ root, argv })
+      return { code: 0, stdout: '', stderr: '' }
+    }
+    const h = harness({ gitRunner })
+
+    const history = await h.service.dream({ operation: 'git_history', repo: 'relative/repo' })
+    if (history.operation !== 'git_history') {
+      throw new Error('expected the git_history operation')
+    }
+    expect(history.facts.error).toContain('absolute')
+    const branches = await h.service.dream({ operation: 'git_branches', repo: 'relative/repo' })
+    if (branches.operation !== 'git_branches') {
+      throw new Error('expected the git_branches operation')
+    }
+    expect(branches.facts.error).toContain('absolute')
+    expect(calls).toEqual([])
+  })
+
+  it('a ~ repo expands against the harness home and a git-off service still answers facts', async () => {
+    // The facts reads ignore config.git.enabled: the note names an
+    // arbitrary repo, not necessarily a plugin-versioned vault. The
+    // default harness runs git OFF, so a green facts answer here proves
+    // the gate does not gate them.
+    const { calls, h } = factsHarness('/home/test/code/app')
+
+    const result = await h.service.dream({ operation: 'git_branches', repo: '~/code/app' })
+    if (result.operation !== 'git_branches') {
+      throw new Error('expected the git_branches operation')
+    }
+    expect(result.facts.repo).toBe(`${HOME}/code/app`)
+    expect(result.facts.error).toBeNull()
+    expect(calls.every((call) => call.root === `${HOME}/code/app`)).toBe(true)
+  })
+
+  it('a failing git answer surfaces as the settled error, never a throw', async () => {
+    const repo = gitTempDir()
+    const gitRunner = (_root: string): GitRunner => async (argv) => {
+      if (argv[0] === 'rev-parse') {
+        return { code: 0, stdout: '.git\n', stderr: '' }
+      }
+      return { code: 128, stdout: '', stderr: 'fatal: fake branch read failure\n' }
+    }
+    const h = harness({ seedDirs: [repo], gitRunner })
+
+    const result = await h.service.dream({ operation: 'git_branches', repo })
+    if (result.operation !== 'git_branches') {
+      throw new Error('expected the git_branches operation')
+    }
+    expect(result.facts.error).toContain('fake branch read failure')
+    expect(result.facts.branches).toEqual([])
+  })
+})

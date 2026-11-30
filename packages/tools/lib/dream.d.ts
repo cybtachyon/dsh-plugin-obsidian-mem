@@ -6,7 +6,11 @@
  * attaching the swallowing catch to `done` (the engine logs its own
  * failures; the tool never awaits the run inline). The three `log_*`
  * operations maintain the DREAMS.md diary (PLAN-dream-log-ops); their
- * `contents` passes through verbatim. Busy, blocked, and log-guard
+ * `contents` passes through verbatim. The two `git_*` operations read
+ * forgetting-evidence facts (recent commit subjects; branch
+ * merged-into-main) from a repo path the caller names
+ * (PLAN-findings-ledger TASK-014); their settled error answers arrive as
+ * the operation's value, never a throw. Busy, blocked, and log-guard
  * rejections arrive as `dream_running` / `dream_blocked` /
  * `log_read_required` / `log_stale` kind values, never throws.
  * @module dsh-plugin-obsidian-mem/tools/dream
@@ -21,7 +25,7 @@ export declare const DREAM_TIMEOUT_MS = 300000;
  * usage timing and the scheduling note itself: there is no system-prompt
  * injection variant for dreaming (task canon).
  */
-export declare const DREAM_DESCRIPTION = "Plan or perform memory compaction over the memory vaults. Operation 'plan' (the default) is deterministic analysis with no model call: it returns a ranked candidate list (global notes when the global memory budget is over budget, never-read and unread-since-last-dream notes, near-duplicate clusters, oversized timeline notes), a numbered work plan of concrete memory_read and memory_write steps with file paths, and the global budget math. Operation 'run' launches a dedicated dream agent that carries out such a plan through the memory tools (merges near-duplicates, retires notes with archive=true, appends to the DREAMS.md diary) and returns immediately: the run continues in the background and the next memory_audit shows its findings. Operations 'log_read', 'log_append', and 'log_edit' read and maintain that DREAMS.md diary directly. Use at the end of significant work or when memory_audit reports the global memory budget over. Automated dreaming can be scheduled: ask the user whether they want a DSH schedule or timer trigger for memory_dream (managed in the Obsidian Mem settings card).";
+export declare const DREAM_DESCRIPTION = "Plan or perform memory compaction over the memory vaults. Operation 'plan' (the default) is deterministic analysis with no model call: it returns a ranked candidate list (global notes when the global memory budget is over budget, never-read and unread-since-last-dream notes, near-duplicate clusters, oversized timeline notes), a numbered work plan of concrete memory_read and memory_write steps with file paths, and the global budget math. Operation 'run' launches a dedicated dream agent that carries out such a plan through the memory tools (merges near-duplicates, retires notes with archive=true, appends to the DREAMS.md diary) and returns immediately: the run continues in the background and the next memory_audit shows its findings. Operations 'log_read', 'log_append', and 'log_edit' read and maintain that DREAMS.md diary directly. Operations 'git_history' and 'git_branches' answer git facts (recent commit subjects; local branches with a merged-into-main boolean) from a repository the repo parameter names, so an archive decision can rest on evidence. Use at the end of significant work or when memory_audit reports the global memory budget over. Automated dreaming can be scheduled: ask the user whether they want a DSH schedule or timer trigger for memory_dream (managed in the Obsidian Mem settings card).";
 /** Parameter schema; the default and the per-operation rules live on them. */
 export declare const DREAM_PARAMETERS: JsonSchemaNode;
 /** Closed output union keyed on kind. */
@@ -80,6 +84,21 @@ export type DreamValue = {
 } | {
     kind: 'log_stale';
     message: string;
+} | {
+    kind: 'git_history';
+    repo: string;
+    path: string | null;
+    subjects: string[];
+    error: string | null;
+} | {
+    kind: 'git_branches';
+    repo: string;
+    branch: string | null;
+    branches: Array<{
+        name: string;
+        merged_to_main: boolean;
+    }>;
+    error: string | null;
 } | {
     kind: 'failed';
     message: string;

@@ -34,7 +34,7 @@
  * Archive candidates are flagged, never auto-deleted.
  * @module dsh-plugin-obsidian-mem/service/dream
  */
-import type { VaultMode } from '../../core/lib/index.js';
+import type { MemoryGitBranchFact, VaultMode } from '../../core/lib/index.js';
 import type { ResolvedObsidianMemConfig } from './config.js';
 import type { DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway } from './dream-gateways.js';
 import type { VaultGitCommitOutcome, VaultGitFetchOutcome } from './vault-git.js';
@@ -48,14 +48,19 @@ import type { GlobalMemoryIndex, ServiceFs } from './service.js';
  * as a TS constant because installs carry build output (lib), not source
  * assets.
  */
-export declare const DEFAULT_DREAM_PROMPT = "# Obsidian Mem: dreaming protocol\n\nYou are the dreaming agent for the user's shared memory vaults. Work only\nthrough the memory tools: open notes with memory_read, write with\nmemory_write (never raw shell or file tools), and never delete a note:\nretire it by writing it back with archive=true.\n\nGround rules:\n - Resolve contradictions toward the newer, more relevant memory; fold the\n   older information into the surviving note as background.\n - Merge near-duplicate notes: keep the richer note, move every unique fact\n   into it, then archive=true on the others.\n - A note larger than {{NOTE_TIMELINE_BYTES}} bytes is a timeline: keep the\n   conclusion in the note and move the history into a note named after it\n   with the suffix {{ARCHIVE_HISTORY_SUFFIX}} at the vault root (reserved,\n   never indexed).\n - Never change the frontmatter fields read_count or last_read_at; the\n   plugin scores relevancy deterministically after this run.\n - After each step, append a dated section \"## <YYYY-MM-DD> Step <N>: <step\n   name>\" to `DREAMS.md` in the first shared vault's .obsidian-mem/metadata/\n   directory.\n   Maintain it with `memory_dream` instead of file tools: read it with\n   `operation: 'log_read'`, add a section with `operation:\n   'log_append'` and `contents`, and rewrite the whole log with\n   `operation: 'log_edit'` and `contents` only after a `log_read`.\n   The diary is a plain file log: never treat it as a memory note and\n   never write a memory note into it.\n\n## Step 0: Pre-Sync\n\nThe plugin ran `git fetch` on each memory git root it manages (the\nlaunch text names them) before this launch: Pre-Sync is already done.\nYou never run git, shell, or file tools for Pre-Sync. Merging and\npulling are the plugin's and the user's work, never this run's. When a\nrepository looks behind, or a merge looks open, proceed to Step 1\nanyway and record the doubt in the diary. Never edit a memory while a\nmerge is open.\n\n## Step 1: Post-Cognition\n\nLight sleep.\nSort, rewrite, and tidy the store using this process for each file in the\nwork plan below:\n\n1. Re-sort: move data to where it is most relevant. A memory\n   may be coalesced from several files into one, or split apart for cleaner\n   relevancy.\n2. Re-title: each memory index_title phrased as the reader's next action.\n   Write the primary, most-unique verb keyword(s) for the topic, then the\n   remaining relevant title words.\n3. Review: Check memories for contradictions. Resolve cognitive dissonance\n   toward the newer, more relevant information; keep the older information\n   as background. Discard outdated, irrelevant, or dangling references.\n4. Distill: remove fluff language, keeping the core semantic principles and \n   abstract learnings.\n5. Tighten: Rewrite index_description to the recall hook that decides whether to\n   open the note and keep the body settled facts only.\n6. Make presentable: correct run-on sentences into short\n   statements, put line breaks between ideas, use white-space formatting\n   for complex ideas, and turn list-sentences into bulleted lists.\n7. Layer: when one topic holds a large number of memories,\n   place them in a subdirectory and add a topical overview pointer memory\n   that directs the reader to the subdirectory's index. Move archived notes\n   to the `archive` subdirectory.\n\n## Step 2: Cognitive Abstraction\n\nREM sleep.\nPressure-test each memory by simulating its use:\n\n1. Think of the memory in the most abstract manner possible.\n2. Imagine an example scenario that uses the memory together with the\n   memories most likely related to it. Re-add to the abstraction the\n   important details that affect its meaning.\n3. Use the `subagent` tool with a `prompt`: reason about the imagined scenario,\n   providing it only the scenario and the relevant abstractions. This\n   is a reasoning task and must not result in any changes to the file system.\n4. Compare the subagent's result from the `send_message` tool against the\n   original memory for semantic principles and learnings.\n5. Correct whatever that scenario exposes as wrong, vague, or stale, then\n   ensure the memory note covers lessons learned.\n\n## Step 3: Post-Cognition Re-run\n\nPost-cognition again: repeat Step 1 without the work plan;\nStep 2 churned the notes.\n\n## Step 4: Long-Term Memory, Bias, and Forgetting\n\nDeep sleep.\nSettle relevancy, surface stressors, and forget on purpose:\n\n1. Identify stressors: memories with high relevancy and consistent churn.\n   From git history, a stressor is a file edited in over\n   {{CHURN_THRESHOLD_PERCENT}}% of the last {{CHURN_WINDOW_COMMITS}}\n   commits. Annotate each stressor with a set of investigative questions\n   oriented toward reducing its future churn, and instruct future agents\n   to resolve them at the next memory edit.\n2. For each near-duplicate cluster, merge and archive the losers;\n   for each stale or never-read candidate, verify it and set archive=true when \n   it no longer holds.\n\nGlobal memory injection budget: {{GLOBAL_MEMORY_TOKENS}} tokens.\nNear-duplicate cosine threshold: {{NEAR_DUPLICATE_THRESHOLD}}.\n\nProceed with Steps 0 - 4.\nHere is the work plan for Step 1:\n\n";
+export declare const DEFAULT_DREAM_PROMPT = "# Obsidian Mem: dreaming protocol\n\nYou are the dreaming agent for the user's shared memory vaults. Work only\nthrough the memory tools: open notes with memory_read, write with\nmemory_write (never raw shell or file tools), and never delete a note:\nretire it by writing it back with archive=true.\n\nGround rules:\n - Resolve contradictions toward the newer, more relevant memory; fold the\n   older information into the surviving note as background.\n - Merge near-duplicate notes: keep the richer note, move every unique fact\n   into it, then archive=true on the others.\n - A note larger than {{NOTE_TIMELINE_BYTES}} bytes is a timeline: keep the\n   conclusion in the note and move the history into a note named after it\n   with the suffix {{ARCHIVE_HISTORY_SUFFIX}} at the vault root (reserved,\n   never indexed).\n - Never change the frontmatter fields read_count or last_read_at; the\n   plugin scores relevancy deterministically after this run.\n - After each step, append a dated section \"## <YYYY-MM-DD> Step <N>: <step\n   name>\" to `DREAMS.md` in the first shared vault's .obsidian-mem/metadata/\n   directory.\n   Maintain it with `memory_dream` instead of file tools: read it with\n   `operation: 'log_read'`, add a section with `operation:\n   'log_append'` and `contents`, and rewrite the whole log with\n   `operation: 'log_edit'` and `contents` only after a `log_read`.\n   The diary is a plain file log: never treat it as a memory note and\n   never write a memory note into it.\n\n## Step 0: Pre-Sync\n\nThe plugin ran `git fetch` on each memory git root it manages (the\nlaunch text names them) before this launch: Pre-Sync is already done.\nYou never run git, shell, or file tools for Pre-Sync. Merging and\npulling are the plugin's and the user's work, never this run's. When a\nrepository looks behind, or a merge looks open, proceed to Step 1\nanyway and record the doubt in the diary. Never edit a memory while a\nmerge is open.\n\n## Step 1: Post-Cognition\n\nLight sleep.\nSort, rewrite, and tidy the store using this process for each file in the\nwork plan below:\n\n1. Re-sort: move data to where it is most relevant. A memory\n   may be coalesced from several files into one, or split apart for cleaner\n   relevancy.\n2. Re-title: each memory index_title phrased as the reader's next action.\n   Write the primary, most-unique verb keyword(s) for the topic, then the\n   remaining relevant title words.\n3. Review: Check memories for contradictions. Resolve cognitive dissonance\n   toward the newer, more relevant information; keep the older information\n   as background. Discard outdated, irrelevant, or dangling references.\n4. Distill: remove fluff language, keeping the core semantic principles and \n   abstract learnings.\n5. Tighten: Rewrite index_description to the recall hook that decides whether to\n   open the note and keep the body settled facts only.\n6. Make presentable: correct run-on sentences into short\n   statements, put line breaks between ideas, use white-space formatting\n   for complex ideas, and turn list-sentences into bulleted lists.\n7. Layer: when one topic holds a large number of memories,\n   place them in a subdirectory and add a topical overview pointer memory\n   that directs the reader to the subdirectory's index. Move archived notes\n   to the `archive` subdirectory.\n\n## Step 2: Cognitive Abstraction\n\nREM sleep.\nPressure-test each memory by simulating its use:\n\n1. Think of the memory in the most abstract manner possible.\n2. Imagine an example scenario that uses the memory together with the\n   memories most likely related to it. Re-add to the abstraction the\n   important details that affect its meaning.\n3. Use the `subagent` tool with a `prompt`: reason about the imagined scenario,\n   providing it only the scenario and the relevant abstractions. This\n   is a reasoning task and must not result in any changes to the file system.\n4. Compare the subagent's result from the `send_message` tool against the\n   original memory for semantic principles and learnings.\n5. Correct whatever that scenario exposes as wrong, vague, or stale, then\n   ensure the memory note covers lessons learned.\n\n## Step 3: Post-Cognition Re-run\n\nPost-cognition again: repeat Step 1 without the work plan;\nStep 2 churned the notes.\n\n## Step 4: Long-Term Memory, Bias, and Forgetting\n\nDeep sleep.\nSettle relevancy, surface stressors, and forget on purpose:\n\n1. Identify stressors: memories with high relevancy and consistent churn.\n   From git history, a stressor is a file edited in over\n   {{CHURN_THRESHOLD_PERCENT}}% of the last {{CHURN_WINDOW_COMMITS}}\n   commits. Annotate each stressor with a set of investigative questions\n   oriented toward reducing its future churn, and instruct future agents\n   to resolve them at the next memory edit.\n2. For each near-duplicate cluster, merge and archive the losers.\n3. Forget on positive evidence. For each stale or never-read candidate,\n   first name what fact would void it: a branch it awaits landing, or a\n   version or pin it names being superseded. Ask the plugin with\n   `memory_dream`: `operation: 'git_branches'` with the repo the note\n   names answers whether a branch has merged into `main`;\n   `operation: 'git_history'` with the same repo answers recent commit\n   subjects (add `path` for the file whose version or pin it pins),\n   where bumps appear. Set archive=true ONLY when the answer voids the\n   note: the awaited branch is merged, or the pinned version was\n   superseded. Never archive on absence of evidence: when the facts do\n   not void the claim, keep the note and record the abstention and the\n   missing evidence in the diary.\n\nGlobal memory injection budget: {{GLOBAL_MEMORY_TOKENS}} tokens.\nNear-duplicate cosine threshold: {{NEAR_DUPLICATE_THRESHOLD}}.\n\nProceed with Steps 0 - 4.\nHere is the work plan for Step 1:\n\n";
+/** Default commit window a dream `git_history` facts read answers. */
+export declare const GIT_HISTORY_DEFAULT_COUNT = 20;
+/** Upper bound on the commit window a dream `git_history` facts read answers. */
+export declare const GIT_HISTORY_MAX_COUNT = 100;
 /**
- * One dreaming request; `plan` never calls a model, `run` launches one, and
- * the three `log_*` operations maintain the DREAMS.md diary in place of the
- * file tools (PLAN-dream-log-ops).
+ * One dreaming request; `plan` never calls a model, `run` launches one, the
+ * three `log_*` operations maintain the DREAMS.md diary in place of the
+ * file tools (PLAN-dream-log-ops), and the two `git_*` operations read
+ * forgetting-evidence facts from a repo the request names (TASK-014).
  */
 export interface DreamRequest {
-    operation?: 'plan' | 'run' | 'log_edit' | 'log_read' | 'log_append';
+    operation?: 'plan' | 'run' | 'log_edit' | 'log_read' | 'log_append' | 'git_history' | 'git_branches';
     /**
      * Per-run model override; empty counts as unset and falls through to
      * config dreaming.model, then the host default model. It never changes
@@ -67,6 +72,18 @@ export interface DreamRequest {
      * appends to it. Ignored by every other operation.
      */
     contents?: string;
+    /**
+     * The git repository a `git_history` or `git_branches` read answers
+     * from: any path (absolute, or `~`-prefixed), not registry-scoped.
+     * Ignored by every other operation.
+     */
+    repo?: string;
+    /** `git_history`: narrow the subjects to commits touching this repo-relative path. */
+    path?: string;
+    /** `git_history`: how many commit subjects to read; the service clamps it. */
+    count?: number;
+    /** `git_branches`: answer for this one branch instead of listing them all. */
+    branch?: string;
 }
 /** A note the plan proposes work for. */
 export interface DreamCandidate {
@@ -120,6 +137,37 @@ export interface DreamRunHandle {
     id: string;
     done: Promise<DreamRunSummary>;
 }
+/**
+ * DreamGitHistoryFacts is the settled `git_history` answer (TASK-014):
+ * recent commit subjects of a named repo, newest first. A failed read
+ * answers the same shape with `error` naming the cause and no subjects;
+ * the read never rejects and never adopts, inits, or writes anything.
+ */
+export interface DreamGitHistoryFacts {
+    /** The expanded repo path the read ran at. */
+    repo: string;
+    /** The path filter, or null when the whole-repo log was read. */
+    path: string | null;
+    /** Commit subjects, newest first; empty on failure or no history. */
+    subjects: string[];
+    /** null on success; the settled failure cause otherwise. */
+    error: string | null;
+}
+/**
+ * DreamGitBranchFacts is the settled `git_branches` answer (TASK-014):
+ * local branches with the merged-into-main fact. A failed read answers
+ * the same shape with `error` naming the cause and no branches.
+ */
+export interface DreamGitBranchFacts {
+    /** The expanded repo path the read ran at. */
+    repo: string;
+    /** The branch filter, or null when every local branch was listed. */
+    branch: string | null;
+    /** Branch facts, git's order; empty on failure or no branches. */
+    branches: MemoryGitBranchFact[];
+    /** null on success; the settled failure cause otherwise. */
+    error: string | null;
+}
 /** The seam answer for any dream request, discriminated by operation. */
 export type DreamEngineResult = {
     operation: 'plan';
@@ -140,6 +188,12 @@ export type DreamEngineResult = {
     operation: 'log_append';
     path: string;
     message: string;
+} | {
+    operation: 'git_history';
+    facts: DreamGitHistoryFacts;
+} | {
+    operation: 'git_branches';
+    facts: DreamGitBranchFacts;
 };
 /** Thrown when a second run arrives while one is in flight. */
 export declare class DreamBusyError extends Error {

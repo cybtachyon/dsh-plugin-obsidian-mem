@@ -6,15 +6,19 @@
  * attaching the swallowing catch to `done` (the engine logs its own
  * failures; the tool never awaits the run inline). The three `log_*`
  * operations maintain the DREAMS.md diary (PLAN-dream-log-ops); their
- * `contents` passes through verbatim. Busy, blocked, and log-guard
+ * `contents` passes through verbatim. The two `git_*` operations read
+ * forgetting-evidence facts (recent commit subjects; branch
+ * merged-into-main) from a repo path the caller names
+ * (PLAN-findings-ledger TASK-014); their settled error answers arrive as
+ * the operation's value, never a throw. Busy, blocked, and log-guard
  * rejections arrive as `dream_running` / `dream_blocked` /
  * `log_read_required` / `log_stale` kind values, never throws.
  * @module dsh-plugin-obsidian-mem/tools/dream
  */
 import { DREAM_RUN_SUGGESTION, MANUAL_COMPACTION_APPROVAL, MANUAL_COMPACTION_RECIPE, TOOL_MEMORY_DREAM, } from '../../core/lib/index.js';
 import { BUDGET_CYCLE_WINDOW, budgetCycleUsage } from '../../service/lib/audit.js';
-import { DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError } from '../../service/lib/dream.js';
-import { asRecord, optionalEnum, optionalString } from './host.js';
+import { DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError, GIT_HISTORY_DEFAULT_COUNT, GIT_HISTORY_MAX_COUNT } from '../../service/lib/dream.js';
+import { asRecord, optionalEnum, optionalInt, optionalString } from './host.js';
 import { BudgetSectionSchema, defineMemoryTool, failedValue, makePresentCall, mapBudgetSection, NullableStringSchema, } from './toolkit.js';
 /** A launched run only waits for the agents gateway; plan is pure math. */
 export const DREAM_TIMEOUT_MS = 300_000;
@@ -23,7 +27,7 @@ export const DREAM_TIMEOUT_MS = 300_000;
  * usage timing and the scheduling note itself: there is no system-prompt
  * injection variant for dreaming (task canon).
  */
-export const DREAM_DESCRIPTION = 'Plan or perform memory compaction over the memory vaults. Operation \'plan\' (the default) is deterministic analysis with no model call: it returns a ranked candidate list (global notes when the global memory budget is over budget, never-read and unread-since-last-dream notes, near-duplicate clusters, oversized timeline notes), a numbered work plan of concrete memory_read and memory_write steps with file paths, and the global budget math. Operation \'run\' launches a dedicated dream agent that carries out such a plan through the memory tools (merges near-duplicates, retires notes with archive=true, appends to the DREAMS.md diary) and returns immediately: the run continues in the background and the next memory_audit shows its findings. Operations \'log_read\', \'log_append\', and \'log_edit\' read and maintain that DREAMS.md diary directly. Use at the end of significant work or when memory_audit reports the global memory budget over. Automated dreaming can be scheduled: ask the user whether they want a DSH schedule or timer trigger for memory_dream (managed in the Obsidian Mem settings card).';
+export const DREAM_DESCRIPTION = 'Plan or perform memory compaction over the memory vaults. Operation \'plan\' (the default) is deterministic analysis with no model call: it returns a ranked candidate list (global notes when the global memory budget is over budget, never-read and unread-since-last-dream notes, near-duplicate clusters, oversized timeline notes), a numbered work plan of concrete memory_read and memory_write steps with file paths, and the global budget math. Operation \'run\' launches a dedicated dream agent that carries out such a plan through the memory tools (merges near-duplicates, retires notes with archive=true, appends to the DREAMS.md diary) and returns immediately: the run continues in the background and the next memory_audit shows its findings. Operations \'log_read\', \'log_append\', and \'log_edit\' read and maintain that DREAMS.md diary directly. Operations \'git_history\' and \'git_branches\' answer git facts (recent commit subjects; local branches with a merged-into-main boolean) from a repository the repo parameter names, so an archive decision can rest on evidence. Use at the end of significant work or when memory_audit reports the global memory budget over. Automated dreaming can be scheduled: ask the user whether they want a DSH schedule or timer trigger for memory_dream (managed in the Obsidian Mem settings card).';
 /** Parameter schema; the default and the per-operation rules live on them. */
 export const DREAM_PARAMETERS = {
     type: 'object',
@@ -31,8 +35,8 @@ export const DREAM_PARAMETERS = {
     properties: {
         operation: {
             type: 'string',
-            enum: ['plan', 'run', 'log_edit', 'log_read', 'log_append'],
-            description: '\'plan\' returns the deterministic work plan without a model call (default); \'run\' launches the background dream agent to carry out that plan. Only one run can be in flight at a time. \'log_read\' returns the dream log text and is the read step for \'log_edit\', which replaces the whole log with contents and needs a preceding log_read of the current bytes; \'log_append\' appends contents to the log.',
+            enum: ['plan', 'run', 'log_edit', 'log_read', 'log_append', 'git_history', 'git_branches'],
+            description: '\'plan\' returns the deterministic work plan without a model call (default); \'run\' launches the background dream agent to carry out that plan. Only one run can be in flight at a time. \'log_read\' returns the dream log text and is the read step for \'log_edit\', which replaces the whole log with contents and needs a preceding log_read of the current bytes; \'log_append\' appends contents to the log. \'git_history\' answers recent commit subjects of the repo the repo parameter names (newest first, optionally narrowed to the path parameter); \'git_branches\' answers that repo\'s local branch names with whether each has merged into main.',
         },
         model: {
             type: 'string',
@@ -40,7 +44,23 @@ export const DREAM_PARAMETERS = {
         },
         contents: {
             type: 'string',
-            description: 'The string to write (log_edit replaces the whole dream log with it) or append (log_append adds it to the log). Applies only to those two operations; ignored by plan, run, and log_read.',
+            description: 'The string to write (log_edit replaces the whole dream log with it) or append (log_append adds it to the log). Applies only to those two operations; ignored by plan, run, log_read, git_history, and git_branches.',
+        },
+        repo: {
+            type: 'string',
+            description: 'Required for \'git_history\' and \'git_branches\': the git repository to read, as a path (absolute, or starting with ~). Use the repository a memory note is about. Ignored by the other operations.',
+        },
+        path: {
+            type: 'string',
+            description: '\'git_history\': a repo-relative path; when set, only commits touching that path are answered. Ignored by the other operations.',
+        },
+        count: {
+            type: 'integer',
+            description: `'git_history': maximum commit subjects to answer. Default ${String(GIT_HISTORY_DEFAULT_COUNT)}, capped at ${String(GIT_HISTORY_MAX_COUNT)}.`,
+        },
+        branch: {
+            type: 'string',
+            description: '\'git_branches\': answer for this one branch instead of listing every local branch. A branch that answers nothing did not land locally.',
         },
     },
 };
@@ -168,6 +188,41 @@ export const DREAM_OUTPUT = {
         {
             type: 'object',
             additionalProperties: false,
+            required: ['kind', 'repo', 'path', 'subjects', 'error'],
+            properties: {
+                kind: { type: 'string', const: 'git_history' },
+                repo: { type: 'string' },
+                path: NullableStringSchema,
+                subjects: { type: 'array', items: { type: 'string' } },
+                error: NullableStringSchema,
+            },
+        },
+        {
+            type: 'object',
+            additionalProperties: false,
+            required: ['kind', 'repo', 'branch', 'branches', 'error'],
+            properties: {
+                kind: { type: 'string', const: 'git_branches' },
+                repo: { type: 'string' },
+                branch: NullableStringSchema,
+                branches: {
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: ['name', 'merged_to_main'],
+                        properties: {
+                            name: { type: 'string' },
+                            merged_to_main: { type: 'boolean' },
+                        },
+                    },
+                },
+                error: NullableStringSchema,
+            },
+        },
+        {
+            type: 'object',
+            additionalProperties: false,
             required: ['kind', 'message'],
             properties: {
                 kind: { type: 'string', const: 'failed' },
@@ -176,7 +231,7 @@ export const DREAM_OUTPUT = {
         },
     ],
 };
-const DREAM_OPERATIONS = ['plan', 'run', 'log_edit', 'log_read', 'log_append'];
+const DREAM_OPERATIONS = ['plan', 'run', 'log_edit', 'log_read', 'log_append', 'git_history', 'git_branches'];
 /** Execute one memory_dream call; guard rejections become kind values. */
 export async function executeDream(service, args) {
     const raw = asRecord(args);
@@ -188,10 +243,21 @@ export async function executeDream(service, args) {
     if ((operation === 'log_edit' || operation === 'log_append') && contents === undefined) {
         return failedValue(TOOL_MEMORY_DREAM, new Error('contents must be a string'));
     }
+    const repo = optionalString(raw, 'repo');
+    const path = optionalString(raw, 'path');
+    const branch = optionalString(raw, 'branch');
+    const count = optionalInt(raw, 'count');
+    if ((operation === 'git_history' || operation === 'git_branches') && repo === undefined) {
+        return failedValue(TOOL_MEMORY_DREAM, new Error('repo must name the git repository to read'));
+    }
     const request = {
         ...(operation === undefined ? {} : { operation }),
         ...(model === undefined ? {} : { model }),
         ...(contents === undefined ? {} : { contents }),
+        ...(repo === undefined ? {} : { repo }),
+        ...(path === undefined ? {} : { path }),
+        ...(branch === undefined ? {} : { branch }),
+        ...(count === undefined ? {} : { count }),
     };
     try {
         const result = await service.dream(request);
@@ -225,6 +291,27 @@ function mapResult(result) {
     }
     if (result.operation === 'log_append') {
         return { kind: 'log_appended', path: result.path, message: result.message };
+    }
+    if (result.operation === 'git_history') {
+        return {
+            kind: 'git_history',
+            repo: result.facts.repo,
+            path: result.facts.path,
+            subjects: [...result.facts.subjects],
+            error: result.facts.error,
+        };
+    }
+    if (result.operation === 'git_branches') {
+        return {
+            kind: 'git_branches',
+            repo: result.facts.repo,
+            branch: result.facts.branch,
+            branches: result.facts.branches.map((fact) => ({
+                name: fact.name,
+                merged_to_main: fact.mergedToMain,
+            })),
+            error: result.facts.error,
+        };
     }
     // The run continues without this call: the engine logs its own failures,
     // and an unwatched rejection of `done` would surface as a host-level
@@ -271,6 +358,18 @@ export function renderDream(value) {
     if (value.kind === 'log_read') {
         // Header then the verbatim log; the body stays byte-exact.
         return `memory_dream log_read ${value.path} (${String(value.contents.length)} chars):\n${value.contents}`;
+    }
+    if (value.kind === 'git_history') {
+        const head = value.error !== null
+            ? `memory_dream git_history (${value.repo}): ${value.error}`
+            : `memory_dream git_history (${String(value.subjects.length)} commit subjects${value.path === null ? '' : ` touching ${value.path}`} in ${value.repo}):`;
+        return [head, ...value.subjects.map((subject) => `- ${subject}`)].join('\n');
+    }
+    if (value.kind === 'git_branches') {
+        const head = value.error !== null
+            ? `memory_dream git_branches (${value.repo}): ${value.error}`
+            : `memory_dream git_branches (${String(value.branches.length)} branches in ${value.repo}${value.branch === null ? '' : `, filtered to ${value.branch}`}):`;
+        return [head, ...value.branches.map((fact) => `- ${fact.name}${fact.merged_to_main ? ' (merged into main)' : ' (not merged)'}`)].join('\n');
     }
     if (value.kind !== 'plan') {
         return value.message;

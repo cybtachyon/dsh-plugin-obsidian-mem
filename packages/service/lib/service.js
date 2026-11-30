@@ -29,13 +29,13 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { classifyPath, contentHash, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isRootIntentsFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, createGitRunner, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isRootIntentsFile, isVaultMode, metadataDir, MemoryGit, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
-import { DreamOrchestrator } from './dream.js';
+import { DreamOrchestrator, GIT_HISTORY_DEFAULT_COUNT, GIT_HISTORY_MAX_COUNT } from './dream.js';
 import { createEmbedder } from './embedder.js';
 import { describeError } from './errors.js';
 import { indexStatePath, IndexerManager, STATE_FILE_TMP_SUFFIX } from './indexer.js';
@@ -134,6 +134,11 @@ export class ObsidianMemService extends Service {
     indexerFactory;
     prewarm;
     auditFs;
+    // The git process boundary behind the dream git facts reads (TASK-014):
+    // the hooks.gitRunner seam when injected, else the real binary. The
+    // VaultGitManager holds its own handle to the same seam; this is the
+    // registry-free reader's copy of it.
+    gitRunner;
     dreamEngineValue = null;
     log;
     registry = null;
@@ -198,6 +203,7 @@ export class ObsidianMemService extends Service {
         this.indexerFactory = hooks.indexerFactory ?? null;
         this.prewarm = hooks.prewarm ?? defaultUvxPrewarm;
         this.auditFs = hooks.auditFs ?? nodeAuditFs;
+        this.gitRunner = hooks.gitRunner ?? createGitRunner;
         this.vaultGit = new VaultGitManager({
             // Live gate: escalateCardSettings swaps this.config.git in place, so
             // the manager re-reads the group on every call.
@@ -995,7 +1001,10 @@ export class ObsidianMemService extends Service {
      * `log_append` write `request.contents` and answer {path, message}. Busy
      * and blocked arrive as DreamBusyError / DreamBlockedError, and an
      * unguarded or stale `log_edit` as DreamLogReadRequiredError /
-     * DreamLogStaleError; the tool maps them to their kind values.
+     * DreamLogStaleError; the tool maps them to their kind values. The two
+     * git facts operations (PLAN-findings-ledger TASK-014) never touch the
+     * orchestrator: they answer settled {@link DreamGitHistoryFacts} /
+     * {@link DreamGitBranchFacts} reads of a repo the request names.
      */
     async dream(request = {}) {
         const engine = this.dreamEngine();
@@ -1021,7 +1030,93 @@ export class ObsidianMemService extends Service {
                 const handle = engine.startRun(request.model === undefined ? {} : { model: request.model });
                 return { operation: 'run', id: handle.id, done: handle.done };
             }
+            case 'git_history': {
+                return { operation: 'git_history', facts: await this.gitHistoryFacts(request) };
+            }
+            case 'git_branches': {
+                return { operation: 'git_branches', facts: await this.gitBranchFacts(request) };
+            }
         }
+    }
+    // Dream git facts (PLAN-findings-ledger TASK-014): the forgetting arm
+    // (dream Step 4) never fires because positive voiding evidence (a
+    // branch merged, a version bumped) needs a shell, which the dream
+    // agent forbids. These two reads answer it from the plugin. The repo
+    // is a PATH PARAM naming any git repo a note points at: validation is
+    // absolute-path (after ~ expansion) plus isRepo() on a fresh
+    // MemoryGit. Nothing here adopts, inits, creates, or writes: the
+    // reads never ride the VaultGitManager registry or lanes, and no
+    // config.git.enabled gate applies (the note names a repo the plugin
+    // may not even version). Every failure answers the settled facts
+    // shape naming the cause in `error`.
+    /**
+     * GitHistoryFacts answers operation `git_history`: the newest commit
+     * subjects of a named repo, narrowed to commits touching
+     * `request.path` when the request names one.
+     */
+    async gitHistoryFacts(request) {
+        const target = this.dreamGitRepo(request);
+        if (target === null) {
+            return { repo: String(request.repo ?? ''), path: null, subjects: [], error: 'repo must be an absolute path to the git repository to read' };
+        }
+        const path = request.path ?? null;
+        const count = Math.min(Math.max(Math.trunc(request.count ?? GIT_HISTORY_DEFAULT_COUNT), 1), GIT_HISTORY_MAX_COUNT);
+        try {
+            const git = new MemoryGit(target, this.gitRunner(target));
+            if (!(await git.isRepo())) {
+                return { repo: target, path, subjects: [], error: `${target} is not a git repository` };
+            }
+            const subjects = path === null
+                ? (await git.log(count)).map((commit) => commit.message)
+                : await git.logTouching(path, count);
+            return { repo: target, path, subjects, error: null };
+        }
+        catch (error) {
+            return { repo: target, path, subjects: [], error: describeError(error) };
+        }
+    }
+    /**
+     * GitBranchFacts answers operation `git_branches`: the named repo's
+     * local branches with the merged-into-main fact, narrowed to
+     * `request.branch` when the request names one (an awaited branch that
+     * answers nothing never landed locally).
+     */
+    async gitBranchFacts(request) {
+        const target = this.dreamGitRepo(request);
+        if (target === null) {
+            return { repo: String(request.repo ?? ''), branch: null, branches: [], error: 'repo must be an absolute path to the git repository to read' };
+        }
+        const branch = request.branch ?? null;
+        try {
+            const git = new MemoryGit(target, this.gitRunner(target));
+            if (!(await git.isRepo())) {
+                return { repo: target, branch, branches: [], error: `${target} is not a git repository` };
+            }
+            const facts = await git.branchFacts();
+            return {
+                repo: target,
+                branch,
+                branches: branch === null ? facts : facts.filter((fact) => fact.name === branch),
+                error: null,
+            };
+        }
+        catch (error) {
+            return { repo: target, branch, branches: [], error: describeError(error) };
+        }
+    }
+    /**
+     * DreamGitRepo validates and expands the `repo` param the two facts
+     * reads share: non-empty and absolute, or `~`-prefixed (expanded
+     * against home). A bare relative path is refused, never resolved
+     * against a home or cwd: the note must carry the repo path itself.
+     * Null when nothing readable was named.
+     */
+    dreamGitRepo(request) {
+        const raw = request.repo?.trim() ?? '';
+        const homeAnchored = raw === '~' || raw.startsWith('~/') || raw.startsWith('~\\');
+        if (raw === '' || (!isAbsolute(raw) && !homeAnchored))
+            return null;
+        return expandHomePath(raw, this.homedir());
     }
     /**
      * DreamRunBusy answers the orchestrator's live single-flight guard for

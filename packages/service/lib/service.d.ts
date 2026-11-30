@@ -376,6 +376,7 @@ export declare class ObsidianMemService extends Service implements MemoryService
     private readonly indexerFactory;
     private readonly prewarm;
     private readonly auditFs;
+    private readonly gitRunner;
     private dreamEngineValue;
     private readonly log;
     private registry;
@@ -672,9 +673,33 @@ export declare class ObsidianMemService extends Service implements MemoryService
      * `log_append` write `request.contents` and answer {path, message}. Busy
      * and blocked arrive as DreamBusyError / DreamBlockedError, and an
      * unguarded or stale `log_edit` as DreamLogReadRequiredError /
-     * DreamLogStaleError; the tool maps them to their kind values.
+     * DreamLogStaleError; the tool maps them to their kind values. The two
+     * git facts operations (PLAN-findings-ledger TASK-014) never touch the
+     * orchestrator: they answer settled {@link DreamGitHistoryFacts} /
+     * {@link DreamGitBranchFacts} reads of a repo the request names.
      */
     dream(request?: DreamRequest): Promise<DreamEngineResult>;
+    /**
+     * GitHistoryFacts answers operation `git_history`: the newest commit
+     * subjects of a named repo, narrowed to commits touching
+     * `request.path` when the request names one.
+     */
+    private gitHistoryFacts;
+    /**
+     * GitBranchFacts answers operation `git_branches`: the named repo's
+     * local branches with the merged-into-main fact, narrowed to
+     * `request.branch` when the request names one (an awaited branch that
+     * answers nothing never landed locally).
+     */
+    private gitBranchFacts;
+    /**
+     * DreamGitRepo validates and expands the `repo` param the two facts
+     * reads share: non-empty and absolute, or `~`-prefixed (expanded
+     * against home). A bare relative path is refused, never resolved
+     * against a home or cwd: the note must carry the repo path itself.
+     * Null when nothing readable was named.
+     */
+    private dreamGitRepo;
     /**
      * DreamRunBusy answers the orchestrator's live single-flight guard for
      * the events launch-window recall gate (PLAN-dream-isolation TASK-006).

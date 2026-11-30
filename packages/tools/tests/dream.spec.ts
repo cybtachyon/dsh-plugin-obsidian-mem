@@ -6,18 +6,22 @@
  * conformance for every kind, and the DoD requirement that the tool
  * description itself carries the usage timing and scheduling note (there
  * is no system-prompt injection variant for dreaming). TASK-005 pins the
- * dream-log operations (PLAN-dream-log-ops): the five-operation enum, the
+ * dream-log operations (PLAN-dream-log-ops): the operation enum, the
  * contents parameter, byte-exact contents forwarding, the
  * contents-must-be-a-string fail that never reaches the service, the
  * DreamLogReadRequiredError / DreamLogStaleError kind mapping, and the
  * log_read / log_edited / log_appended schema and render shapes.
+ * TASK-014 adds the two git-fact operations (PLAN-findings-ledger
+ * TASK-014): the seven-operation enum, the repo/path/count/branch
+ * forwarding, the git_history / git_branches facts values and renders,
+ * and the repo-required fail that never reaches the service.
  */
 
 import { describe, expect, it } from 'vitest'
 
 import { TOOL_MEMORY_DREAM } from '../../core/lib/index.js'
 import { BUDGET_CYCLE_WINDOW, budgetCycleUsage } from '../../service/lib/audit.js'
-import { DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError } from '../../service/lib/dream.js'
+import { DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError, GIT_HISTORY_DEFAULT_COUNT, GIT_HISTORY_MAX_COUNT } from '../../service/lib/dream.js'
 import type { DreamEngineResult, DreamPlan } from '../../service/lib/dream.js'
 import { DREAM_OUTPUT, DREAM_PARAMETERS, DREAM_TIMEOUT_MS, createDreamTool, executeDream, renderDream } from '../src/dream.ts'
 import { createFakeService, matchesOutput } from './testkit.ts'
@@ -214,6 +218,97 @@ describe('memory_dream execute', () => {
   })
 })
 
+describe('memory_dream git facts (TASK-014)', () => {
+  it('forwards git_history params with the count truncated to an int', async () => {
+    const service = createFakeService({
+      vaults: [],
+      dreamResult: {
+        operation: 'git_history',
+        facts: { repo: '/srv/app', path: 'docs/pin.md', subjects: ['Bump the pin to 3.1.0'], error: null },
+      },
+    })
+    const definition = createDreamTool(service)
+    const value = await executeDream(service, { operation: 'git_history', repo: '/srv/app', path: 'docs/pin.md', count: 5.9 })
+    expect(service.dreamRequests).toEqual([{ operation: 'git_history', repo: '/srv/app', path: 'docs/pin.md', count: 5 }])
+    expect(matchesOutput(definition, value)).toEqual([])
+    expect(value).toEqual({
+      kind: 'git_history',
+      repo: '/srv/app',
+      path: 'docs/pin.md',
+      subjects: ['Bump the pin to 3.1.0'],
+      error: null,
+    })
+  })
+
+  it('maps git_branches facts to the snake_case merged_to_main shape', async () => {
+    const service = createFakeService({
+      vaults: [],
+      dreamResult: {
+        operation: 'git_branches',
+        facts: {
+          repo: '/srv/app',
+          branch: null,
+          branches: [
+            { name: 'main', mergedToMain: true },
+            { name: 'dead-idea', mergedToMain: false },
+          ],
+          error: null,
+        },
+      },
+    })
+    const definition = createDreamTool(service)
+    const value = await executeDream(service, { operation: 'git_branches', repo: '/srv/app' })
+    expect(service.dreamRequests).toEqual([{ operation: 'git_branches', repo: '/srv/app' }])
+    expect(matchesOutput(definition, value)).toEqual([])
+    if (value.kind !== 'git_branches') {
+      throw new Error('expected the git_branches kind')
+    }
+    expect(value.branches).toEqual([
+      { name: 'main', merged_to_main: true },
+      { name: 'dead-idea', merged_to_main: false },
+    ])
+    expect(renderDream(value)).toContain('- dead-idea (not merged)')
+    expect(renderDream(value)).toContain('- main (merged into main)')
+  })
+
+  it('a git facts read naming no repo fails before the service', async () => {
+    const service = createFakeService({ vaults: [], dreamResult: planResult() })
+    const history = await executeDream(service, { operation: 'git_history' })
+    expect(history.kind).toBe('failed')
+    const branches = await executeDream(service, { operation: 'git_branches', path: 'ignored.md' })
+    expect(branches.kind).toBe('failed')
+    expect(service.dreamRequests).toEqual([])
+  })
+
+  it('a settled facts error rides the value and the render names the cause', async () => {
+    const service = createFakeService({
+      vaults: [],
+      dreamResult: {
+        operation: 'git_history',
+        facts: { repo: '/srv/gone', path: null, subjects: [], error: '/srv/gone is not a git repository' },
+      },
+    })
+    const definition = createDreamTool(service)
+    const value = await executeDream(service, { operation: 'git_history', repo: '/srv/gone' })
+    expect(matchesOutput(definition, value)).toEqual([])
+    expect(renderDream(value)).toBe('memory_dream git_history (/srv/gone): /srv/gone is not a git repository')
+  })
+
+  it('renders the whole-repo subject list under a counting head', async () => {
+    const service = createFakeService({
+      vaults: [],
+      dreamResult: {
+        operation: 'git_history',
+        facts: { repo: '/srv/app', path: null, subjects: ['Merge branch landing/f42', 'Bump the pin to 3.1.0'], error: null },
+      },
+    })
+    const value = await executeDream(service, { operation: 'git_history', repo: '/srv/app' })
+    expect(renderDream(value)).toBe(
+      'memory_dream git_history (2 commit subjects in /srv/app):\n- Merge branch landing/f42\n- Bump the pin to 3.1.0',
+    )
+  })
+})
+
 describe('memory_dream render', () => {
   it('renders the work plan, budget state, candidates, and skips', async () => {
     const service = createFakeService({ vaults: [], dreamResult: planResult() })
@@ -319,15 +414,24 @@ describe('memory_dream definition', () => {
     expect(definition.presentCall?.({ operation: 'log_read' })).toMatchObject({ kind: 'other', title: `${TOOL_MEMORY_DREAM} log_read` })
   })
 
-  it('declares the five operations and the contents parameter', () => {
-    expect(DREAM_PARAMETERS.properties?.operation?.enum).toEqual(['plan', 'run', 'log_edit', 'log_read', 'log_append'])
+  it('declares the seven operations, the contents parameter, and the git fact parameters', () => {
+    expect(DREAM_PARAMETERS.properties?.operation?.enum).toEqual(['plan', 'run', 'log_edit', 'log_read', 'log_append', 'git_history', 'git_branches'])
     const contents = DREAM_PARAMETERS.properties?.contents
     expect(contents?.type).toBe('string')
     expect(contents?.description).toContain('log_edit')
     expect(contents?.description).toContain('log_append')
-    expect(contents?.description).toContain('ignored by plan, run, and log_read')
+    expect(contents?.description).toContain('ignored by plan, run, log_read, git_history, and git_branches')
     const operation = DREAM_PARAMETERS.properties?.operation
     expect(operation?.description).toContain('needs a preceding log_read')
+    expect(operation?.description).toContain('merged into main')
+    // Rule-on-the-parameter: the repo requirement lives on the parameter
+    // the caller fills, not in the operation enum copy.
+    const repo = DREAM_PARAMETERS.properties?.repo
+    expect(repo?.type).toBe('string')
+    expect(repo?.description).toContain('Required for \'git_history\' and \'git_branches\'')
+    expect(DREAM_PARAMETERS.properties?.path?.description).toContain('only commits touching that path are answered')
+    expect(DREAM_PARAMETERS.properties?.count?.description).toContain(`Default ${String(GIT_HISTORY_DEFAULT_COUNT)}, capped at ${String(GIT_HISTORY_MAX_COUNT)}`)
+    expect(DREAM_PARAMETERS.properties?.branch?.description).toContain('instead of listing every local branch')
   })
 
   it('carries the log kinds in the closed output oneOf', () => {
@@ -342,10 +446,18 @@ describe('memory_dream definition', () => {
       'log_appended',
       'log_read_required',
       'log_stale',
+      'git_history',
+      'git_branches',
       'failed',
     ])
     const logReadBranch = DREAM_OUTPUT.oneOf?.find((branch) => branch.properties?.kind?.const === 'log_read')
     expect(logReadBranch?.required).toEqual(['kind', 'path', 'contents'])
+    const branchesBranch = DREAM_OUTPUT.oneOf?.find((branch) => branch.properties?.kind?.const === 'git_branches')
+    expect(branchesBranch?.required).toEqual(['kind', 'repo', 'branch', 'branches', 'error'])
+  })
+
+  it('description names the git fact operations beside the log operations', () => {
+    expect(description).toContain('Operations \'git_history\' and \'git_branches\' answer git facts (recent commit subjects; local branches with a merged-into-main boolean) from a repository the repo parameter names, so an archive decision can rest on evidence.')
   })
 
   it('description names the use timing, the log operations, and the scheduling offer', () => {

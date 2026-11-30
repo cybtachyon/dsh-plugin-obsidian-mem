@@ -145,9 +145,19 @@ Settle relevancy, surface stressors, and forget on purpose:
    commits. Annotate each stressor with a set of investigative questions
    oriented toward reducing its future churn, and instruct future agents
    to resolve them at the next memory edit.
-2. For each near-duplicate cluster, merge and archive the losers;
-   for each stale or never-read candidate, verify it and set archive=true when 
-   it no longer holds.
+2. For each near-duplicate cluster, merge and archive the losers.
+3. Forget on positive evidence. For each stale or never-read candidate,
+   first name what fact would void it: a branch it awaits landing, or a
+   version or pin it names being superseded. Ask the plugin with
+   \`memory_dream\`: \`operation: 'git_branches'\` with the repo the note
+   names answers whether a branch has merged into \`main\`;
+   \`operation: 'git_history'\` with the same repo answers recent commit
+   subjects (add \`path\` for the file whose version or pin it pins),
+   where bumps appear. Set archive=true ONLY when the answer voids the
+   note: the awaited branch is merged, or the pinned version was
+   superseded. Never archive on absence of evidence: when the facts do
+   not void the claim, keep the note and record the abstention and the
+   missing evidence in the diary.
 
 Global memory injection budget: {{GLOBAL_MEMORY_TOKENS}} tokens.
 Near-duplicate cosine threshold: {{NEAR_DUPLICATE_THRESHOLD}}.
@@ -156,6 +166,12 @@ Proceed with Steps 0 - 4.
 Here is the work plan for Step 1:
 
 `;
+// ---------------------------------------------------------------------------
+// Public shapes.
+/** Default commit window a dream `git_history` facts read answers. */
+export const GIT_HISTORY_DEFAULT_COUNT = 20;
+/** Upper bound on the commit window a dream `git_history` facts read answers. */
+export const GIT_HISTORY_MAX_COUNT = 100;
 /** Thrown when a second run arrives while one is in flight. */
 export class DreamBusyError extends Error {
     constructor(message) {

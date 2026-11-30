@@ -139,6 +139,13 @@ export interface MemoryGitCommit {
     /** The paths the commit changed. */
     paths: string[];
 }
+/** One local branch with its merged-into-main fact (the forgetting-evidence read). */
+export interface MemoryGitBranchFact {
+    /** The local branch name. */
+    name: string;
+    /** True when the branch tip is reachable from the memory branch (merged). */
+    mergedToMain: boolean;
+}
 /** How far the checked-out branch sits from its remote counterpart. */
 export interface MemoryGitSyncGap {
     /** Commits the local branch lacks (the remote has, the local does not). */
@@ -215,6 +222,24 @@ export declare class MemoryGit {
     push(name?: string, branch?: string): Promise<void>;
     /** BehindAhead counts how far the branch trails and leads its remote counterpart. */
     behindAhead(name?: string, branch?: string): Promise<MemoryGitSyncGap>;
+    /**
+     * LogTouching returns the newest `count` commit subjects for commits
+     * touching one root-relative path, newest first: the forgetting-evidence
+     * read (did a version or pin the note names get bumped?). A store with
+     * no commits yet, or none touching the path, reads as an empty list.
+     * @param relPath - the root-relative path the commits must touch.
+     * @param count - the maximum number of subjects to read.
+     */
+    logTouching(relPath: string, count: number): Promise<string[]>;
+    /**
+     * BranchFacts lists the local branches with whether each tip is merged
+     * into the memory branch: the forgetting-evidence read (did the branch a
+     * note awaits land?). Two argv reads answer it: `branch --format` for
+     * the names, `branch --merged` on the main ref for the reachable set
+     * (the main branch itself reads merged).
+     * @param main - the ref the merged-into answer is taken against.
+     */
+    branchFacts(main?: string): Promise<MemoryGitBranchFact[]>;
     /** RunChecked forks one command and returns stdout, throwing on non-zero exit. */
     private runChecked;
     /**

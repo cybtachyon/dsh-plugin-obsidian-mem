@@ -500,6 +500,79 @@ describe('MemoryGit with a scripted runner', () => {
     })
   })
 
+  describe('logTouching', () => {
+    it('reads subjects narrowed to one path through the pathspec', async () => {
+      // The format is \x1e%s: each record is the separator, then the subject.
+      const output = '\x1eBump the pin to 3.1.0\n\x1eMerge branch landing/feature-42\n'
+      const { run, calls } = scriptedGit([{ stdout: output }])
+      await expect(new MemoryGit('/memory', run).logTouching('docs/pin.md', 5)).resolves.toEqual([
+        'Bump the pin to 3.1.0',
+        'Merge branch landing/feature-42',
+      ])
+      expect(calls).toEqual([[
+        ...RAW_PATH_ARGS,
+        'log',
+        '--max-count=5',
+        '--format=\x1e%s',
+        '--',
+        'docs/pin.md',
+      ]])
+    })
+
+    it('reads a store with no commits yet as an empty subject list', async () => {
+      const { run } = scriptedGit([
+        { code: 128, stderr: "fatal: your current branch 'main' does not have any commits yet\n" },
+      ])
+      await expect(new MemoryGit('/memory', run).logTouching('anything.md', 10)).resolves.toEqual([])
+    })
+
+    it('throws MemoryGitError on any other logTouching failure', async () => {
+      const { run } = scriptedGit([{ code: 128, stderr: 'fatal: bad object\n' }])
+      await expect(new MemoryGit('/memory', run).logTouching('a.md', 5)).rejects.toBeInstanceOf(MemoryGitError)
+    })
+  })
+
+  describe('branchFacts', () => {
+    it('names every branch and marks the set merged into main', async () => {
+      const { run, calls } = scriptedGit([
+        { stdout: 'main\nlanding/feature-42\ndead-idea\n' },
+        { stdout: 'main\nlanding/feature-42\n' },
+      ])
+      await expect(new MemoryGit('/memory', run).branchFacts()).resolves.toEqual([
+        { name: 'main', mergedToMain: true },
+        { name: 'landing/feature-42', mergedToMain: true },
+        { name: 'dead-idea', mergedToMain: false },
+      ])
+      expect(calls).toEqual([
+        [...RAW_PATH_ARGS, 'branch', '--format=%(refname:short)'],
+        [...RAW_PATH_ARGS, 'branch', '--merged', 'main', '--format=%(refname:short)'],
+      ])
+    })
+
+    it('answers the merged-into fact against the ref passed in', async () => {
+      const { run, calls } = scriptedGit([
+        { stdout: 'trunk\nside\n' },
+        { stdout: '' },
+      ])
+      await expect(new MemoryGit('/memory', run).branchFacts('trunk')).resolves.toEqual([
+        { name: 'trunk', mergedToMain: false },
+        { name: 'side', mergedToMain: false },
+      ])
+      expect(calls[1]).toEqual([
+        ...RAW_PATH_ARGS,
+        'branch',
+        '--merged',
+        'trunk',
+        '--format=%(refname:short)',
+      ])
+    })
+
+    it('throws MemoryGitError when a branch read fails', async () => {
+      const { run } = scriptedGit([{ code: 128, stderr: 'fatal: not a git repository\n' }])
+      await expect(new MemoryGit('/memory', run).branchFacts()).rejects.toBeInstanceOf(MemoryGitError)
+    })
+  })
+
   describe('remotes', () => {
     it('reports hasRemote from the exit code', async () => {
       const named = scriptedGit([{ code: 0 }])

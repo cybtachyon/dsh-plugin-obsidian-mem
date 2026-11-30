@@ -117,6 +117,13 @@ const IDENTITY_PROBE_ARGV = ['config', 'user.email'];
 const LOG_RECORD = '\x1e';
 const LOG_FIELD = '\x1f';
 const LOG_FORMAT = `${LOG_RECORD}%H${LOG_FIELD}%cI${LOG_FIELD}%s`;
+// logTouching only answers subjects, so its format carries the record
+// separator plus %s and nothing else; parsing stays LOG_RECORD-based.
+const SUBJECT_LOG_FORMAT = `${LOG_RECORD}%s`;
+// Local branch listings print the short refname per line, unquoted and
+// unadorned (no `*`/whitespace markers), for both the name sweep and the
+// --merged ancestry answer.
+const BRANCH_FORMAT = '--format=%(refname:short)';
 // `status --porcelain` prints two status columns, one space, then the path; a
 // rename names both sides and the path after the arrow is the live one.
 const PORCELAIN_STATUS_WIDTH = 2;
@@ -315,6 +322,52 @@ export class MemoryGit {
         // reads as behind then ahead for a remote...HEAD pair.
         const [behind, ahead] = summary.trim().split(/\s+/);
         return { behind: Number(behind), ahead: Number(ahead) };
+    }
+    /**
+     * LogTouching returns the newest `count` commit subjects for commits
+     * touching one root-relative path, newest first: the forgetting-evidence
+     * read (did a version or pin the note names get bumped?). A store with
+     * no commits yet, or none touching the path, reads as an empty list.
+     * @param relPath - the root-relative path the commits must touch.
+     * @param count - the maximum number of subjects to read.
+     */
+    async logTouching(relPath, count) {
+        const argv = [
+            ...RAW_PATH_ARGS,
+            'log',
+            `--max-count=${count}`,
+            `--format=${SUBJECT_LOG_FORMAT}`,
+            '--',
+            relPath,
+        ];
+        const result = await this.run(argv);
+        if (result.code !== 0) {
+            if (NO_COMMITS_YET.test(result.stderr))
+                return [];
+            throw new MemoryGitError(argv, result.code, result.stderr);
+        }
+        return result.stdout
+            .split(LOG_RECORD)
+            .filter((record) => record !== '')
+            .map((record) => record.replace(/\n$/, ''));
+    }
+    /**
+     * BranchFacts lists the local branches with whether each tip is merged
+     * into the memory branch: the forgetting-evidence read (did the branch a
+     * note awaits land?). Two argv reads answer it: `branch --format` for
+     * the names, `branch --merged` on the main ref for the reachable set
+     * (the main branch itself reads merged).
+     * @param main - the ref the merged-into answer is taken against.
+     */
+    async branchFacts(main = MEMORY_BRANCH) {
+        const names = await this.runChecked([...RAW_PATH_ARGS, 'branch', BRANCH_FORMAT]);
+        const merged = await this.runChecked([...RAW_PATH_ARGS, 'branch', '--merged', main, BRANCH_FORMAT]);
+        const mergedNames = new Set(merged.split('\n').map((line) => line.trim()).filter((line) => line !== ''));
+        return names
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((line) => line !== '')
+            .map((name) => ({ name, mergedToMain: mergedNames.has(name) }));
     }
     /** RunChecked forks one command and returns stdout, throwing on non-zero exit. */
     async runChecked(argv) {

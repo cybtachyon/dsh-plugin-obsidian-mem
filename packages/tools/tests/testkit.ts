@@ -88,6 +88,8 @@ export interface FakeMemoryService extends MemoryService {
   readCalls: Array<{ path: string, options: { offset?: number, limit?: number } }>
   searchRequests: SearchRequest[]
   writeRequests: Array<{ path: string, meta: NoteMeta, body: string }>
+  /** Intents-seam calls (TASK-011); the fake lands the body verbatim, unrecorded. */
+  intentsRequests: Array<{ path: string, contents: string }>
   /** The read-registry; tests seed staleness scenarios here. */
   records: Map<string, ReadRegistryEntry>
   auditRequests: AuditRequest[]
@@ -110,6 +112,7 @@ export function createFakeService(options: FakeServiceOptions): FakeMemoryServic
     readCalls: [],
     searchRequests: [],
     writeRequests: [],
+    intentsRequests: [],
     records,
     config: { budgets },
     ensureMemoryAccess: ensureAccess,
@@ -194,6 +197,22 @@ export function createFakeService(options: FakeServiceOptions): FakeMemoryServic
         vaultPath: classified?.vault.path ?? '',
         relPath: path.slice((classified?.vault.path ?? '').length + 1),
         warnings,
+      }
+    },
+    async writeIntentsFile(path, contents) {
+      fake.intentsRequests.push({ path, contents })
+      const classified = classifyPath(options.vaults, path)
+      // Mirror the real seam: the verbatim body IS the whole file, and the
+      // read registry never learns about it.
+      const existing = tryRead(path)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, contents, 'utf8')
+      return {
+        path,
+        created: existing === null,
+        vaultPath: classified?.vault.path ?? '',
+        relPath: path.slice((classified?.vault.path ?? '').length + 1),
+        warnings: [],
       }
     },
   }

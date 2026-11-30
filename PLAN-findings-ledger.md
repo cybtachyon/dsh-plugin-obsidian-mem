@@ -101,7 +101,7 @@ refused) and its commit per F entry.
 
 ### Phase D: intents write boundary
 
- - [ ] [TASK-011-f15-intents-write](docs/PLAN-findings-ledger-TASK-011-f15-intents-write.md)
+ - [x] [TASK-011-f15-intents-write](docs/PLAN-findings-ledger-TASK-011-f15-intents-write.md)
  - [ ] [TASK-012-refactor-phase-cd](docs/PLAN-findings-ledger-TASK-012-refactor-phase-cd.md)
 
 ### Phase E: dream reach

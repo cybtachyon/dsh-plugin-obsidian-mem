@@ -11,15 +11,18 @@
  * [[wikilink]] warning per write naming the count and targets, resolution
  * never judged here, idempotent on a rewrite), title-slugged naming
  * with collision suffixes for new notes plus the rule for which directory
- * a path target names, and the frontmatter round-trip of what actually
- * lands on disk.
+ * a path target names, the TASK-011 intents target (a shared vault's root
+ * .INTENTS.md lands the verbatim body whole-file with the meta params
+ * unused; read-only vaults refuse it, nested copies stay reserved, and a
+ * note target still needs all three meta params), and the frontmatter
+ * round-trip of what actually lands on disk.
  */
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { contentHash, parseNote, serializeNote } from '../../core/lib/index.js'
+import { contentHash, INTENTS_FILE, parseNote, serializeNote } from '../../core/lib/index.js'
 import { createWriteTool, executeWrite, renderWrite } from '../src/index.ts'
 import type { WriteValue } from '../src/index.ts'
 import { createFakeService, makeTempTree, matchesOutput, vaultEntries } from './testkit.ts'
@@ -207,6 +210,103 @@ describe('memory_write guards', () => {
 
     const blankEntry = await write({ path: join(sharedRoot, 'b.md'), aliases: ['ok', '  '] })
     expect(blankEntry.kind).toBe('invalid_meta')
+    expect(service.writeRequests).toEqual([])
+  })
+})
+
+describe('memory_write intents target (TASK-011)', () => {
+  const intentsBody = '# Memory intents\n\n## who\n\nPeople, tools, and services a memory involves.\n'
+
+  it('lands a shared-vault root .INTENTS.md verbatim with no frontmatter', async () => {
+    const target = join(sharedRoot, INTENTS_FILE)
+    // Meta params ride the default helper and must be IGNORED: no
+    // frontmatter, no slug rename, the body bytes are the whole file.
+    const value = await write({ path: target, contents: intentsBody })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.path).toBe(target)
+    expect(value.vault).toBe(sharedRoot)
+    expect(value.created).toBe(true)
+    expect(value.warnings).toEqual([])
+    const landed = readFileSync(target, 'utf8')
+    expect(landed).toBe(intentsBody)
+    expect(landed.startsWith('---')).toBe(false)
+    expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+    expect(service.intentsRequests).toHaveLength(1)
+    expect(service.writeRequests).toEqual([])
+
+    // A rewrite replaces the whole file verbatim and still needs no
+    // prior memory_read (memory_read cannot even open reserved files).
+    const merged = `${intentsBody}\n## why\n\nMotivations behind a decision.\n`
+    const again = await write({ path: target, contents: merged })
+    expect(again.kind).toBe('written')
+    if (again.kind !== 'written') return
+    expect(again.created).toBe(false)
+    expect(readFileSync(target, 'utf8')).toBe(merged)
+  })
+
+  it('refuses a read-only vault .INTENTS.md with read_only_vault', async () => {
+    // The intents name never reaches the reserved refusal for a read-only
+    // vault: the read-only guard wins.
+    const value = await write({ path: join(readOnlyRoot, INTENTS_FILE), contents: intentsBody })
+    expect(value.kind).toBe('read_only_vault')
+    if (value.kind !== 'read_only_vault') return
+    expect(value.vault).toBe(readOnlyRoot)
+    expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+    expect(service.intentsRequests).toEqual([])
+    expect(existsSync(join(readOnlyRoot, INTENTS_FILE))).toBe(false)
+  })
+
+  it('still refuses a nested .INTENTS.md as a reserved file', async () => {
+    // The file belongs at the vault root; a nested copy keeps the
+    // reserved-file refusal (guard 2 unchanged for this shape).
+    const value = await write({ path: join(sharedRoot, 'notes', INTENTS_FILE), contents: intentsBody })
+    expect(value.kind).toBe('reserved_file')
+    if (value.kind !== 'reserved_file') return
+    expect(value.message).toContain('reserved vault file')
+    expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+    expect(service.intentsRequests).toEqual([])
+    expect(existsSync(join(sharedRoot, 'notes', INTENTS_FILE))).toBe(false)
+  })
+
+  it('needs no meta params for the intents target', async () => {
+    // Q7: `required` shrank to path + contents; the intents branch never
+    // reads the meta params, so a bare call writes.
+    const target = join(sharedRoot, INTENTS_FILE)
+    const value = await executeWrite(service, { path: target, contents: intentsBody })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.path).toBe(target)
+    expect(readFileSync(target, 'utf8')).toBe(intentsBody)
+    expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+  })
+
+  it('still requires the meta params for a note target', async () => {
+    // The schema shrink did not loosen notes: the execute-side guard
+    // refuses naming each missing param.
+    const none = await executeWrite(service, {
+      path: join(sharedRoot, 'plain-note.md'),
+      contents: 'A note body.\n\nWhy: pin the contract.\nHow to apply: none.\n',
+    })
+    expect(none.kind).toBe('invalid_meta')
+    if (none.kind !== 'invalid_meta') return
+    const joined = none.errors.join('\n')
+    expect(joined).toContain('index_title')
+    expect(joined).toContain('index_description')
+    expect(joined).toContain('type')
+    expect(matchesOutput(createWriteTool(service), none)).toEqual([])
+    expect(service.writeRequests).toEqual([])
+
+    const oneMissing = await executeWrite(service, {
+      path: join(sharedRoot, 'plain-note.md'),
+      index_title: 'Pins: Note contract',
+      type: 'global',
+      contents: 'A note body.\n\nWhy: pin the contract.\nHow to apply: none.\n',
+    })
+    expect(oneMissing.kind).toBe('invalid_meta')
+    if (oneMissing.kind !== 'invalid_meta') return
+    expect(oneMissing.errors).toHaveLength(1)
+    expect(oneMissing.errors[0]).toContain('index_description')
     expect(service.writeRequests).toEqual([])
   })
 })

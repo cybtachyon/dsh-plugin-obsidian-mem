@@ -1,15 +1,22 @@
 /**
  * `memory_write`: creates or updates one memory note in a shared vault's
  * indexed note tree (the vault root itself, and the bare root path is a
- * valid new-note directory). The guard ladder is the
+ * valid new-note directory), or rewrites a shared vault's root
+ * `.INTENTS.md` whole-file (TASK-011). The guard ladder is the
  * contract, in order: target inside a registered vault, reserved protocol
- * file names refuse, read-only vaults refuse explicitly, plugin-internal
+ * file names refuse (except a shared vault's root `.INTENTS.md`, which
+ * exits to the intents seam with the verbatim `contents` as the whole
+ * file), read-only vaults refuse explicitly, plugin-internal
  * and other non-note paths refuse (the existing shared-vault root excepted,
  * which routes to the new-note path), and a rewrite of an existing file
  * requires a prior memory_read whose read-registry hash still matches the
  * on-disk bytes (changed-since-read refuses with a re-read instruction; a
- * path absent from disk is the only exemption). Frontmatter goes through
- * core validateMeta; its errors are refusals. The advisory families (the
+ * path absent from disk is the only exemption; the intents file skips the
+ * ladder because memory_read cannot read it). Frontmatter goes through
+ * core validateMeta; its errors are refusals. The three meta params are
+ * schema-optional (Q7) because the intents target carries none; for a
+ * NOTE target a missing one is an execute-side invalid_meta refusal
+ * naming it. The advisory families (the
  * Why:/How to apply: lines, the project-slug known-set check, the
  * [[wikilink]] form check) fold on the SERVICE write path: applyWrite
  * carries them on its success result (TASK-012), and this handler forwards
@@ -27,7 +34,7 @@ import type { JsonSchemaNode, ToolDefinition } from './host.js';
  * call also bounds core provisioning. Index and git settle after return. */
 export declare const WRITE_TIMEOUT_MS = 10000;
 /** The description the model sees for `memory_write`. */
-export declare const WRITE_DESCRIPTION = "Create or update one memory note in a shared vault (the vault root is the note root). Updating an existing file requires a prior memory_read of that exact path in this session; a path not on disk yet is written without one, and its filename is derived from index_title (the path you pass supplies the directory). Notes in read-only vaults are refused. The note is written atomically and confirmed on disk; indexing and the git commit settle asynchronously afterwards. The result reports the final absolute path and any discipline warnings. The note's Obsidian aliases are modelled frontmatter: author them with the aliases parameter.";
+export declare const WRITE_DESCRIPTION = "Create or update one memory note in a shared vault (the vault root is the note root). Updating an existing file requires a prior memory_read of that exact path in this session; a path not on disk yet is written without one, and its filename is derived from index_title (the path you pass supplies the directory). Notes in read-only vaults are refused. The note is written atomically and confirmed on disk; indexing and the git commit settle asynchronously afterwards. The result reports the final absolute path and any discipline warnings. The note's Obsidian aliases are modelled frontmatter: author them with the aliases parameter. A shared vault's root .INTENTS.md is also writable: contents is that file's whole body, kept verbatim with no frontmatter, and index_title, index_description, and type go unused for that target.";
 /** Parameter schema; every pairing and naming rule lives on its parameter. */
 export declare const WRITE_PARAMETERS: JsonSchemaNode;
 /** Closed output union keyed on kind. */

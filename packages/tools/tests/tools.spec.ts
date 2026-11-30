@@ -116,11 +116,14 @@ describe('memory_search definition shape', () => {
 describe('memory_write definition shape', () => {
   const definition: ToolDefinition = createWriteTool(fakeSeam())
 
-  it('carries the write timeout, the five required frontmatter parameters, and the optional aliases', () => {
+  it('carries the write timeout, the two required parameters, and the optional meta, archive, aliases', () => {
     expect(definition.timeoutMs).toBe(WRITE_TIMEOUT_MS)
     expect(WRITE_TIMEOUT_MS).toBe(10_000)
+    // TASK-011 (Q7): `required` shrank to path + contents because the
+    // root `.INTENTS.md` target carries no meta; the note-target meta
+    // enforcement is execute-side (pinned in write.spec.ts).
     expect(definition.parameters.required)
-      .toEqual(['path', 'index_title', 'index_description', 'type', 'contents'])
+      .toEqual(['path', 'contents'])
     // aliases is the optional ninth-key parameter (TASK-009): a string array.
     expect(Object.keys(definition.parameters.properties ?? {}))
       .toEqual(['path', 'index_title', 'index_description', 'type', 'contents', 'archive', 'aliases'])

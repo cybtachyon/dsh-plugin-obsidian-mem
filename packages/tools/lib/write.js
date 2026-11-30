@@ -1,15 +1,22 @@
 /**
  * `memory_write`: creates or updates one memory note in a shared vault's
  * indexed note tree (the vault root itself, and the bare root path is a
- * valid new-note directory). The guard ladder is the
+ * valid new-note directory), or rewrites a shared vault's root
+ * `.INTENTS.md` whole-file (TASK-011). The guard ladder is the
  * contract, in order: target inside a registered vault, reserved protocol
- * file names refuse, read-only vaults refuse explicitly, plugin-internal
+ * file names refuse (except a shared vault's root `.INTENTS.md`, which
+ * exits to the intents seam with the verbatim `contents` as the whole
+ * file), read-only vaults refuse explicitly, plugin-internal
  * and other non-note paths refuse (the existing shared-vault root excepted,
  * which routes to the new-note path), and a rewrite of an existing file
  * requires a prior memory_read whose read-registry hash still matches the
  * on-disk bytes (changed-since-read refuses with a re-read instruction; a
- * path absent from disk is the only exemption). Frontmatter goes through
- * core validateMeta; its errors are refusals. The advisory families (the
+ * path absent from disk is the only exemption; the intents file skips the
+ * ladder because memory_read cannot read it). Frontmatter goes through
+ * core validateMeta; its errors are refusals. The three meta params are
+ * schema-optional (Q7) because the intents target carries none; for a
+ * NOTE target a missing one is an execute-side invalid_meta refusal
+ * naming it. The advisory families (the
  * Why:/How to apply: lines, the project-slug known-set check, the
  * [[wikilink]] form check) fold on the SERVICE write path: applyWrite
  * carries them on its success result (TASK-012), and this handler forwards
@@ -24,40 +31,40 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { classifyPath, contentHash, formatLocalDate, isPluginInternalPath, isReservedVaultFile, parseNote, PLUGIN_VAULT_DIR, titleToFilename, TOOL_MEMORY_WRITE, validateMeta, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, formatLocalDate, INTENTS_FILE, isPluginInternalPath, isReservedVaultFile, parseNote, PLUGIN_VAULT_DIR, titleToFilename, TOOL_MEMORY_WRITE, validateMeta, } from '../../core/lib/index.js';
 import { expandHomePath } from '../../service/lib/config.js';
-import { asRecord, optionalBoolean, requiredString } from './host.js';
+import { asRecord, optionalBoolean, optionalString, requiredString } from './host.js';
 import { defineMemoryTool, makePresentCall, noticeHeader, withNotice } from './toolkit.js';
 /** Bounds the guard ladder plus the atomic write; the process's first
  * call also bounds core provisioning. Index and git settle after return. */
 export const WRITE_TIMEOUT_MS = 10_000;
 /** The description the model sees for `memory_write`. */
-export const WRITE_DESCRIPTION = 'Create or update one memory note in a shared vault (the vault root is the note root). Updating an existing file requires a prior memory_read of that exact path in this session; a path not on disk yet is written without one, and its filename is derived from index_title (the path you pass supplies the directory). Notes in read-only vaults are refused. The note is written atomically and confirmed on disk; indexing and the git commit settle asynchronously afterwards. The result reports the final absolute path and any discipline warnings. The note\'s Obsidian aliases are modelled frontmatter: author them with the aliases parameter.';
+export const WRITE_DESCRIPTION = 'Create or update one memory note in a shared vault (the vault root is the note root). Updating an existing file requires a prior memory_read of that exact path in this session; a path not on disk yet is written without one, and its filename is derived from index_title (the path you pass supplies the directory). Notes in read-only vaults are refused. The note is written atomically and confirmed on disk; indexing and the git commit settle asynchronously afterwards. The result reports the final absolute path and any discipline warnings. The note\'s Obsidian aliases are modelled frontmatter: author them with the aliases parameter. A shared vault\'s root .INTENTS.md is also writable: contents is that file\'s whole body, kept verbatim with no frontmatter, and index_title, index_description, and type go unused for that target.';
 /** Parameter schema; every pairing and naming rule lives on its parameter. */
 export const WRITE_PARAMETERS = {
     type: 'object',
     additionalProperties: false,
-    required: ['path', 'index_title', 'index_description', 'type', 'contents'],
+    required: ['path', 'contents'],
     properties: {
         path: {
             type: 'string',
-            description: 'Absolute .md path inside a shared vault (the vault root is the note root). An existing file is updated at this exact path; for a new note only the directory is used (a non-.md path names that directory, a .md path its parent) and the filename is slugged from index_title. Passing the shared vault root itself (with or without a trailing slash) creates the note at the root.',
+            description: 'Absolute .md path inside a shared vault (the vault root is the note root). An existing file is updated at this exact path; for a new note only the directory is used (a non-.md path names that directory, a .md path its parent) and the filename is slugged from index_title. Passing the shared vault root itself (with or without a trailing slash) creates the note at the root. A .INTENTS.md path directly at a shared vault\'s root rewrites that intents file whole-file instead of writing a note.',
         },
         index_title: {
             type: 'string',
-            description: 'Note title in the \'Topic: Scenario\' form, e.g. \'Typescript: Writing style\'. A new note takes its filename from this title.',
+            description: 'Note title in the \'Topic: Scenario\' form, e.g. \'Typescript: Writing style\'. A new note takes its filename from this title. Required for a note target; unused for a root .INTENTS.md target.',
         },
         index_description: {
             type: 'string',
-            description: 'One-line recall hook deciding whether to open the note: the situation it applies to and what following it changes. Do not restate index_title; stay near 120 characters.',
+            description: 'One-line recall hook deciding whether to open the note: the situation it applies to and what following it changes. Do not restate index_title; stay near 120 characters. Required for a note target; unused for a root .INTENTS.md target.',
         },
         type: {
             type: 'string',
-            description: 'Scope the memory holds true in: \'global\', \'domain\', \'reference\', or a kebab-case project slug.',
+            description: 'Scope the memory holds true in: \'global\', \'domain\', \'reference\', or a kebab-case project slug. Required for a note target; unused for a root .INTENTS.md target.',
         },
         contents: {
             type: 'string',
-            description: 'Complete Markdown body; the note is replaced with this text, not appended to. Keep settled facts and include a \'Why:\' line and a \'How to apply:\' line so a future reader can act on the note.',
+            description: 'Complete Markdown body; the note is replaced with this text, not appended to. Keep settled facts and include a \'Why:\' line and a \'How to apply:\' line so a future reader can act on the note. For a root .INTENTS.md target this is the whole intents file: plain Markdown, written verbatim, no frontmatter added.',
         },
         archive: {
             type: 'boolean',
@@ -161,9 +168,12 @@ export const WRITE_OUTPUT = {
 export async function executeWrite(service, args) {
     const raw = asRecord(args);
     const path = requiredString(raw, 'path');
-    const indexTitle = requiredString(raw, 'index_title');
-    const indexDescription = requiredString(raw, 'index_description');
-    const type = requiredString(raw, 'type');
+    // The three meta params are schema-optional (Q7): the root `.INTENTS.md`
+    // target carries none. For a NOTE target they stay required, enforced
+    // before the note-meta build (guard 6) with a refusal naming each.
+    const indexTitle = optionalString(raw, 'index_title');
+    const indexDescription = optionalString(raw, 'index_description');
+    const type = optionalString(raw, 'type');
     const contents = requiredString(raw, 'contents');
     const archive = optionalBoolean(raw, 'archive');
     // The cold split (TASK-003): the write gate awaits only core
@@ -191,7 +201,17 @@ export async function executeWrite(service, args) {
     }
     // Guard 2: reserved protocol files are never authored notes. The note
     // tree excludes them from indexing, so this guard is what names them.
-    if (isReservedVaultFile(classified.vault.path, target)) {
+    // The one exception (TASK-011, Q7): a shared vault's ROOT `.INTENTS.md`,
+    // the intents file the completion checkpoint edits. It is not a note, so
+    // it never enters the note serializer, and memory_read refuses to read
+    // reserved files, so it cannot ride the read-before-write ladder either;
+    // guard 5's absence is deliberate. Read-only vaults fall through to
+    // guard 3 (the read_only_vault refusal wins for this name), and a NESTED
+    // `.INTENTS.md` keeps the reserved refusal: the file belongs at a vault
+    // root only.
+    const rootIntentsFile = basename(target) === INTENTS_FILE
+        && dirname(target) === withoutTrailingSeparator(classified.vault.path);
+    if (isReservedVaultFile(classified.vault.path, target) && !rootIntentsFile) {
         return withNotice({
             kind: 'reserved_file',
             path: target,
@@ -205,6 +225,21 @@ export async function executeWrite(service, args) {
             path: target,
             vault: classified.vault.path,
             message: `${target} lies in read-only vault ${classified.vault.path}. Register a shared vault (settings card or config.vaults) to write memory.`,
+        }, notice);
+    }
+    // Intents write (TASK-011): the shared vault root `.INTENTS.md` exits
+    // here, before the note guards. The verbatim `contents` IS the whole
+    // file; the service seam re-checks containment and shared mode, writes
+    // atomically, and commits it on the vault git lane.
+    if (rootIntentsFile) {
+        const intents = await service.writeIntentsFile(target, contents);
+        return withNotice({
+            kind: 'written',
+            path: intents.path,
+            created: intents.created,
+            vault: intents.vaultPath,
+            warnings: intents.warnings,
+            write_through: 'queued',
         }, notice);
     }
     // Guard 4: in-vault paths the note tree excludes. The plugin-internal
@@ -248,6 +283,23 @@ export async function executeWrite(service, args) {
             }, notice);
         }
         existingMeta = parseNote(current).meta;
+    }
+    // The intents target above already returned; from here the target is a
+    // note, and the note contract needs all three meta params (Q7: the
+    // schema stays narrow because of the intents target, so the enforcement
+    // lives here, refusing with the same invalid_meta channel and naming
+    // each missing param).
+    if (indexTitle === undefined || indexDescription === undefined || type === undefined) {
+        const missing = [
+            indexTitle === undefined ? 'index_title' : '',
+            indexDescription === undefined ? 'index_description' : '',
+            type === undefined ? 'type' : '',
+        ].filter((name) => name !== '');
+        return withNotice({
+            kind: 'invalid_meta',
+            path: target,
+            errors: missing.map((name) => `${name} is required for a memory note; only a vault-root ${INTENTS_FILE} write omits the meta params`),
+        }, notice);
     }
     // Aliases (TASK-009): a given value authors the key (trimmed); a
     // present-but-malformed one reaches validateMeta's shape rule verbatim

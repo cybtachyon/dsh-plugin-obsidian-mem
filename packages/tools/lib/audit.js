@@ -54,7 +54,12 @@ judgment call, not an implicit write step.
 9. Evaluate your turn and find instances where existing memories would have
    assisted you. Check if there were any significant patterns in your language
    that would indicate a use for the memory then update
-   {{FIRST_SHARED_VAULT}}/.INTENTS.md with those intent(s).
+   {{FIRST_SHARED_VAULT}}/.INTENTS.md with those intent(s). Make that edit
+   with the \`memory_write\` tool on the file path: shared vaults only;
+   \`contents\` carries the whole updated file and lands verbatim (plain
+   Markdown, no frontmatter; merge your intents into the current file text
+   first, opening it as a plain file); index_title, index_description, and
+   type go unused for this target.
 10. Summarize your turn and learnings for the user as your final message.
 `;
 /** Parameter schema; view meanings and the rollup guarantee live on them. */

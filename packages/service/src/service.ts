@@ -39,7 +39,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir as osHomedir } from 'node:os'
-import { dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context, Plugin } from '@deepseek-ai/cordis'
 import type { MilvusClient } from '@zilliz/milvus2-sdk-node'
@@ -52,6 +52,7 @@ import {
   firstSharedVault,
   formatLocalDate,
   globalFilePath,
+  INTENTS_FILE,
   isOverGlobalBudget,
   isReservedVaultFile,
   isVaultMode,
@@ -388,6 +389,13 @@ export interface MemoryService {
   search(request: SearchRequest): Promise<MemorySearchResult[]>
   readRecord(absPath: string): ReadRegistryEntry | undefined
   applyWrite(path: string, meta: NoteMeta, body: string): Promise<ObsidianMemWriteResult>
+  /**
+   * Narrow whole-file write of a shared vault's root `.INTENTS.md`
+   * (PLAN-findings-ledger TASK-011): the verbatim body through the same
+   * atomic writer and vault-git follow-up as applyWrite, skipping the note
+   * parse/serialize, the read registry, and the advisory fold.
+   */
+  writeIntentsFile(path: string, contents: string): Promise<ObsidianMemWriteResult>
   /** Read-only doctor pass (memory_audit); never provisions, never writes. */
   audit(request?: AuditRequest): Promise<AuditReport>
   /**
@@ -1079,6 +1087,50 @@ export class ObsidianMemService
     ))
 
     return { path: target, created, vaultPath: classified.vault.path, relPath, warnings }
+  }
+
+  /**
+   * WriteIntentsFile is the narrow whole-file seam for a shared vault's
+   * root `.INTENTS.md` (PLAN-findings-ledger TASK-011, F15): the completion
+   * checkpoint edits the intent markers, memory_read refuses to read
+   * reserved protocol files, and the file carries plain text, not the
+   * modelled keys, so the note serializer must never touch it. `contents`
+   * is the whole file and lands byte-verbatim through the same private
+   * writeAtomic applyWrite rides; the read registry, the indexer, and the
+   * advisory fold stay untouched (`warnings` is always empty). Containment,
+   * shared-mode, and the root-name check refuse every other target; one
+   * `memory_write <relPath>` vault-git commit rides the same tracked
+   * follow-up chain.
+   */
+  async writeIntentsFile(path: string, contents: string): Promise<ObsidianMemWriteResult> {
+    await this.ensureWriteAccess()
+    const target = expandHomePath(path, this.homedir())
+    const classified = classifyPath(this.listVaults(), target)
+    if (classified === null) {
+      throw new Error(`obsidian-mem intents write: ${target} is not inside any registered vault`)
+    }
+    if (classified.mode !== VAULT_MODE_SHARED) {
+      throw new Error(`obsidian-mem intents write: ${target} lies in read-only vault ${classified.vault.path}`)
+    }
+    // The one accepted name: relative() normalizes separators, so only the
+    // vault-root intents file passes; a nested copy stays the note tree's
+    // reserved stranger.
+    if (basename(target) !== INTENTS_FILE || relative(classified.vault.path, target) !== INTENTS_FILE) {
+      throw new Error(`obsidian-mem intents write: ${target} is not the root ${INTENTS_FILE} of vault ${classified.vault.path}`)
+    }
+
+    const existing = this.fs.readFile(target)
+    const created = existing === null
+    this.fs.mkdirp(dirname(target))
+    this.writeAtomic(target, contents)
+
+    const relPath = relative(classified.vault.path, target)
+    this.trackFollowUp(this.vaultGit.commitVault(
+      classified.vault.path,
+      datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`),
+    ))
+
+    return { path: target, created, vaultPath: classified.vault.path, relPath, warnings: [] }
   }
 
   /**

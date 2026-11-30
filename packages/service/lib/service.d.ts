@@ -240,6 +240,13 @@ export interface MemoryService {
     search(request: SearchRequest): Promise<MemorySearchResult[]>;
     readRecord(absPath: string): ReadRegistryEntry | undefined;
     applyWrite(path: string, meta: NoteMeta, body: string): Promise<ObsidianMemWriteResult>;
+    /**
+     * Narrow whole-file write of a shared vault's root `.INTENTS.md`
+     * (PLAN-findings-ledger TASK-011): the verbatim body through the same
+     * atomic writer and vault-git follow-up as applyWrite, skipping the note
+     * parse/serialize, the read registry, and the advisory fold.
+     */
+    writeIntentsFile(path: string, contents: string): Promise<ObsidianMemWriteResult>;
     /** Read-only doctor pass (memory_audit); never provisions, never writes. */
     audit(request?: AuditRequest): Promise<AuditReport>;
     /**
@@ -510,6 +517,20 @@ export declare class ObsidianMemService extends Service implements MemoryService
      * memory_write tool (TASK-033).
      */
     applyWrite(path: string, meta: NoteMeta, body: string): Promise<ObsidianMemWriteResult>;
+    /**
+     * WriteIntentsFile is the narrow whole-file seam for a shared vault's
+     * root `.INTENTS.md` (PLAN-findings-ledger TASK-011, F15): the completion
+     * checkpoint edits the intent markers, memory_read refuses to read
+     * reserved protocol files, and the file carries plain text, not the
+     * modelled keys, so the note serializer must never touch it. `contents`
+     * is the whole file and lands byte-verbatim through the same private
+     * writeAtomic applyWrite rides; the read registry, the indexer, and the
+     * advisory fold stay untouched (`warnings` is always empty). Containment,
+     * shared-mode, and the root-name check refuse every other target; one
+     * `memory_write <relPath>` vault-git commit rides the same tracked
+     * follow-up chain.
+     */
+    writeIntentsFile(path: string, contents: string): Promise<ObsidianMemWriteResult>;
     /**
      * TrackFollowUp retains one fired write or read follow-up until it
      * settles: the handle removes itself from the pending set and a

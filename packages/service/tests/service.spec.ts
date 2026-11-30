@@ -1198,6 +1198,64 @@ old body
   })
 })
 
+// TASK-011 (PLAN-findings-ledger, F15): the narrow intents seam. The
+// completion checkpoint edits `.INTENTS.md` through memory_write; the note
+// serializer must never touch the file, so writeIntentsFile lands the body
+// byte-verbatim and skips parse/serialize, the read registry, the indexer,
+// and the advisory fold, while sharing the atomic write and the one-commit
+// vault-git follow-up.
+describe('writeIntentsFile seam', () => {
+  it('lands the intents body byte-verbatim, commits once, and skips the note ledgers', async () => {
+    const { git, h } = await writeReadyGitHarness()
+    const target = join(h.vault, INTENTS_FILE)
+    const body = '# Memory intents\n\n## who\n\nPeople, tools, and services a memory involves.\n'
+
+    const result = await h.service.writeIntentsFile(target, body)
+    expect(result.created).toBe(true)
+    expect(result.path).toBe(target)
+    expect(result.vaultPath).toBe(h.vault)
+    expect(result.relPath).toBe(INTENTS_FILE)
+    expect(result.warnings).toEqual([])
+    // No frontmatter block: the file is byte-for-byte the body.
+    expect(h.fs.content(target)).toBe(body)
+    expect(h.fs.content(target)).not.toContain('---')
+    // The note ledgers never learn about the protocol file.
+    expect(h.service.readRecord(target)).toBeUndefined()
+    expect(h.indexer.indexFile).not.toHaveBeenCalled()
+
+    await h.service.flushWriteFollowUps()
+    expect(commitMessages(git)).toEqual([
+      expect.stringMatching(/^obsidian-mem: memory_write \.INTENTS\.md /),
+    ])
+
+    // A second write replaces the whole file verbatim; the created flag
+    // flips. (The fake git tree is clean after the commit, so the fake
+    // commitVault early-returns and no second commit argv is recorded.)
+    const merged = `${body}\n## why\n\nMotivations and constraints behind a decision.\n`
+    const second = await h.service.writeIntentsFile(target, merged)
+    expect(second.created).toBe(false)
+    expect(h.fs.content(target)).toBe(merged)
+  })
+
+  it('refuses read-only vaults, nested copies, foreign names, and outside paths', async () => {
+    const h = harness({
+      config: { vaults: [{ path: '/ro', mode: 'read-only' }, { path: '/shared', mode: 'shared' }] },
+      seedDirs: ['/ro', '/shared'],
+    })
+    await h.service.ensureMemoryAccess()
+    await expect(h.service.writeIntentsFile('/ro/.INTENTS.md', 'b')).rejects.toThrow(/read-only vault/)
+    await expect(h.service.writeIntentsFile('/shared/sub/.INTENTS.md', 'b'))
+      .rejects.toThrow(/not the root \.INTENTS\.md of/)
+    await expect(h.service.writeIntentsFile('/shared/notes.md', 'b'))
+      .rejects.toThrow(/not the root \.INTENTS\.md of/)
+    await expect(h.service.writeIntentsFile('/elsewhere/.INTENTS.md', 'b'))
+      .rejects.toThrow(/not inside any registered vault/)
+    expect(h.fs.has('/ro/.INTENTS.md')).toBe(false)
+    expect(h.fs.has('/shared/sub/.INTENTS.md')).toBe(false)
+    expect(h.fs.has('/shared/notes.md')).toBe(false)
+  })
+})
+
 // TASK-012 (PLAN-honest-signals): the advisory fold is the seam's, not the
 // tool handler's. These pins hold at the tier that owns the fold: the
 // success value carries all three advisory families in the pinned order,

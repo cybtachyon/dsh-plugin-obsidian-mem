@@ -29,9 +29,9 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { classifyPath, contentHash, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, isOverGlobalBudget, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
@@ -587,6 +587,43 @@ export class ObsidianMemService extends Service {
         // failed commit; trackFollowUp's catch is the belt.
         this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`)));
         return { path: target, created, vaultPath: classified.vault.path, relPath, warnings };
+    }
+    /**
+     * WriteIntentsFile is the narrow whole-file seam for a shared vault's
+     * root `.INTENTS.md` (PLAN-findings-ledger TASK-011, F15): the completion
+     * checkpoint edits the intent markers, memory_read refuses to read
+     * reserved protocol files, and the file carries plain text, not the
+     * modelled keys, so the note serializer must never touch it. `contents`
+     * is the whole file and lands byte-verbatim through the same private
+     * writeAtomic applyWrite rides; the read registry, the indexer, and the
+     * advisory fold stay untouched (`warnings` is always empty). Containment,
+     * shared-mode, and the root-name check refuse every other target; one
+     * `memory_write <relPath>` vault-git commit rides the same tracked
+     * follow-up chain.
+     */
+    async writeIntentsFile(path, contents) {
+        await this.ensureWriteAccess();
+        const target = expandHomePath(path, this.homedir());
+        const classified = classifyPath(this.listVaults(), target);
+        if (classified === null) {
+            throw new Error(`obsidian-mem intents write: ${target} is not inside any registered vault`);
+        }
+        if (classified.mode !== VAULT_MODE_SHARED) {
+            throw new Error(`obsidian-mem intents write: ${target} lies in read-only vault ${classified.vault.path}`);
+        }
+        // The one accepted name: relative() normalizes separators, so only the
+        // vault-root intents file passes; a nested copy stays the note tree's
+        // reserved stranger.
+        if (basename(target) !== INTENTS_FILE || relative(classified.vault.path, target) !== INTENTS_FILE) {
+            throw new Error(`obsidian-mem intents write: ${target} is not the root ${INTENTS_FILE} of vault ${classified.vault.path}`);
+        }
+        const existing = this.fs.readFile(target);
+        const created = existing === null;
+        this.fs.mkdirp(dirname(target));
+        this.writeAtomic(target, contents);
+        const relPath = relative(classified.vault.path, target);
+        this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`)));
+        return { path: target, created, vaultPath: classified.vault.path, relPath, warnings: [] };
     }
     /**
      * TrackFollowUp retains one fired write or read follow-up until it

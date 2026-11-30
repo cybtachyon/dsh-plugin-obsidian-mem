@@ -106,7 +106,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
  - [x] [TASK-022-refactor-phase-g](docs/PLAN-honest-signals-TASK-022-refactor-phase-g.md)
 
 ### Final
- - [ ] [TASK-023-gate-sweep](docs/PLAN-honest-signals-TASK-023-gate-sweep.md)
+ - [x] [TASK-023-gate-sweep](docs/PLAN-honest-signals-TASK-023-gate-sweep.md)
 
 ## Task dependencies
 

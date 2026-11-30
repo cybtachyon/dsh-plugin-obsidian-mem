@@ -87,7 +87,22 @@ export interface ObsidianMemWriteResult {
     vaultPath: string;
     /** Path relative to the vault root, e.g. `topic.md`. */
     relPath: string;
+    /** The seam's advisory fold for this write ({@link writeAdvisoryWarnings}):
+     * never a rejection, and shared by every applyWrite caller (TASK-012). */
+    warnings: string[];
 }
+/**
+ * WriteAdvisoryWarnings folds the write path's advisory families into the
+ * one ordered warnings array that rides every applyWrite success value:
+ * validateMeta warnings, the Why:/How to apply: lines, the project-slug
+ * known-set check (a named scope never consults the vault), and the
+ * [[wikilink]] form check, in that order. Nothing here rejects: errors stay
+ * the guard ladder's and validateMeta's job (PLAN-honest-signals TASK-012).
+ * The vault's known set is read from `fs` at call time, so the caller
+ * computes this BEFORE the note lands: the note's own type must not join
+ * the set that judges its first write.
+ */
+export declare function writeAdvisoryWarnings(meta: NoteMeta, body: string, vaultRoot: string, fs: AuditFs): string[];
 /**
  * GlobalMemoryIndex is one budget's view: the configured cap against what
  * the wired registry sums for that budget's channel (TASK-045; split in
@@ -494,7 +509,10 @@ export declare class ObsidianMemService extends Service implements MemoryService
      * is warn-logged and never unwinds the write; flushWriteFollowUps awaits
      * the chains for tests and teardown. The provisioning gate is
      * {@link ensureWriteAccess}: only the core pass is awaited, so a cold
-     * index-stack boot never lands inside the write's latency envelope.
+     * index-stack boot never lands inside the write's latency envelope. The
+     * success value carries the seam's advisory fold ({@link
+     * writeAdvisoryWarnings}) on `warnings`, so every caller shares the
+     * discipline guards without owning any predicate (TASK-012).
      */
     applyWrite(path: string, meta: NoteMeta, body: string): Promise<ObsidianMemWriteResult>;
     /**

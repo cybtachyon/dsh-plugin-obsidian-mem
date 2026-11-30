@@ -7,11 +7,11 @@
  * requires a prior memory_read whose read-registry hash still matches the
  * on-disk bytes (changed-since-read refuses with a re-read instruction; a
  * path absent from disk is the only exemption). Frontmatter goes through
- * core validateMeta (errors are values, discipline nudges come back as
- * warnings), and a project-slug type off the vault's live note types rides
- * the same warnings channel as an advisory (ensureKnownScope), as does one
- * form-only advisory naming the body's [[wikilink]] targets
- * (ensureLinkForm); a new
+ * core validateMeta; its errors are refusals. The advisory families (the
+ * Why:/How to apply: lines, the project-slug known-set check, the
+ * [[wikilink]] form check) fold on the SERVICE write path: applyWrite
+ * carries them on its success result (TASK-012), and this handler forwards
+ * that array unchanged, computing none of the predicates itself. A new
  * file's name is slugged from index_title with collision suffixes into the
  * directory the passed path names, so the response reports the FINAL
  * absolute path. The service's applyWrite does the raw-merging atomic

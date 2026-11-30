@@ -19,9 +19,11 @@ import {
   serializeNoteWithRaw,
 } from '../../core/lib/index.js'
 import type { NoteMeta, VaultConfig } from '../../core/lib/index.js'
+import { nodeAuditFs } from '../../service/lib/audit.js'
 import type { AuditReport, AuditRequest } from '../../service/lib/audit.js'
 import type { DreamEngineResult, DreamRequest } from '../../service/lib/dream.js'
 import type { MemorySearchResult, SearchRequest } from '../../service/lib/search.js'
+import { writeAdvisoryWarnings } from '../../service/lib/index.js'
 import type {
   MemoryService,
   ObsidianMemReadResult,
@@ -92,7 +94,8 @@ export interface FakeMemoryService extends MemoryService {
   dreamRequests: DreamRequest[]
 }
 
-/** Create the seam-slice fake. read/applyWrite mirror the real service. */
+/** Create the seam-slice fake. read/applyWrite mirror the real service,
+ * the TASK-012 advisory fold on the applyWrite result included. */
 export function createFakeService(options: FakeServiceOptions): FakeMemoryService {
   const budgets = options.budgets ?? { searchTopK: 6, readSectionTokens: 350 }
   const records = options.readRecords ?? new Map<string, ReadRegistryEntry>()
@@ -172,6 +175,12 @@ export function createFakeService(options: FakeServiceOptions): FakeMemoryServic
     },
     async applyWrite(path, meta, body) {
       fake.writeRequests.push({ path, meta, body })
+      const classified = classifyPath(options.vaults, path)
+      // Mirror the seam's TASK-012 warnings channel: the real applyWrite
+      // folds the advisories through writeAdvisoryWarnings over the
+      // PRE-WRITE vault state; the fake rides the same shared function
+      // over the real temp tree before applying the note.
+      const warnings = writeAdvisoryWarnings(meta, body, classified?.vault.path ?? '', nodeAuditFs)
       const existing = tryRead(path)
       const created = existing === null
       const raw = existing === null ? undefined : parseNote(existing).raw
@@ -179,12 +188,12 @@ export function createFakeService(options: FakeServiceOptions): FakeMemoryServic
       const rendered = serializeNoteWithRaw({ meta, body }, raw)
       writeFileSync(path, rendered, 'utf8')
       records.set(path, { contentHash: contentHash(rendered), mtimeMs: 0, at: Date.now() })
-      const classified = classifyPath(options.vaults, path)
       return {
         path,
         created,
         vaultPath: classified?.vault.path ?? '',
         relPath: path.slice((classified?.vault.path ?? '').length + 1),
+        warnings,
       }
     },
   }

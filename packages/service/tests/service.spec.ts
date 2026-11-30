@@ -20,6 +20,7 @@ import {
   metadataDir,
   modelCacheDir,
   parseNote,
+  serializeNote,
   serializeNoteWithRaw,
   stateDir,
 } from '../../core/lib/index.js'
@@ -45,6 +46,7 @@ import type {
   ObsidianMemHooks,
   ServiceFs,
 } from '../src/service.ts'
+import type { AuditFs } from '../src/audit.ts'
 import type {
   MilvusLauncherLike,
   MilvusLauncherOptions,
@@ -352,6 +354,8 @@ interface HarnessOptions {
   gitEnabled?: boolean
   /** git process boundary for the vault-git wiring describe. */
   gitRunner?: (root: string) => GitRunner
+  /** Read-only fs the write advisory known-set walk reads (TASK-012); default nodeAuditFs. */
+  auditFs?: AuditFs
 }
 
 // The big harness runs with git OFF: provisioning-time adoption would
@@ -422,6 +426,7 @@ function harness(options: HarnessOptions = {}) {
     },
     prewarm,
     gitRunner: options.gitRunner ?? INERT_GIT_RUNNER,
+    ...(options.auditFs === undefined ? {} : { auditFs: options.auditFs }),
   }
   const service = new ObsidianMemService(ctx.ctx, config, hooks)
   return { fs, ctx, launcher, client, indexer, prewarm, order, service }
@@ -1188,6 +1193,148 @@ old body
       path: join(DEFAULT_VAULT, 'w.md'), meta, body: 'b\n',
     })
     expect(result.created).toBe(true)
+  })
+})
+
+// TASK-012 (PLAN-honest-signals): the advisory fold is the seam's, not the
+// tool handler's. These pins hold at the tier that owns the fold: the
+// success value carries all three advisory families in the pinned order,
+// and the known-set walk answers through the service's read-only AuditFs
+// seam against an evolving vault tree.
+describe('applyWrite warnings channel', () => {
+  // EmptyAuditFs answers the empty vault: a null listDirectory everywhere,
+  // so the known set is empty without touching the real disk.
+  const emptyAuditFs: AuditFs = {
+    exists: () => false,
+    stat: () => null,
+    readFile: () => null,
+    listDirectory: () => null,
+  }
+
+  // MapAuditFs models an evolving note tree over a path -> content Map:
+  // seeding the just-written note between two writes is exactly what the
+  // real walk would see once the note lands on disk.
+  function mapAuditFs(files: Map<string, string>): AuditFs {
+    return {
+      exists: (path) => files.has(path),
+      stat: (path) => files.has(path)
+        ? { sizeBytes: files.get(path)?.length ?? 0, mtimeMs: 0, directory: false, writable: true }
+        : null,
+      readFile: (path) => files.get(path) ?? null,
+      listDirectory(dir) {
+        const prefix = `${dir.replace(/[/\\]+$/, '')}/`
+        const entries = new Map<string, { name: string, directory: boolean }>()
+        for (const path of files.keys()) {
+          if (!path.startsWith(prefix)) {
+            continue
+          }
+          const rest = path.slice(prefix.length)
+          const slash = rest.indexOf('/')
+          if (slash === -1) {
+            entries.set(rest, { name: rest, directory: false })
+          } else {
+            const dirName = rest.slice(0, slash)
+            entries.set(dirName, { name: dirName, directory: true })
+          }
+        }
+        return [...entries.values()]
+      },
+    }
+  }
+
+  /** One note carrying one type, as the walk would read it. */
+  function typedNote(name: string, type: string, archive = false): string {
+    return serializeNote({
+      meta: {
+        index_title: `Seed: ${name}`,
+        index_description: 'A seeded note so the vault carries this type.',
+        type,
+        archive,
+        created: '2026-01-05',
+        updated: '2026-01-05',
+        read_count: 0,
+      },
+      body: 'Seed.\n\nWhy: fixture scaffolding.\nHow to apply: none.\n',
+    })
+  }
+
+  /** A body carrying the discipline lines, so scope/link pins stay alone. */
+  const CLEAN_BODY = 'Decided.\n\nWhy: the seam owns the advisories.\nHow to apply: read the result.\n'
+
+  it('write() carries the three advisory families in the pinned order', async () => {
+    const h = harness({ auditFs: emptyAuditFs })
+    await h.service.ensureMemoryAccess()
+    const result = await h.service.write({
+      path: join(DEFAULT_VAULT, 'advice.md'),
+      meta: testMeta({
+        type: 'brand-new-project',
+        index_description: 'Topic: scenario restated at length inside the description',
+      }),
+      body: 'Loose prose with one [[link-target]] mention.\n',
+    })
+    // Validation, why/how, type-scope, link-form: the order the tool's
+    // warnings channel has always rendered, now pinned where the fold lives.
+    expect(result.warnings).toEqual([
+      expect.stringContaining('index_description repeats its index_title'),
+      expect.stringContaining('body lacks a "Why:" line'),
+      expect.stringContaining('body lacks a "How to apply:" line'),
+      expect.stringContaining('type "brand-new-project" is neither a named scope'),
+      expect.stringContaining('body contains 1 [[wikilink]] targeting "link-target"'),
+    ])
+  })
+
+  it('warns an off-known slug naming the live slugs, then goes silent once a note carries it', async () => {
+    const seeded = new Map<string, string>([
+      [join(DEFAULT_VAULT, 'a-note.md'), typedNote('a-note.md', 'dsh-plugin-obsidian-mem')],
+    ])
+    const h = harness({ auditFs: mapAuditFs(seeded) })
+    await h.service.ensureMemoryAccess()
+    const first = await h.service.applyWrite(
+      join(DEFAULT_VAULT, 'off.md'), testMeta({ type: 'obsidian-mem' }), CLEAN_BODY,
+    )
+    expect(first.warnings).toHaveLength(1)
+    expect(first.warnings[0]).toContain('type "obsidian-mem"')
+    expect(first.warnings[0]).toContain('"dsh-plugin-obsidian-mem"')
+
+    // The walk read the PRE-WRITE state (the note's own type could not
+    // self-approve its first write); mirroring the landed note into the
+    // seam's view makes the second write a repeat, not a new split.
+    seeded.set(first.path, h.fs.content(first.path) ?? '')
+    const second = await h.service.applyWrite(
+      join(DEFAULT_VAULT, 'same.md'), testMeta({ type: 'obsidian-mem' }), CLEAN_BODY,
+    )
+    expect(second.warnings).toEqual([])
+  })
+
+  it('excludes an archived note\'s legacy type from the known set (63e7b0c)', async () => {
+    const seeded = new Map<string, string>([
+      [join(DEFAULT_VAULT, 'retired.md'), typedNote('retired.md', 'feedback', true)],
+    ])
+    const h = harness({ auditFs: mapAuditFs(seeded) })
+    await h.service.ensureMemoryAccess()
+    const result = await h.service.applyWrite(
+      join(DEFAULT_VAULT, 'again.md'), testMeta({ type: 'feedback' }), CLEAN_BODY,
+    )
+    expect(result.warnings).toHaveLength(1)
+    expect(result.warnings[0]).toContain('type "feedback"')
+  })
+
+  it('skips a malformed note instead of failing the write', async () => {
+    // The fixture carries a slug type the write would otherwise inherit:
+    // only a parse failure (caught, note skipped) leaves the set empty.
+    const seeded = new Map<string, string>([
+      [join(DEFAULT_VAULT, 'broken.md'), '---\nindex_title: [unclosed\nbad: : :\ntype: some-project\n---\nbody\n'],
+    ])
+    const h = harness({ auditFs: mapAuditFs(seeded) })
+    await h.service.ensureMemoryAccess()
+    const result = await h.service.applyWrite(
+      join(DEFAULT_VAULT, 'ok.md'), testMeta({ type: 'some-project' }), CLEAN_BODY,
+    )
+    // The broken file contributes no type: the scope advisory names the
+    // empty slug set, and the write itself lands.
+    expect(result.created).toBe(true)
+    expect(result.warnings).toHaveLength(1)
+    expect(result.warnings[0]).toContain('no live note in this vault carries a project slug yet')
   })
 })
 

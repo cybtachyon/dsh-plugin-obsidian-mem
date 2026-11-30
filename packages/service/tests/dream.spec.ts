@@ -3,8 +3,9 @@
  * vectors and stats, the golden work-plan text, prompt seed-once with
  * render-on-load tunables, the single-flight guard armed before the first
  * await, the ext launch sequence (session dream-<uuid> with resolved
- * provider/model AgentOptions, followup, whenIdle, dispose), the
- * provider/model precedence and blocked resolution (dream-launch
+ * provider/model AgentOptions, followup, whenIdle, dispose) with the
+ * full launch-message identity pin (PLAN-dream-transcript-fix TASK-003),
+ * the provider/model precedence and blocked resolution (dream-launch
  * TASK-001), the host agentDefaultModel route (TASK-002), failed-turn
  * detection from the session log (TASK-003), the load-bearing scoring
  * order (relevancy scored against the PREVIOUS stamp, THEN lastDreamAt
@@ -29,7 +30,7 @@ import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, GLOBAL_M
 import type { NoteMeta } from '../../core/lib/index.js'
 import { DEFAULT_DREAM_PROMPT, DREAM_AGENT_PRESET_ID, DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError, DreamOrchestrator, dreamPromptIsolationSetup, renderPromptTunables } from '../src/dream.ts'
 import type { DreamDeps, DreamVectorTarget } from '../src/dream.ts'
-import type { DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway } from '../src/dream-gateways.ts'
+import type { DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway, DreamLaunchUserMessage } from '../src/dream-gateways.ts'
 import { createdEntry, failedTurnError, fakeGateway, turnEndRecord } from './dream-testkit.ts'
 import type { AuditedNote, AuditFs, VaultInventory } from '../src/audit.ts'
 import type { ObsidianMemConfig, ResolvedObsidianMemConfig } from '../src/config.ts'
@@ -599,13 +600,25 @@ describe('run: single flight and the launch sequence', () => {
     expect(handle.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/i)
     expect(recorder.created).toEqual([createdEntry({ sessionId: `dream-${handle.id}`, provider: 'acme', model: 'm-1', cwd: DB })])
     expect(recorder.calls).toEqual(['create', 'followup', 'whenIdle', 'dispose'])
-    const message = recorder.followups[0] as { content: Array<{ type: string; text: string }>; source: { kind: string, form: string } }
-    // Full identity pin (id, role, bounded summary) lands in
-    // PLAN-dream-transcript-fix TASK-003; this keeps the source-form change
-    // covered meanwhile.
-    expect(message.source).toMatchObject({ kind: 'plugin:obsidian-mem', form: 'notice' })
+    // Full launch-message identity pin (TASK-003). The host forwards this
+    // followup verbatim into the session's durable user/message event, and
+    // the cold-load validator throws "lacks an identified message" for a
+    // user/message missing a non-empty id or role, failing the WHOLE stored
+    // session. Every member the validator checks is pinned by exact value,
+    // so dropping identity from the writer (dream.ts) fails here.
+    const message = recorder.followups[0] as DreamLaunchUserMessage
+    expect(message.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+    expect(message.role).toBe('user')
+    expect(message.content).toHaveLength(1)
+    expect(message.content[0]?.type).toBe('text')
     expect(message.content[0]?.text).toContain('# Work plan for Step 1 of this run')
     expect(message.content[0]?.text).toContain('dreaming protocol')
+    // Source is the plugin notice form (decision 2); the summary is the
+    // notice label, non-empty and within the harness 120-character bound.
+    expect(message.source.kind).toBe('plugin:obsidian-mem')
+    expect(message.source.form).toBe('notice')
+    expect(message.source.summary.length).toBeGreaterThan(0)
+    expect(message.source.summary.length).toBeLessThanOrEqual(120)
 
     // Relevancy: touched bumped to 1.0 (read after the previous stamp),
     // going-stale decayed 0.05 -> 0 (flagged for archive review), untouched

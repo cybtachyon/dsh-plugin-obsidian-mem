@@ -61,12 +61,19 @@ intent at the new scale.
    session in the process). Completed, memory-active cycles only: the 21 cycles
    in `/home/derek/src/dsh-plugin-obsidian-mem` that finished and received at
    least one injection. Out of the population: the cycle in flight at run time
-   (its total grows between two runs of the probe) and the 4 cycles that
-   received nothing. Two of those 4 started before the store's first
-   `plugin:obsidian-mem` record at 2026-11-12 07:45 and predate the plugin
-   entirely, and two are five-message single-turn cycles whose turn-start recall
-   never produced a message, which is the starved-ceiling failure this plan
-   exists to fix.
+   (its total grows between two runs of the probe) and the 4 cycles the probe
+   scores as receiving nothing, which split four ways rather than two: 2
+   zero-turn stubs that never opened a turn (`session-cfeb926c` 2026-11-11
+   23:09, `session-0446114d` 2026-11-29 15:37), 1 five-message single-turn
+   cycle that predates the store's first `plugin:obsidian-mem` record at
+   2026-11-12 07:45 (`session-d201a529`), and 1 five-message single-turn cycle
+   after that anchor whose only turn died across five LLM retry cycles
+   (`session-095eccb5` 2026-11-14 21:23). That last cycle is not injection-free
+   at run time: five plugin notices survive inside `agent/inbox/spliced`
+   records and never landed as `user/message` records, while the probe scores
+   only the durable top-level `data.source.kind` form. Whether spliced-embedded
+   injections count is TASK-010's to settle, and settling it can move that
+   cycle into the population and change the 689,966 sum.
 3. **Buffer**: +25%.
 4. **Rounding**: 3 significant figures.
 5. **Wording**: yes, correct the "per-session" drift in the constant comment

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickPath } from '../src/object-path.ts'
+import { pickPath, setPath } from '../src/object-path.ts'
 
 describe('pickPath', () => {
   it('answers the leaf at a hit, through groups', () => {
@@ -36,5 +36,54 @@ describe('pickPath', () => {
     expect(pickPath({ '': 'root-key' }, '')).toBe('root-key')
     // A non-object root answers undefined for the empty-path walk too.
     expect(pickPath(42, '')).toBeUndefined()
+  })
+})
+
+describe('setPath', () => {
+  it('writes a leaf into an existing group and keeps its siblings', () => {
+    const target = { budgets: { searchTopK: 6, readSections: 2 } }
+    setPath(target, 'budgets.searchTopK', 12)
+    expect(target).toEqual({ budgets: { searchTopK: 12, readSections: 2 } })
+  })
+
+  it('writes into the group object it found, not a copy of it', () => {
+    const group = { searchTopK: 6 }
+    const target = { budgets: group }
+    setPath(target, 'budgets.searchTopK', 12)
+    expect(group.searchTopK).toBe(12)
+    expect(target.budgets).toBe(group)
+  })
+
+  it('creates a missing group, however deep', () => {
+    const target: Record<string, unknown> = {}
+    setPath(target, 'model.cacheDir', '/models')
+    expect(target).toEqual({ model: { cacheDir: '/models' } })
+  })
+
+  it('replaces a non-container intermediate, arrays included, with a fresh group', () => {
+    const scalar: Record<string, unknown> = { budgets: 'scalar' }
+    setPath(scalar, 'budgets.searchTopK', 12)
+    expect(scalar).toEqual({ budgets: { searchTopK: 12 } })
+    const array: Record<string, unknown> = { budgets: [1, 2] }
+    setPath(array, 'budgets.searchTopK', 12)
+    expect(array).toEqual({ budgets: { searchTopK: 12 } })
+    const nul: Record<string, unknown> = { budgets: null }
+    setPath(nul, 'budgets.searchTopK', 12)
+    expect(nul).toEqual({ budgets: { searchTopK: 12 } })
+  })
+
+  it('writes a dot-free path as a plain root key and overwrites a present leaf', () => {
+    const target: Record<string, unknown> = { vectorDim: 384 }
+    setPath(target, 'vectorDim', 256)
+    expect(target).toEqual({ vectorDim: 256 })
+  })
+
+  it('answers the value pickPath reads back at the same path', () => {
+    const target: Record<string, unknown> = {}
+    setPath(target, 'llm.timeoutMs', 30_000)
+    expect(pickPath(target, 'llm.timeoutMs')).toBe(30_000)
+    // The pair agrees on the empty path too: it addresses the root's '' key.
+    setPath(target, '', 'root-key')
+    expect(pickPath(target, '')).toBe('root-key')
   })
 })

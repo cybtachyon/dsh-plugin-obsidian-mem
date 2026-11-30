@@ -8,7 +8,7 @@
  * stays the single whitelist source.
  * @module dsh-plugin-obsidian-mem/service/card-settings
  */
-import { pickPath } from '../../core/lib/index.js';
+import { pickPath, setPath } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, defaults, isRecord, resolveServiceConfig, validateObsidianMemConfig, } from './config.js';
 /**
  * FilterCardSettingsTree keeps only the CARD_SETTINGS_KEYS leaf paths of a
@@ -57,16 +57,15 @@ export function mergeCardSettingsOverrides(resolved, overrides) {
             schedules: resolved.dreaming.schedules.map((schedule) => ({ ...schedule })),
         },
     };
+    const leafTree = merged;
     for (const key of CARD_SETTINGS_KEYS) {
         const given = pickPath(overrides, key);
         if (given === undefined)
             continue;
-        const parts = key.split('.');
-        let target = merged;
-        for (const part of parts.slice(0, -1)) {
-            target = target[part];
-        }
-        target[parts[parts.length - 1]] = given;
+        // Every whitelist key is a `leaf` or `group.leaf` of a resolved config, so
+        // the group this writes onto always exists. setPath is the writer the card
+        // uses to build its patch: one nested-shape rule on both ends of the wire.
+        setPath(leafTree, key, given);
     }
     return merged;
 }

@@ -91,7 +91,7 @@ refused) and its commit per F entry.
  - [x] [TASK-004-f2-write-advisories-module](docs/PLAN-findings-ledger-TASK-004-f2-write-advisories-module.md)
  - [x] [TASK-005-f9-write-seam-fold](docs/PLAN-findings-ledger-TASK-005-f9-write-seam-fold.md)
  - [x] [TASK-006-f3-walker-shared-home](docs/PLAN-findings-ledger-TASK-006-f3-walker-shared-home.md)
- - [ ] [TASK-007-refactor-phase-b](docs/PLAN-findings-ledger-TASK-007-refactor-phase-b.md)
+ - [x] [TASK-007-refactor-phase-b](docs/PLAN-findings-ledger-TASK-007-refactor-phase-b.md)
 
 ### Phase C: config and format boundaries
 

@@ -18,7 +18,7 @@
  * this bundle; only example copy for empty-default knobs is a literal.
  * @module dsh-plugin-obsidian-mem/client/sections/configuration
  */
-import { pickPath } from '../../../core/lib/object-path.js';
+import { pickPath, setPath } from '../../../core/lib/object-path.js';
 import { ERROR_CODES, errorText, fetchCardSettings, isApiError, resetCardSettings, updateCardSettings, } from '../api.js';
 import { renderButton, renderInput, renderSegmented, renderTag, } from '../primitives.js';
 import { react } from '../react.js';
@@ -238,25 +238,13 @@ function parseFieldValue(kind, trimmed) {
         return trimmed === 'on';
     return trimmed;
 }
-function setNestedPath(target, path, value) {
-    const parts = path.split('.');
-    let node = target;
-    for (const part of parts.slice(0, -1)) {
-        const existing = node[part];
-        const nested = typeof existing === 'object' && existing !== null && !Array.isArray(existing)
-            ? existing
-            : {};
-        node[part] = nested;
-        node = nested;
-    }
-    node[parts[parts.length - 1]] = value;
-}
 /**
  * BuildSettingsPatch diffs drafts against the loaded view: a changed field
- * parses into the nested `set` object; a blanked text field that carries an
- * override joins `unset` (the store's clear rule deletes the key so the
- * profile row wins again); a blank number field, a blank field with no
- * override to drop, and an unparsable number send nothing.
+ * parses into the nested `set` object (core {@link setPath}, the same writer
+ * the host uses to fold the patch back onto a config); a blanked text field
+ * that carries an override joins `unset` (the store's clear rule deletes the
+ * key so the profile row wins again); a blank number field, a blank field with
+ * no override to drop, and an unparsable number send nothing.
  */
 export function buildSettingsPatch(fields) {
     const set = {};
@@ -273,7 +261,7 @@ export function buildSettingsPatch(fields) {
         const value = parseFieldValue(field.kind, trimmed);
         if (value === null)
             continue;
-        setNestedPath(set, field.path, value);
+        setPath(set, field.path, value);
     }
     return { set: set, unset };
 }

@@ -607,15 +607,28 @@ function AuditSection() {
 }
 
 // packages/core/lib/object-path.js
+function isContainer(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 function pickPath(source, path) {
   let current = source;
   for (const part of path.split(".")) {
-    if (typeof current !== "object" || current === null || Array.isArray(current)) {
+    if (!isContainer(current))
       return void 0;
-    }
     current = current[part];
   }
   return current;
+}
+function setPath(target, path, value) {
+  const parts = path.split(".");
+  let node = target;
+  for (const part of parts.slice(0, -1)) {
+    const existing = node[part];
+    const nested = isContainer(existing) ? existing : {};
+    node[part] = nested;
+    node = nested;
+  }
+  node[parts[parts.length - 1]] = value;
 }
 
 // packages/client/src/toast.ts
@@ -822,17 +835,6 @@ function parseFieldValue(kind, trimmed) {
   if (kind === "toggle") return trimmed === "on";
   return trimmed;
 }
-function setNestedPath(target, path, value) {
-  const parts = path.split(".");
-  let node = target;
-  for (const part of parts.slice(0, -1)) {
-    const existing = node[part];
-    const nested = typeof existing === "object" && existing !== null && !Array.isArray(existing) ? existing : {};
-    node[part] = nested;
-    node = nested;
-  }
-  node[parts[parts.length - 1]] = value;
-}
 function buildSettingsPatch(fields) {
   const set = {};
   const unset = [];
@@ -845,7 +847,7 @@ function buildSettingsPatch(fields) {
     }
     const value = parseFieldValue(field.kind, trimmed);
     if (value === null) continue;
-    setNestedPath(set, field.path, value);
+    setPath(set, field.path, value);
   }
   return { set, unset };
 }
@@ -1339,7 +1341,7 @@ var SOURCE_TONES = {
   default: "quiet"
 };
 function VaultsSection(props) {
-  const [path, setPath] = react.useState("");
+  const [path, setPath2] = react.useState("");
   const [mode, setMode] = react.useState("shared");
   const [globalFile, setGlobalFile] = react.useState("");
   const [busy, setBusy] = react.useState(false);
@@ -1354,7 +1356,7 @@ function VaultsSection(props) {
     addVault(addVaultPayload(path, mode, globalFile)).then(
       () => {
         setBusy(false);
-        setPath("");
+        setPath2("");
         setGlobalFile("");
         props.refresh();
       },
@@ -1393,7 +1395,7 @@ function VaultsSection(props) {
     title: "Absolute path, or ~/ for the home directory",
     wide: true,
     disabled: busy,
-    onChange: (text) => setPath(text)
+    onChange: (text) => setPath2(text)
   }), renderInput({
     value: globalFile,
     placeholder: "Global memory relative file path e.g. GLOBAL.md",

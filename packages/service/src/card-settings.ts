@@ -9,7 +9,7 @@
  * @module dsh-plugin-obsidian-mem/service/card-settings
  */
 
-import { pickPath } from '../../core/lib/index.js'
+import { pickPath, setPath } from '../../core/lib/index.js'
 import {
   CARD_SETTINGS_KEYS,
   defaults,
@@ -77,15 +77,14 @@ export function mergeCardSettingsOverrides(
       schedules: resolved.dreaming.schedules.map((schedule) => ({ ...schedule })),
     },
   }
+  const leafTree = merged as unknown as Record<string, unknown>
   for (const key of CARD_SETTINGS_KEYS) {
     const given = pickPath(overrides, key)
     if (given === undefined) continue
-    const parts = key.split('.')
-    let target = merged as unknown as Record<string, unknown>
-    for (const part of parts.slice(0, -1)) {
-      target = target[part] as Record<string, unknown>
-    }
-    target[parts[parts.length - 1]!] = given
+    // Every whitelist key is a `leaf` or `group.leaf` of a resolved config, so
+    // the group this writes onto always exists. setPath is the writer the card
+    // uses to build its patch: one nested-shape rule on both ends of the wire.
+    setPath(leafTree, key, given)
   }
   return merged
 }

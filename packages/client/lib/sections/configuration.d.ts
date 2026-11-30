@@ -59,10 +59,11 @@ export interface ConfigSettingsPatch {
 }
 /**
  * BuildSettingsPatch diffs drafts against the loaded view: a changed field
- * parses into the nested `set` object; a blanked text field that carries an
- * override joins `unset` (the store's clear rule deletes the key so the
- * profile row wins again); a blank number field, a blank field with no
- * override to drop, and an unparsable number send nothing.
+ * parses into the nested `set` object (core {@link setPath}, the same writer
+ * the host uses to fold the patch back onto a config); a blanked text field
+ * that carries an override joins `unset` (the store's clear rule deletes the
+ * key so the profile row wins again); a blank number field, a blank field with
+ * no override to drop, and an unparsable number send nothing.
  */
 export declare function buildSettingsPatch(fields: readonly ConfigFieldDraft[]): ConfigSettingsPatch;
 export declare function ConfigurationSection(): ReactNode;

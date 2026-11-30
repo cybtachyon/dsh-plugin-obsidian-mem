@@ -134,10 +134,11 @@
     TASK-052: the build fails when the card entry cannot bundle, and the
     artifact is tracked in git).
   - The client's one sanctioned core runtime value import is the leaf
-    module path `core/lib/object-path.js` (the shared `pickPath` walker,
-    PLAN-findings-ledger TASK-006): that module has zero imports, so the
-    leaf import inlines into the bundle and the card artifact stays free
-    of `node:` specifiers. Never value-import the core barrel or another
+    module path `core/lib/object-path.js` (the shared `pickPath` and
+    `setPath` dot-path walkers, PLAN-findings-ledger TASK-006 and
+    TASK-007): that module has zero imports, so the leaf import inlines
+    into the bundle and the card artifact stays free of `node:`
+    specifiers. Never value-import the core barrel or another
     core module from the client: `memory-git.js` pulls
     `node:child_process`/`node:fs`/`node:path`/`node:util` in behind it.
     Every other core reference in `packages/client/src` stays `import type`.

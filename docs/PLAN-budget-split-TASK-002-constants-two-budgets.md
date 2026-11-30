@@ -19,8 +19,10 @@ Define the two budget constants in core with one bare-literal witness each.
    every path trims to what still fits. Sizing: findings §11/§12 union mean
    31,476.50 x 1.25 = 39,345.6, raised to 40,000 (15.3% of a 262,144 window;
    +1.8% over the outgoing 39,300).
-2. Change `GLOBAL_MEMORY_TOKENS` to the final default measured by TASK-001
-   (seed 3,000 until confirmed). Rewrite its doc comment: it budgets the
+2. Change `GLOBAL_MEMORY_TOKENS` to `2_860`, the final default measured by
+   TASK-001 (findings §15: 52,663 union channel tokens over 23 memory-active
+   completed cycles = 2,289.6956 mean, x 1.25, three significant figures;
+   1.1% of a 262,144 window). Rewrite its doc comment: it budgets the
    memory a turn start injects in one development cycle (a depth-0 root plus
    its subagents): each vault's pinned `GLOBAL.md`, the turn-start recall
    package, and the guidance line; the window resets when a new root session

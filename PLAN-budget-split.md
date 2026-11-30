@@ -7,7 +7,7 @@ own meter, window, and consequence.
 | --- | --- | --- |
 | Knob | `budgets.recallSpendTokens` (new) | `budgets.globalMemoryTokens` (keeps the name) |
 | Counts | every recall injection on all four paths: turn-start, Read-tool intercept, Think-stream intercept, pinned `GLOBAL.md` | only what turn start injects: each vault's `GLOBAL.md` plus the turn-start recall package and guidance line |
-| Default | 40,000 tokens (was 39,300; +1.8%, 15.3% of a 262,144 window) | seed 3,000, replaced by the measured figure per TASK-001 |
+| Default | 40,000 tokens (was 39,300; +1.8%, 15.3% of a 262,144 window) | 2,860 tokens (measured, findings §15; 1.1% of a 262,144 window; 20 of 23 cycles inside) |
 | Window | unchanged: summed live counters since the last successful dream or host restart | one development cycle (a depth-0 root plus its subagents), reset when a new root session registers |
 | Over limit | stop pasting on all four paths, trimming to what still fits rather than switching the channel off | never suppress; emit the compaction recommendation (audit `budget.over`, card meter, dream plan text) |
 

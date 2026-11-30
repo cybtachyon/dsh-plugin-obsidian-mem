@@ -114,11 +114,22 @@ export function mountLifecycle(scope: MemoryEventsScope, options: MountOptions =
       const dreamLineage = sessionId.startsWith(DREAM_SESSION_PREFIX)
         || (header?.parentSession !== undefined
           && registry.isDreamLineage(header.parentSession))
-      registry.ensure(sessionId, { subagent: isSubagentAgent(agent), dreamLineage })
+      const subagent = isSubagentAgent(agent)
+      registry.ensure(sessionId, { subagent, dreamLineage })
       if (dreamLineage) {
         // Dream-lineage suppression: no turn-start recall, no Think-stream
         // intercept. agent/disposed already tolerates the missing entry.
         return
+      }
+      // Budget B's window is one development cycle, so the depth-0 root that
+      // opens a new cycle zeroes the turn-start meter: the ceiling then means
+      // "this cycle's turn-start memory", not "this host uptime's"
+      // (PLAN-budget-split Q-CYCLE). Resuming an old root opens a cycle like
+      // any other registration; subagents ride the cycle their root opened.
+      // Placement matters: the reset precedes this root's own turn-start
+      // charge, so its package lands in the fresh window.
+      if (!subagent) {
+        registry.resetTurnStartCycle()
       }
       // Agent-scoped events fire on the AGENT's context: one effect per
       // agent carries every agent-scoped listener this row installs, and

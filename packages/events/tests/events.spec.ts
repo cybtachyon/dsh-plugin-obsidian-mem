@@ -128,6 +128,51 @@ describe('mountLifecycle (session registry wiring)', () => {
     tmp.cleanup()
   })
 
+  it('a new depth-0 root zeroes the Budget B cycle, never Budget A (TASK-006)', () => {
+    const { ctx, registry, tmp } = mount()
+    const first = fakeAgent({ id: 'session-root-1' })
+    ctx.emit('agent/created', first.asCreated())
+    registry.addTurnStartTokens('session-root-1', 100)
+    registry.addRecallTokens('session-root-1', 50)
+    expect(registry.turnStartTokensUsedTotal()).toBe(100)
+    expect(registry.totalRecallTokensUsed()).toBe(150)
+
+    const second = fakeAgent({ id: 'session-root-2' })
+    ctx.emit('agent/created', second.asCreated())
+    expect(registry.turnStartTokensUsedTotal()).toBe(0)
+    expect(registry.totalRecallTokensUsed()).toBe(150)
+    // The new root's own package lands in the fresh window, not the old one.
+    registry.addTurnStartTokens('session-root-2', 40)
+    expect(registry.turnStartTokensUsedTotal()).toBe(40)
+    expect(registry.recallTokensUsed('session-root-1')).toBe(150)
+    tmp.cleanup()
+  })
+
+  // Q-CYCLE: only a non-dream, non-subagent depth-0 registration opens a
+  // cycle. A resumed root is indistinguishable from a fresh one here (the
+  // payload carries no resume signal), so it rides this same reset path.
+  it('subagent and dream-lineage registrations never reset the cycle (TASK-006)', () => {
+    const { ctx, registry, tmp } = mount()
+    const root = fakeAgent({ id: 'session-root' })
+    ctx.emit('agent/created', root.asCreated())
+    registry.addTurnStartTokens('session-root', 100)
+
+    for (const agent of [
+      fakeAgent({ id: 'session-child', origin: 'subagent' }),
+      fakeAgent({ id: 'session-deep', delegationDepth: 2 }),
+      fakeAgent({ id: 'dream-run-1' }),
+      fakeAgent({ id: 'dream-child', parentSession: 'dream-run-1' }),
+    ]) {
+      ctx.emit('agent/created', agent.asCreated())
+      expect(registry.turnStartTokensUsedTotal()).toBe(100)
+    }
+    // Same fixture, the one registration kind that does open a cycle: the
+    // negatives above only mean something against this positive witness.
+    ctx.emit('agent/created', fakeAgent({ id: 'session-root-2' }).asCreated())
+    expect(registry.turnStartTokensUsedTotal()).toBe(0)
+    tmp.cleanup()
+  })
+
   it('contains errors in the serial agent/created listener (never fails creation)', () => {
     const { ctx, tmp } = mount()
     const broken = {

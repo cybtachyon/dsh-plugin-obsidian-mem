@@ -69,8 +69,12 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
       const config = (result as { value: ResolvedObsidianMemConfig }).value
       expect(config.vaults).toEqual([])
       expect(config.vectorDim).toBe(VECTOR_DIM_DEFAULT)
-      expect(config.model).toEqual({ id: DEFAULT_MODEL_ID, dtype: 'q8', cacheDir: '' })
-      expect(config.milvus).toEqual({
+      // Whole-group pins ride toStrictEqual (the F10 sweep, same reasoning
+      // as the llm pin below): toEqual ignores keys whose value is
+      // undefined, so a resolved group growing a phantom leaf passes the
+      // pin.
+      expect(config.model).toStrictEqual({ id: DEFAULT_MODEL_ID, dtype: 'q8', cacheDir: '' })
+      expect(config.milvus).toStrictEqual({
         mode: 'spawn',
         address: '',
         dbPath: '',
@@ -89,7 +93,7 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
       expect(config.dreaming.nearDuplicateThreshold).toBe(DREAM_NEAR_DUPLICATE_THRESHOLD)
       expect(config.dreaming.schedules).toEqual([])
       // The core churn constants are these config defaults (TASK-003/Q4).
-      expect(config.git).toEqual({
+      expect(config.git).toStrictEqual({
         enabled: true,
         churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT,
         churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS,
@@ -153,7 +157,7 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
 
     expect(issuesOf(result)).toEqual([])
     const resolved = (result as { value: ResolvedObsidianMemConfig }).value
-    expect(resolved.git).toEqual({ enabled: false, churnThresholdPercent: 75, churnWindowCommits: 20 })
+    expect(resolved.git).toStrictEqual({ enabled: false, churnThresholdPercent: 75, churnWindowCommits: 20 })
 
     // (0, 100] boundaries are in: 1 and 100 percent validate.
     for (const percent of [1, 100]) {
@@ -267,7 +271,7 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     expect((again as { value: ResolvedObsidianMemConfig }).value.model.cacheDir).toBe('')
     // The git group re-validates against itself (the default resolved config
     // must pass its own validation, the config idempotence contract).
-    expect((again as { value: ResolvedObsidianMemConfig }).value.git).toEqual({
+    expect((again as { value: ResolvedObsidianMemConfig }).value.git).toStrictEqual({
       enabled: true,
       churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT,
       churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS,

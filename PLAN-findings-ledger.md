@@ -83,7 +83,7 @@ refused) and its commit per F entry.
 ### Phase A: tests-tier and audit micro-fixes
 
  - [x] [TASK-001-f1-computed-key-fix](docs/PLAN-findings-ledger-TASK-001-f1-computed-key-fix.md)
- - [ ] [TASK-002-f10-strictequal-sweep](docs/PLAN-findings-ledger-TASK-002-f10-strictequal-sweep.md)
+ - [x] [TASK-002-f10-strictequal-sweep](docs/PLAN-findings-ledger-TASK-002-f10-strictequal-sweep.md)
  - [ ] [TASK-003-f4-audit-index-set](docs/PLAN-findings-ledger-TASK-003-f4-audit-index-set.md)
 
 ### Phase B: service module refactors

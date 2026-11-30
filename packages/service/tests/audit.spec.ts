@@ -353,11 +353,11 @@ describe('runStoreAudit: healthy store', () => {
     expect(empty?.detail).toContain('"who"')
   })
 
-  it('reports the budget echo as unmeasured while the tracker is inactive', async () => {
+  it('reports the budget echo as unmeasured while the cycle counter is inactive', async () => {
     const report = await run({ fs: seedHealthy() })
     const budget = findIssue(report, 'budget.tracker')
-    expect(budget?.detail).toContain('no recall budget spent since the last successful dream or host restart')
-    expect(budget?.remediation).toBe('none: usage counts tokens injected since the last successful dream or host restart')
+    expect(budget?.detail).toContain('no turn-start memory injected in this development cycle')
+    expect(budget?.remediation).toBe('none: usage counts tokens a turn start injects in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter')
     expect(report.budget.measured).toBe(false)
     expect(report.budget.overBudget).toBe(false)
   })
@@ -661,6 +661,18 @@ describe('runStoreAudit: global budget section', () => {
     expect(remediation.indexOf('unread.md')).toBeLessThan(remediation.indexOf('popular.md'))
     expect(issueIds(report)).not.toContain('budget.tracker')
     expect(report.ok).toBe(false)
+  })
+
+  // PLAN-budget-split TASK-010: the finding names Budget B's window (the
+  // turn-start channel of one development cycle) and what resets it, never
+  // Budget A's summed-since-the-last-dream window.
+  it('budget.over names the channel and the cycle window that resets it', async () => {
+    const report = await run({ fs: budgetFs(), globalIndex: globalIndexFixture({ usedTokens: 2000 }), vaults: [vault('/v')] })
+    const over = findIssue(report, 'budget.over')
+    expect(over?.detail).toContain('2000 of 1500 tokens injected by turn start in this development cycle')
+    expect(over?.detail).toContain('a new root session starts a fresh cycle and a host restart clears the counter')
+    expect(over?.detail).not.toContain('since the last successful dream or host restart')
+    expect(over?.remediation).toContain('as the lighter remedy, compact the global memory only, least-read first')
   })
 
   it('honors the tracker overBudget echo even at zero used tokens', async () => {

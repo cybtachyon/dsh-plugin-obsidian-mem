@@ -34,7 +34,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { ARCHIVE_HISTORY_SUFFIX, contentHash, datedCommitMessage, dbStateDir, DEGRADATION_STEP, DREAM_PROMPT_FILE, DREAM_RUN_SUGGESTION, DREAM_SESSION_PREFIX, DREAMS_FILE, MANUAL_COMPACTION_APPROVAL, MANUAL_COMPACTION_RECIPE, metadataDir, NOTE_TIMELINE_BYTES, PLUGIN_METADATA_REL, RELEVANCY_BUMP_TARGET, RELEVANCY_FILE, SCOPE_GLOBAL, VAULT_MODE_SHARED, } from '../../core/lib/index.js';
 import { describeError } from './errors.js';
-import { budgetProtectedOnly, dayEnd, dreamStatePath, globalBudgetReport, globalFileTargets, readLastDreamAt } from './audit.js';
+import { budgetCycleUsage, budgetProtectedOnly, dayEnd, dreamStatePath, globalBudgetReport, globalFileTargets, readLastDreamAt } from './audit.js';
 /**
  * DEFAULT_DREAM_PROMPT seeds `<dbDir>/dream-prompt.md` once. The seeded
  * file keeps the `{{...}}` tunable placeholders; every load renders them
@@ -1029,16 +1029,20 @@ function renderPlanText(input) {
             : 'its vault is read-only: raise the review with the user instead of editing';
         lines.push(`${next()} Review (${candidate.reasons.join(', ')}): ${candidate.path}: ${action}.`);
     }
+    // The budget section closes the plan: Budget B's numbers with the cycle
+    // window they cover (PLAN-budget-split TASK-010), over-budget naming the
+    // same remedy the audit carries, under-budget naming the headroom.
+    const usage = budgetCycleUsage(input.budget.usedTokens, input.budget.budgetTokens);
     if (input.budget.overBudget) {
         if (budgetProtectedOnly(input.budget)) {
-            lines.push(`${next()} Global memory is over budget (${String(input.budget.usedTokens)} of ${String(input.budget.budgetTokens)} tokens used, injected since the last successful dream or host restart), and every live global note is a vault global file the dreaming pass never compacts: compaction cannot help; with the user's approval, manually tighten ${input.budget.globalNotePaths.join(', ')} to reclaim budget.`);
+            lines.push(`${next()} Global memory is over budget (${usage}), and every live global note is a vault global file the dreaming pass never compacts: compaction cannot help; with the user's approval, manually tighten ${input.budget.globalNotePaths.join(', ')} to reclaim budget.`);
         }
         else {
-            lines.push(`${next()} Global memory is over budget (${String(input.budget.usedTokens)} of ${String(input.budget.budgetTokens)} tokens used, injected since the last successful dream or host restart). ${String(input.budget.globalNoteCount)} live global notes inject; as the lighter remedy, compact just these notes, least-read first: ${input.budget.compactableGlobalNotePaths.join(', ')}; ${MANUAL_COMPACTION_RECIPE}; ${MANUAL_COMPACTION_APPROVAL}. ${DREAM_RUN_SUGGESTION}`);
+            lines.push(`${next()} Global memory is over budget (${usage}). ${String(input.budget.globalNoteCount)} live global notes inject; as the lighter remedy, compact just these notes, least-read first: ${input.budget.compactableGlobalNotePaths.join(', ')}; ${MANUAL_COMPACTION_RECIPE}; ${MANUAL_COMPACTION_APPROVAL}. ${DREAM_RUN_SUGGESTION}`);
         }
     }
     else {
-        lines.push(`${next()} Global budget headroom: ${String(input.budget.usedTokens)} of ${String(input.budget.budgetTokens)} tokens used, injected since the last successful dream or host restart, ${String(input.budget.globalNoteCount)} live global notes.`);
+        lines.push(`${next()} Global budget headroom: ${String(input.budget.globalNoteCount)} live global notes, ${usage}.`);
     }
     for (const skip of input.skipped) {
         lines.push(`${next()} Skipped check: ${skip}.`);

@@ -1672,11 +1672,11 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(report.budget.measured).toBe(true)
     expect(report.budget.overBudget).toBe(true)
     const over = report.issues.find((entry) => entry.id === 'budget.over')
-    expect(over?.detail).toContain('3200 of 2500 tokens used')
-    // TASK-002 wording: the line names the window the number covers. The
-    // sentence still names Budget A's window; TASK-010 re-words it for the
-    // cycle.
-    expect(over?.detail).toContain('injected since the last successful dream or host restart')
+    expect(over?.detail).toContain('3200 of 2500 tokens injected by turn start in this development cycle')
+    // TASK-010 wording: the line names Budget B's channel and the cycle
+    // window, and what zeroes the counter (never a dream run).
+    expect(over?.detail).toContain('a new root session starts a fresh cycle and a host restart clears the counter')
+    expect(over?.detail).not.toContain('since the last successful dream or host restart')
     expect(over?.remediation).toContain('memory_dream')
   })
 

@@ -175,7 +175,7 @@ export interface AuditGitFacts {
 export interface GlobalBudgetReport {
   budgetTokens: number
   usedTokens: number
-  /** False when nothing has been injected since the last successful dream or host restart. */
+  /** False when no turn-start memory has been injected in the current development cycle. */
   measured: boolean
   overBudget: boolean
   /** Live global notes in FULL, protected global files counted (they inject). */
@@ -731,6 +731,24 @@ export function budgetProtectedOnly(budget: GlobalBudgetReport): boolean {
   return budget.globalNoteCount > 0 && budget.compactableGlobalNotePaths.length === 0
 }
 
+// The Budget B window sentence every report surface names (PLAN-budget-split
+// TASK-010). The counters are live-only: a successful dream zeroes Budget A,
+// and Budget B's reading zeroes only when a new depth-0 root session opens
+// the next development cycle or the host restarts. Two phrases, one source,
+// so the audit and the dream plan cannot name different windows.
+const BUDGET_CYCLE_WINDOW = 'in this development cycle'
+const BUDGET_CYCLE_RESET = 'a new root session starts a fresh cycle and a host restart clears the counter'
+
+/**
+ * BudgetCycleUsage renders the Budget B spend clause the report surfaces
+ * share: the tokens used, the cap, the channel that spends it (turn start),
+ * and the window that resets it. The audit's `budget.over` line and the dream
+ * work plan compose this one sentence.
+ */
+export function budgetCycleUsage(usedTokens: number, budgetTokens: number): string {
+  return `${String(usedTokens)} of ${String(budgetTokens)} tokens injected by turn start ${BUDGET_CYCLE_WINDOW}; ${BUDGET_CYCLE_RESET}`
+}
+
 // The budget.over instruction: the same two-part remedy the turn-end
 // reminder carries (PLAN-budget-reminder Q-WORDING-SCOPE), composed from
 // the shared core fragments. The lighter part names the notes to compact
@@ -738,7 +756,9 @@ export function budgetProtectedOnly(budget: GlobalBudgetReport): boolean {
 // approval; the heavier suggestion is memory_dream for the whole store.
 // Compactable files stay protected-dropped from the named list; when only
 // protected files remain compaction cannot help and only hand-tightening
-// the named files can (TASK-015).
+// the named files can (TASK-015). The framing names no window: the
+// `budget.over` detail already carries the Budget B cycle through
+// budgetCycleUsage, so restating it here only repeats the finding.
 function budgetOverRemediation(budget: GlobalBudgetReport, limit: number): string {
   if (budgetProtectedOnly(budget)) {
     return `compaction cannot help: every live global note is a vault global file the dreaming pass never compacts; with the user's approval, manually tighten ${pathList(budget.globalNotePaths, limit)} to reclaim budget`
@@ -969,14 +989,16 @@ export async function runStoreAudit(deps: AuditDeps, request: AuditRequest = {})
   'manage schedules in the Obsidian Mem settings card Dreaming section')
 
   // 8. Global memory budget (TASK-045 tracker echo; instruction on over).
+  // Budget B (PLAN-budget-split TASK-010): the numbers are the turn-start
+  // channel of the current development cycle, report-only.
   const budget = globalBudgetReport(allNotes, deps.vaults, deps.globalIndex)
   if (!budget.measured) {
-    issue('budget.tracker', 'INFO', `no recall budget spent since the last successful dream or host restart; configured budget is ${String(budget.budgetTokens)} tokens`,
-      'none: usage counts tokens injected since the last successful dream or host restart')
+    issue('budget.tracker', 'INFO', `no turn-start memory injected ${BUDGET_CYCLE_WINDOW}; configured budget is ${String(budget.budgetTokens)} tokens`,
+      `none: usage counts tokens a turn start injects ${BUDGET_CYCLE_WINDOW}; ${BUDGET_CYCLE_RESET}`)
   }
   if (budget.overBudget) {
     issue('budget.over', 'ISSUE',
-      `global memory injection is over budget: ${String(budget.usedTokens)} of ${String(budget.budgetTokens)} tokens used, injected since the last successful dream or host restart`,
+      `global memory is over budget: ${budgetCycleUsage(budget.usedTokens, budget.budgetTokens)}`,
       budgetOverRemediation(budget, limit))
   }
 

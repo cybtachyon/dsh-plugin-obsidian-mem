@@ -58,7 +58,7 @@ import type { ResolvedObsidianMemConfig } from './config.js'
 import type { DreamAgentHandle, DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway } from './dream-gateways.js'
 import { describeError } from './errors.js'
 import type { VaultGitCommitOutcome } from './vault-git.js'
-import { budgetProtectedOnly, dayEnd, dreamStatePath, globalBudgetReport, globalFileTargets, readLastDreamAt } from './audit.js'
+import { budgetCycleUsage, budgetProtectedOnly, dayEnd, dreamStatePath, globalBudgetReport, globalFileTargets, readLastDreamAt } from './audit.js'
 import type { AuditedNote, GlobalBudgetReport, VaultInventory } from './audit.js'
 import type { GlobalMemoryIndex, ServiceFs } from './service.js'
 
@@ -1303,14 +1303,18 @@ function renderPlanText(input: {
       : 'its vault is read-only: raise the review with the user instead of editing'
     lines.push(`${next()} Review (${candidate.reasons.join(', ')}): ${candidate.path}: ${action}.`)
   }
+  // The budget section closes the plan: Budget B's numbers with the cycle
+  // window they cover (PLAN-budget-split TASK-010), over-budget naming the
+  // same remedy the audit carries, under-budget naming the headroom.
+  const usage = budgetCycleUsage(input.budget.usedTokens, input.budget.budgetTokens)
   if (input.budget.overBudget) {
     if (budgetProtectedOnly(input.budget)) {
-      lines.push(`${next()} Global memory is over budget (${String(input.budget.usedTokens)} of ${String(input.budget.budgetTokens)} tokens used, injected since the last successful dream or host restart), and every live global note is a vault global file the dreaming pass never compacts: compaction cannot help; with the user's approval, manually tighten ${input.budget.globalNotePaths.join(', ')} to reclaim budget.`)
+      lines.push(`${next()} Global memory is over budget (${usage}), and every live global note is a vault global file the dreaming pass never compacts: compaction cannot help; with the user's approval, manually tighten ${input.budget.globalNotePaths.join(', ')} to reclaim budget.`)
     } else {
-      lines.push(`${next()} Global memory is over budget (${String(input.budget.usedTokens)} of ${String(input.budget.budgetTokens)} tokens used, injected since the last successful dream or host restart). ${String(input.budget.globalNoteCount)} live global notes inject; as the lighter remedy, compact just these notes, least-read first: ${input.budget.compactableGlobalNotePaths.join(', ')}; ${MANUAL_COMPACTION_RECIPE}; ${MANUAL_COMPACTION_APPROVAL}. ${DREAM_RUN_SUGGESTION}`)
+      lines.push(`${next()} Global memory is over budget (${usage}). ${String(input.budget.globalNoteCount)} live global notes inject; as the lighter remedy, compact just these notes, least-read first: ${input.budget.compactableGlobalNotePaths.join(', ')}; ${MANUAL_COMPACTION_RECIPE}; ${MANUAL_COMPACTION_APPROVAL}. ${DREAM_RUN_SUGGESTION}`)
     }
   } else {
-    lines.push(`${next()} Global budget headroom: ${String(input.budget.usedTokens)} of ${String(input.budget.budgetTokens)} tokens used, injected since the last successful dream or host restart, ${String(input.budget.globalNoteCount)} live global notes.`)
+    lines.push(`${next()} Global budget headroom: ${String(input.budget.globalNoteCount)} live global notes, ${usage}.`)
   }
   for (const skip of input.skipped) {
     lines.push(`${next()} Skipped check: ${skip}.`)

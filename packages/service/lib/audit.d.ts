@@ -131,7 +131,7 @@ export interface AuditGitFacts {
 export interface GlobalBudgetReport {
     budgetTokens: number;
     usedTokens: number;
-    /** False when nothing has been injected since the last successful dream or host restart. */
+    /** False when no turn-start memory has been injected in the current development cycle. */
     measured: boolean;
     overBudget: boolean;
     /** Live global notes in FULL, protected global files counted (they inject). */
@@ -298,6 +298,13 @@ export declare function globalBudgetReport(notes: readonly AuditedNote[], vaults
  * one predicate.
  */
 export declare function budgetProtectedOnly(budget: GlobalBudgetReport): boolean;
+/**
+ * BudgetCycleUsage renders the Budget B spend clause the report surfaces
+ * share: the tokens used, the cap, the channel that spends it (turn start),
+ * and the window that resets it. The audit's `budget.over` line and the dream
+ * work plan compose this one sentence.
+ */
+export declare function budgetCycleUsage(usedTokens: number, budgetTokens: number): string;
 /**
  * DayEnd answers the epoch of the end of the day (23:59:59.999Z) a
  * YYYY-MM-DD note stamp names, so a read on that day counts as access

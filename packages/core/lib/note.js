@@ -199,7 +199,7 @@ export function isArchived(note) {
 /**
  * ensureWhyAndHow returns discipline warnings when the body lacks a Why:
  * line or a How to apply: line, the two anchors that make a decision memory
- * actionable. Soft warnings for memory_write, per the turn-end policy.
+ * actionable. Soft warnings for memory_write: the write still lands.
  */
 export function ensureWhyAndHow(body) {
     const warnings = [];

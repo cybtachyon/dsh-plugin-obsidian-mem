@@ -51,20 +51,23 @@ intent at the new scale.
 2. **Sample**: one development cycle = a depth-0 root session plus the
    subagents it delegated, summed, because
    `SessionRegistry.totalRecallTokensUsed()` sums the same shape (every live
-   session in the process). Memory-active cycles only: the 22 cycles in
-   `/home/derek/src/dsh-plugin-obsidian-mem` that received at least one
-   injection. The 4 zero cycles stay out: two predate the plugin's first
-   injection in this store (2026-11-12 10:57) and two are one-message sessions
-   that never reached a recall path.
+   session in the process). Completed, memory-active cycles only: the 21 cycles
+   in `/home/derek/src/dsh-plugin-obsidian-mem` that finished and received at
+   least one injection. Out of the population: the cycle in flight at run time
+   (its total grows between two runs of the probe) and the 4 cycles that
+   received nothing, 3 of which predate the plugin's first injection in this
+   store (2026-11-12 10:57).
 3. **Buffer**: +25%.
 4. **Rounding**: 3 significant figures.
 5. **Wording**: yes, correct the "per-session" drift in the constant comment
    and the README row in this plan.
 
-**Resulting default**: `694,925 / 22 = 31,587.5` injected tokens per
-memory-active development cycle, `× 1.25 = 39,484.375`, rounded to 3
-significant figures = **39,500** tokens (15.1% of the 262,144 context window;
-the outgoing 1,500 was 0.57%).
+**Resulting default**: `689,966 / 21 = 32,855.52` injected tokens per
+memory-active completed development cycle, `× 1.25 = 41,069.405`, rounded to 3
+significant figures = **41,100** tokens (15.7% of the 262,144 context window;
+the outgoing 1,500 was 0.57%). The conservative alternative computed from every
+completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
+34,500 and is recorded but not shipped.
 
 ## Micro-tasks
 

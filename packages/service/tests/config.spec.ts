@@ -13,6 +13,7 @@ import {
 } from '../../core/lib/index.js'
 import {
   DEFAULT_READINESS_TIMEOUT_MS,
+  DEFAULT_LLM_TIMEOUT_MS,
   expandHomePath,
   resolveServiceConfig,
   UNKNOWN_CONFIG_KEYS,
@@ -75,7 +76,7 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
         dbPath: '',
         readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
       })
-      expect(config.llm).toEqual({ enabled: false, baseUrl: '', model: '', apiKeyEnv: '' })
+      expect(config.llm).toEqual({ enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS })
       expect(config.dreaming.nearDuplicateThreshold).toBe(DREAM_NEAR_DUPLICATE_THRESHOLD)
       expect(config.dreaming.schedules).toEqual([])
       // The core churn constants are these config defaults (TASK-003/Q4).
@@ -117,6 +118,17 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     expect(resolved.budgets.searchTopK).toBe(5)
     expect(resolved.budgets.readSections).toBe(2)
     expect(resolved.budgets.recallSpendTokens).toBe(30_000)
+  })
+
+  it('keeps a mounted llm.timeoutMs, the 1 ms floor included (no truncation rule)', () => {
+    const custom = (validate({ llm: { timeoutMs: 120_000 } }) as { value: ResolvedObsidianMemConfig }).value
+    expect(custom.llm.timeoutMs).toBe(120_000)
+
+    // The rule is positive INTEGER ms: unlike the budgets loop, 0.5 reports
+    // (a truncated 0 would abort every chat request) instead of rounding.
+    const floor = validate({ llm: { timeoutMs: 1 } })
+    expect(issuesOf(floor)).toEqual([])
+    expect((floor as { value: ResolvedObsidianMemConfig }).value.llm.timeoutMs).toBe(1)
   })
 
   it('keeps mounted git values and truncates churnWindowCommits like the budgets', () => {
@@ -192,6 +204,11 @@ describe('validateObsidianMemConfig: rejection table', () => {
     ['llm not an object', { llm: true }, ['llm']],
     ['llm.enabled not a boolean', { llm: { enabled: 'yes' } }, ['llm.enabled']],
     ['llm.model not a string', { llm: { model: 7 } }, ['llm.model']],
+    ['llm.timeoutMs not an integer', { llm: { timeoutMs: 1500.5 } }, ['llm.timeoutMs']],
+    ['llm.timeoutMs sub-1 fraction', { llm: { timeoutMs: 0.5 } }, ['llm.timeoutMs']],
+    ['llm.timeoutMs zero', { llm: { timeoutMs: 0 } }, ['llm.timeoutMs']],
+    ['llm.timeoutMs negative', { llm: { timeoutMs: -1 } }, ['llm.timeoutMs']],
+    ['llm.timeoutMs not a number', { llm: { timeoutMs: '45000' } }, ['llm.timeoutMs']],
     ['dreaming not an object', { dreaming: 'nightly' }, ['dreaming']],
     ['nearDuplicateThreshold out of range', { dreaming: { nearDuplicateThreshold: 1.5 } },
       ['dreaming.nearDuplicateThreshold']],

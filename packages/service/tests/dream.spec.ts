@@ -190,7 +190,7 @@ function configFixture(overrides: Partial<ResolvedObsidianMemConfig> = {}): Reso
       turnStartRecallTokens: 500,
       readSections: 4,
     },
-    llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
+    llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: 45_000 },
     dreaming: { schedules: [], model: '', nearDuplicateThreshold: 0.92 },
     git: {
       enabled: false,

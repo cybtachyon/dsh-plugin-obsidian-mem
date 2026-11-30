@@ -202,6 +202,15 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     gatedBy: 'llm.enabled',
   },
   {
+    path: 'llm.timeoutMs',
+    group: 'Keyword LLM',
+    label: 'Request timeout ms',
+    kind: 'number',
+    tooltip: 'Wall clock budget one keyword-extraction chat request gets before it is aborted',
+    placeholder: '45000',
+    gatedBy: 'llm.enabled',
+  },
+  {
     path: 'git.enabled',
     group: 'Git',
     label: 'Use Git to version shared vaults',

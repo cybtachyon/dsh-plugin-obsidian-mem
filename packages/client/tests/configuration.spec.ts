@@ -22,7 +22,7 @@ import {
   modelCacheDir,
 } from '../../core/lib/index.js'
 import type { CardEditableConfig, CardSettingsView } from '../../service/lib/index.js'
-import { CARD_SETTINGS_KEYS, DEFAULT_BUDGETS } from '../../service/lib/index.js'
+import { CARD_SETTINGS_KEYS, DEFAULT_BUDGETS, DEFAULT_LLM_TIMEOUT_MS } from '../../service/lib/index.js'
 import { BUDGET_CYCLE_RESET } from '../../service/lib/audit.js'
 import type { CardSettingsPayload } from '../src/api.ts'
 import { setPrimitivesModule } from '../src/primitives.tsx'
@@ -158,7 +158,7 @@ const SETTINGS: CardEditableConfig = {
   // shipped defaults; the pane's own placeholder copy is pinned against
   // DEFAULT_BUDGETS by the field-table spec below.
   budgets: { ...DEFAULT_BUDGETS },
-  llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
+  llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
   git: { enabled: true, churnThresholdPercent: 50, churnWindowCommits: 8 },
 }
 
@@ -199,6 +199,7 @@ describe('whitelist and field table', () => {
     expect(placeholder('milvus.dbPath')).toBe(dbDir('~'))
     expect(placeholder('git.churnThresholdPercent')).toBe(String(DEFAULT_CHURN_THRESHOLD_PERCENT))
     expect(placeholder('git.churnWindowCommits')).toBe(String(DEFAULT_CHURN_WINDOW_COMMITS))
+    expect(placeholder('llm.timeoutMs')).toBe(String(DEFAULT_LLM_TIMEOUT_MS))
   })
 
   // The budget knob rows name their own windows (TASK-012): the B knob

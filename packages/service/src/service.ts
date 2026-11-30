@@ -2146,6 +2146,7 @@ export class ObsidianMemService
             baseUrl: this.config.llm.baseUrl,
             model: this.config.llm.model,
             apiKeyEnv: this.config.llm.apiKeyEnv,
+            timeoutMs: this.config.llm.timeoutMs,
           },
         }
         : {}),

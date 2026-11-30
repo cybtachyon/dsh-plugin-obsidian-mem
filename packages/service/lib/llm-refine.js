@@ -15,12 +15,12 @@
  * @module dsh-plugin-obsidian-mem/service/llm-refine
  */
 import { capColumn, isUsableKeyword } from '../../core/lib/index.js';
+import { DEFAULT_LLM_TIMEOUT_MS } from './config.js';
 import { describeError } from './errors.js';
 // Chars of chunk text pasted into one prompt.
 const LLM_INPUT_CHAR_CAP = 6000;
 // Consecutive failures that open the circuit for the rest of the run.
 const LLM_FAILURE_CIRCUIT = 3;
-const LLM_REQUEST_TIMEOUT_MS = 15_000;
 /**
  * LlmRefiner holds the pass's own state (the failure counter plus the
  * per-run circuit) so the indexer keeps indexing regardless of what the
@@ -36,7 +36,7 @@ export class LlmRefiner {
     failureCount = 0;
     constructor(options = {}) {
         this.config = options.config
-            ?? { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' };
+            ?? { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS };
         // The production call seam defaults here, like env and log below: the
         // service mounts the indexer with config only, and a pass that waited
         // for someone to hand it a fetch silently never ran (found 2026-11-13
@@ -124,8 +124,11 @@ export class LlmRefiner {
                 messages: [{ role: 'user', content: refinePrompt(chunkText) }],
                 temperature: 0,
             }),
+            // The typed config requires timeoutMs; the fallback only covers a
+            // hand-built object that skipped the field (the apiKeyEnv widened
+            // read above has the same untyped-caller allowance).
             ...(typeof AbortSignal.timeout === 'function'
-                ? { signal: AbortSignal.timeout(LLM_REQUEST_TIMEOUT_MS) }
+                ? { signal: AbortSignal.timeout(this.config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) }
                 : {}),
         });
         if (response.ok === false || (response.ok === undefined && (response.status ?? 0) >= 400)) {

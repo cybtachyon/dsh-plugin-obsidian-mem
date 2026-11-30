@@ -29,6 +29,13 @@ export interface LlmRefineConfig {
      * passes a string, so omission is not a reachable production shape.
      */
     apiKeyEnv: string;
+    /**
+     * Per-request wall clock budget in ms, applied as AbortSignal.timeout on
+     * every chat POST. The resolved service config carries `llm.timeoutMs`
+     * (default DEFAULT_LLM_TIMEOUT_MS); the measured endpoint p50 is well
+     * above the old 15 s literal, so this knob is what keeps the pass usable.
+     */
+    timeoutMs: number;
 }
 /** Fetch-slice the LLM pass calls; tests inject a fake, Node 22 fetch fits. */
 export type LlmFetch = (url: string, init: {

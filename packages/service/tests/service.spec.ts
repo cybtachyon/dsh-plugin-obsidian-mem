@@ -586,7 +586,7 @@ describe('config schema', () => {
       ...DEFAULT_BUDGETS,
       thinkShotsPerTurn: 3,
     },
-    llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
+    llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: 45_000 },
     dreaming: { schedules: [], model: '', nearDuplicateThreshold: DREAM_NEAR_DUPLICATE_THRESHOLD },
     git: {
       enabled: true,
@@ -1919,6 +1919,7 @@ describe('card settings live apply (TASK-004)', () => {
       baseUrl: 'https://infer.local',
       model: 'm1',
       apiKeyEnv: 'LLM_KEY',
+      timeoutMs: 45_000,
     })
     expect(h.indexer.start).toHaveBeenCalledTimes(2)
     expect(view.restartPending).toEqual([])
@@ -1938,7 +1939,7 @@ describe('card settings live apply (TASK-004)', () => {
     const llm = h.indexer.builtWithOptions[1]!.llm
     expect(llm).toBeDefined()
     expect('apiKeyEnv' in llm!).toBe(true)
-    expect(llm).toEqual({ enabled: true, baseUrl: 'https://infer.local', model: 'm1', apiKeyEnv: '' })
+    expect(llm).toEqual({ enabled: true, baseUrl: 'https://infer.local', model: 'm1', apiKeyEnv: '', timeoutMs: 45_000 })
   })
 
   it('rebuilds the collection and re-forms over a new embedder on a vectorDim move', async () => {

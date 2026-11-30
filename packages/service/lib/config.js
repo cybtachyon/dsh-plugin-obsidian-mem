@@ -18,6 +18,13 @@ import { dbDir, DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, D
 /** G13: cold uvx on an empty cache can exceed 400 s (1.3 GB wheels). */
 export const DEFAULT_READINESS_TIMEOUT_MS = 600_000;
 /**
+ * DEFAULT_LLM_TIMEOUT_MS caps one keyword-LLM chat request. The 2026-11-30
+ * endpoint measurement put the short refine prompt's p50 at 23,799 ms, and
+ * real prompts run to the 6,000-char input cap, so the old 15 s literal
+ * aborted every call; 45 s clears the full-prompt tail.
+ */
+export const DEFAULT_LLM_TIMEOUT_MS = 45_000;
+/**
  * UNKNOWN_CONFIG_KEYS carries the dot-joined paths of unknown config keys
  * the schema collected during validation (non-enumerable symbol property on
  * the resolved value). The service logs them once; nothing else reads them.
@@ -48,6 +55,7 @@ export const CARD_SETTINGS_KEYS = [
     'llm.baseUrl',
     'llm.model',
     'llm.apiKeyEnv',
+    'llm.timeoutMs',
     'git.enabled',
     'git.churnThresholdPercent',
     'git.churnWindowCommits',
@@ -88,7 +96,7 @@ function defaults() {
             readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
         },
         budgets: { ...DEFAULT_BUDGETS },
-        llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
+        llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
         dreaming: { schedules: [], model: '', nearDuplicateThreshold: DREAM_NEAR_DUPLICATE_THRESHOLD },
         // The core churn constants seed these config defaults only; consumers
         // read the resolved group (TASK-004+).
@@ -219,16 +227,28 @@ function validateConfig(value) {
             issues.push({ message: 'llm must be an object', path: ['llm'] });
         }
         else {
-            collectUnknown(value.llm, ['llm'], ['enabled', 'baseUrl', 'model', 'apiKeyEnv'], unknownKeys);
+            collectUnknown(value.llm, ['llm'], ['enabled', 'baseUrl', 'model', 'apiKeyEnv', 'timeoutMs'], unknownKeys);
             const enabled = value.llm.enabled === undefined ? false : value.llm.enabled;
             if (typeof enabled !== 'boolean') {
                 issues.push({ message: 'llm.enabled must be a boolean', path: ['llm', 'enabled'] });
+            }
+            // Stricter than the budgets loop's truncation: a timeout is a wall
+            // clock budget, so 0.5 ms (a truncated 0 would abort every call) and
+            // any fractional value report instead of silently rounding.
+            const timeoutMs = value.llm.timeoutMs;
+            const timeoutOk = typeof timeoutMs === 'number' && Number.isInteger(timeoutMs) && timeoutMs >= 1;
+            if (timeoutMs !== undefined && !timeoutOk) {
+                issues.push({
+                    message: 'llm.timeoutMs must be a positive integer number of ms',
+                    path: ['llm', 'timeoutMs'],
+                });
             }
             resolved.llm = {
                 enabled: typeof enabled === 'boolean' ? enabled : false,
                 baseUrl: stringOr(value.llm.baseUrl, '', 'llm.baseUrl', ['llm', 'baseUrl'], issues),
                 model: stringOr(value.llm.model, '', 'llm.model', ['llm', 'model'], issues),
                 apiKeyEnv: stringOr(value.llm.apiKeyEnv, '', 'llm.apiKeyEnv', ['llm', 'apiKeyEnv'], issues),
+                timeoutMs: timeoutOk ? timeoutMs : resolved.llm.timeoutMs,
             };
         }
     }

@@ -183,7 +183,7 @@ function makeFixture(overrides: {
   embedder?: Embedder
   watchFactory?: WatchFactory
   writerOptions?: StubWriterOptions
-  llm?: { enabled: boolean; baseUrl: string; model: string; apiKeyEnv: string }
+  llm?: LlmRefineConfig
   fetch?: LlmFetch
   env?: Record<string, string | undefined>
 } = {}): IndexerFixture {
@@ -508,7 +508,13 @@ describe('watcher triggers', () => {
 })
 
 describe('LLM refinement', () => {
-  const llmConfig = { enabled: true, baseUrl: 'https://llm.test/v1/', model: 'gpt-test', apiKeyEnv: 'MEM_LLM_KEY' }
+  const llmConfig = {
+    enabled: true,
+    baseUrl: 'https://llm.test/v1/',
+    model: 'gpt-test',
+    apiKeyEnv: 'MEM_LLM_KEY',
+    timeoutMs: 45_000,
+  }
 
   it('merges LLM wake_keywords and frameworks onto the heuristics', async () => {
     const fetchCalls: Array<{ url: string; body: string; headers: Record<string, string> }> = []
@@ -561,7 +567,7 @@ describe('LLM refinement', () => {
     }))
     try {
       const refiner = new LlmRefiner({
-        config: { enabled: true, baseUrl: 'https://glob.test/v1', model: 'm', apiKeyEnv: 'GLOB_TEST_KEY' },
+        config: { enabled: true, baseUrl: 'https://glob.test/v1', model: 'm', apiKeyEnv: 'GLOB_TEST_KEY', timeoutMs: 45_000 },
         env: { GLOB_TEST_KEY: 'sk-glob' },
       })
       const merged = await refiner.refine('chunk text', {
@@ -708,7 +714,7 @@ describe('LLM refinement', () => {
       }
     }
     const refiner = new LlmRefiner({
-      config: { enabled: true, baseUrl: 'http://x/v1', model: 'm', apiKeyEnv: '' },
+      config: { enabled: true, baseUrl: 'http://x/v1', model: 'm', apiKeyEnv: '', timeoutMs: 45_000 },
       fetch: fetchImpl,
     })
     const base = { wake_keywords: ['base'], trigger_extensions: [], trigger_frameworks: [] }
@@ -717,6 +723,37 @@ describe('LLM refinement', () => {
 
     expect(fetchCount).toBe(0)
     expect(refiner.failures).toBe(0)
+    expect(merged).toBe(base)
+  })
+
+  it('aborts a hung request at the injected timeoutMs', async () => {
+    // The llm.timeoutMs knob's wiring witness: the value must reach
+    // AbortSignal.timeout. A 5 ms budget plus a fake fetch that waits on
+    // the signal proves the abort fires without waiting the real 45 s.
+    let sawTimeoutSignal = false
+    const fetchImpl: LlmFetch = async (_url, init) => {
+      const signal = init.signal
+      if (signal !== undefined) {
+        sawTimeoutSignal = true
+        await new Promise<never>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(signal.reason ?? new Error('aborted'))
+          }, { once: true })
+        })
+      }
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{}' } }] }) }
+    }
+    const refiner = new LlmRefiner({
+      config: { enabled: true, baseUrl: 'http://x/v1', model: 'm', apiKeyEnv: 'K', timeoutMs: 5 },
+      fetch: fetchImpl,
+      env: { K: 'sk' },
+    })
+    const base = { wake_keywords: ['base'], trigger_extensions: [], trigger_frameworks: [] }
+
+    const merged = await refiner.refine('chunk text', base)
+
+    expect(sawTimeoutSignal).toBe(true)
+    expect(refiner.failures).toBe(1)
     expect(merged).toBe(base)
   })
 

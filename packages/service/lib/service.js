@@ -1582,6 +1582,7 @@ export class ObsidianMemService extends Service {
                         baseUrl: this.config.llm.baseUrl,
                         model: this.config.llm.model,
                         apiKeyEnv: this.config.llm.apiKeyEnv,
+                        timeoutMs: this.config.llm.timeoutMs,
                     },
                 }
                 : {}),

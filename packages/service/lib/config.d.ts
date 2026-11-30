@@ -17,6 +17,13 @@ import type { Plugin } from '@deepseek-ai/cordis';
 import type { VaultConfig } from '../../core/lib/index.js';
 /** G13: cold uvx on an empty cache can exceed 400 s (1.3 GB wheels). */
 export declare const DEFAULT_READINESS_TIMEOUT_MS = 600000;
+/**
+ * DEFAULT_LLM_TIMEOUT_MS caps one keyword-LLM chat request. The 2026-11-30
+ * endpoint measurement put the short refine prompt's p50 at 23,799 ms, and
+ * real prompts run to the 6,000-char input cap, so the old 15 s literal
+ * aborted every call; 45 s clears the full-prompt tail.
+ */
+export declare const DEFAULT_LLM_TIMEOUT_MS = 45000;
 /** One card-managed dreaming trigger row (mirrors the DSH schedule shapes). */
 export interface DreamingSchedule {
     id: string;
@@ -97,7 +104,10 @@ export interface ObsidianMemConfig {
         enabled?: boolean;
         baseUrl?: string;
         model?: string;
+        /** Env var NAME holding the bearer key; '' (the default) names no env var, so the pass stays inert. */
         apiKeyEnv?: string;
+        /** Per-request chat timeout in ms; must be a positive integer. */
+        timeoutMs?: number;
     };
     dreaming?: {
         schedules?: DreamingSchedule[];
@@ -139,6 +149,7 @@ export interface ObsidianMemResolvedConfig {
         baseUrl: string;
         model: string;
         apiKeyEnv: string;
+        timeoutMs: number;
     };
     dreaming: {
         schedules: DreamingSchedule[];
@@ -212,6 +223,7 @@ export interface CardEditableConfig {
         baseUrl: string;
         model: string;
         apiKeyEnv: string;
+        timeoutMs: number;
     };
     git: ResolvedGitGroup;
 }

@@ -473,6 +473,9 @@ describe('runStoreAudit: index pipeline', () => {
     })
     expect(findIssue(report, 'indexer.errors')?.severity).toBe('ISSUE')
     expect(findIssue(report, 'indexer.llm-errors')?.severity).toBe('INFO')
+    // TASK-002: after the apiKeyEnv sentinel fix the timeout, baseUrl,
+    // model, and endpoint reachability are the honest first checks.
+    expect(findIssue(report, 'indexer.llm-errors')?.remediation).toContain('llm.timeoutMs')
     expect(findIssue(report, 'indexer.pending')?.severity).toBe('INFO')
     expect(report.stats.indexer).toEqual({ indexed: 10, pending: 2, errors: 1, llmErrors: 3 })
   })

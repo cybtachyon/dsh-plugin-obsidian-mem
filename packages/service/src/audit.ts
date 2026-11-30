@@ -918,7 +918,7 @@ export async function runStoreAudit(deps: AuditDeps, request: AuditRequest = {})
     }
     if (progress.llmErrors > 0) {
       issue('indexer.llm-errors', 'INFO', `the indexer fell back to heuristic keywords ${String(progress.llmErrors)} times (llmErrors)`,
-        'llm.enabled config and the apiKeyEnv variable need checking only if the LLM pass is wanted')
+        'check llm.timeoutMs against the endpoint latency first, then the baseUrl, model name, and endpoint reachability; the apiKeyEnv variable matters only where the endpoint requires a key')
     }
     if (progress.pending > 0) {
       issue('indexer.pending', 'INFO', `${String(progress.pending)} files are queued for indexing`,

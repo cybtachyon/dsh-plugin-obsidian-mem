@@ -18,6 +18,7 @@
 import type { Triggers } from '../../core/lib/index.js'
 
 import { capColumn, isUsableKeyword } from '../../core/lib/index.js'
+import { DEFAULT_LLM_TIMEOUT_MS } from './config.js'
 import { describeError } from './errors.js'
 
 /** Chat-completion config; Q3's optional LLM upgrade over the heuristics. */
@@ -34,6 +35,13 @@ export interface LlmRefineConfig {
    * passes a string, so omission is not a reachable production shape.
    */
   apiKeyEnv: string
+  /**
+   * Per-request wall clock budget in ms, applied as AbortSignal.timeout on
+   * every chat POST. The resolved service config carries `llm.timeoutMs`
+   * (default DEFAULT_LLM_TIMEOUT_MS); the measured endpoint p50 is well
+   * above the old 15 s literal, so this knob is what keeps the pass usable.
+   */
+  timeoutMs: number
 }
 
 /** Fetch-slice the LLM pass calls; tests inject a fake, Node 22 fetch fits. */
@@ -64,7 +72,6 @@ interface ReplyKeywords {
 const LLM_INPUT_CHAR_CAP = 6000
 // Consecutive failures that open the circuit for the rest of the run.
 const LLM_FAILURE_CIRCUIT = 3
-const LLM_REQUEST_TIMEOUT_MS = 15_000
 
 /**
  * LlmRefiner holds the pass's own state (the failure counter plus the
@@ -83,7 +90,7 @@ export class LlmRefiner {
 
   constructor(options: LlmRefinerOptions = {}) {
     this.config = options.config
-      ?? { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' }
+      ?? { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS }
     // The production call seam defaults here, like env and log below: the
     // service mounts the indexer with config only, and a pass that waited
     // for someone to hand it a fetch silently never ran (found 2026-11-13
@@ -186,8 +193,11 @@ export class LlmRefiner {
           messages: [{ role: 'user', content: refinePrompt(chunkText) }],
           temperature: 0,
         }),
+        // The typed config requires timeoutMs; the fallback only covers a
+        // hand-built object that skipped the field (the apiKeyEnv widened
+        // read above has the same untyped-caller allowance).
         ...(typeof AbortSignal.timeout === 'function'
-          ? { signal: AbortSignal.timeout(LLM_REQUEST_TIMEOUT_MS) }
+          ? { signal: AbortSignal.timeout(this.config.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS) }
           : {}),
       },
     )

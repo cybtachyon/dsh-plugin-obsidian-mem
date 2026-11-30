@@ -254,7 +254,7 @@ export function baseCardSettings(): CardSettingsView {
       model: { id: 'Xenova/multilingual-e5-small', cacheDir: '/home/u/.cache/dsh/models' },
       milvus: { dbPath: '/home/u/.dsh/obsidian-mem-db' },
       budgets: { ...BASE_BUDGETS },
-      llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
+      llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: 45_000 },
       git: { enabled: false, churnThresholdPercent: 50, churnWindowCommits: 8 },
     },
     overrides: {},

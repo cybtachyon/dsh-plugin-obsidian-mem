@@ -6,6 +6,7 @@ import { DEFAULT_CHURN_WINDOW_COMMITS, modelCacheDir, stateDir } from '../../cor
 import {
   CARD_SETTINGS_KEYS,
   DEFAULT_BUDGETS,
+  DEFAULT_LLM_TIMEOUT_MS,
   resolveServiceConfig,
   validateObsidianMemConfig,
 } from '../src/config.ts'
@@ -153,6 +154,7 @@ describe('settings.json card overrides (TASK-002)', () => {
       baseUrl: 'https://card.example',
       model: '',
       apiKeyEnv: '',
+      timeoutMs: DEFAULT_LLM_TIMEOUT_MS,
     })
   })
 
@@ -304,6 +306,7 @@ describe('settings.json card overrides (TASK-002)', () => {
       'llm.baseUrl',
       'llm.enabled',
       'llm.model',
+      'llm.timeoutMs',
       'milvus.dbPath',
       'model.cacheDir',
       'model.id',

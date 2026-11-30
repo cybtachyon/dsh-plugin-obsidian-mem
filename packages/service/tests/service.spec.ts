@@ -549,12 +549,12 @@ describe('config schema', () => {
     model: { id: 'Xenova/multilingual-e5-small', dtype: 'q8', cacheDir: '' },
     milvus: { mode: 'spawn', address: '', dbPath: '', readinessTimeoutMs: 600_000 },
     budgets: {
-      turnStartRecallTokens: 1200,
-      // From the source so the fixture asserts shape, not one knob's value.
-      globalMemoryTokens: DEFAULT_BUDGETS.globalMemoryTokens,
-      readSections: 2,
-      readSectionTokens: 350,
-      searchTopK: 6,
+      // From the source so the fixture asserts the resolver's shape, not
+      // restated values: the core-backed knobs pin their magnitudes in
+      // core/tests/constants.spec.ts. thinkShotsPerTurn has no core
+      // constant, so the literal below is that default's only
+      // independent witness; it fails on purpose when either copy moves.
+      ...DEFAULT_BUDGETS,
       thinkShotsPerTurn: 3,
     },
     llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },

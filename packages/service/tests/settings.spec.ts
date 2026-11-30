@@ -5,6 +5,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { DEFAULT_CHURN_WINDOW_COMMITS, modelCacheDir, stateDir } from '../../core/lib/index.js'
 import {
   CARD_SETTINGS_KEYS,
+  DEFAULT_BUDGETS,
   resolveServiceConfig,
   validateObsidianMemConfig,
 } from '../src/config.ts'
@@ -174,13 +175,12 @@ describe('settings.json card overrides (TASK-002)', () => {
       config: row,
       settings: record({ budgets: { searchTopK: 9 } }),
     })
+    // The surviving siblings are the shipped defaults: the expectation
+    // is the source table with the two overridden leaves pinned.
     expect(service.config.budgets).toEqual({
-      turnStartRecallTokens: 1200,
+      ...DEFAULT_BUDGETS,
       globalMemoryTokens: 2222,
-      readSections: 2,
-      readSectionTokens: 350,
       searchTopK: 9,
-      thinkShotsPerTurn: 3,
     })
     // Untouched groups keep the row defaults exactly.
     expect(service.config.model).toEqual(expectedConfig({}).model)

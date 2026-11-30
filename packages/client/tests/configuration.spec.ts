@@ -159,7 +159,7 @@ const SETTINGS: CardEditableConfig = {
   // DEFAULT_BUDGETS by the field-table spec below.
   budgets: { ...DEFAULT_BUDGETS },
   llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
-  git: { enabled: true, churnThresholdPercent: 50, churnWindowCommits: 8 },
+  git: { enabled: true, churnThresholdPercent: 50, churnWindowCommits: 40 },
 }
 
 function view(overrides: Partial<CardSettingsView> = {}): CardSettingsPayload {

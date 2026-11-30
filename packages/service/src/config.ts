@@ -728,7 +728,7 @@ function validateGit(
         path: ['git', 'churnWindowCommits'],
       })
     } else {
-      // Same truncating rule as the budgets loop: 8.7 is 8 commits.
+      // Same truncating rule as the budgets loop: 20.7 is 20 commits.
       churnWindowCommits = Math.trunc(parsed)
     }
   }

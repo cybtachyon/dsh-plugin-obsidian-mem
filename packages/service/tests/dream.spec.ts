@@ -530,7 +530,7 @@ describe('prompt: seed once, render tunables on every load', () => {
     expect(first).toContain('2500')
     expect(first).toContain('0.92')
     // TASK-006: the Step 4 churn sentence renders from the git group.
-    expect(first).toContain('50% of the last 8')
+    expect(first).toContain(`50% of the last ${String(DEFAULT_CHURN_WINDOW_COMMITS)}`)
     expect(first).toContain('_history.md')
     // The seeded protocol names the sidecar diary location, not a vault-root
     // DREAMS.md (PLAN-vault-layout TASK-006).
@@ -571,7 +571,7 @@ describe('prompt: seed once, render tunables on every load', () => {
     ]))
     const rendered = renderPromptTunables(DEFAULT_DREAM_PROMPT, configFixture())
     expect([...rendered.matchAll(/\{\{[^{}]*\}\}/g)].map((match) => match[0])).toEqual([])
-    expect(rendered).toContain('50% of the last 8')
+    expect(rendered).toContain(`50% of the last ${String(DEFAULT_CHURN_WINDOW_COMMITS)}`)
     // A custom git group re-renders the Step 4 sentence; no default leaks.
     const custom = renderPromptTunables(DEFAULT_DREAM_PROMPT, configFixture({
       git: { enabled: true, churnThresholdPercent: 30, churnWindowCommits: 4 },

@@ -182,7 +182,7 @@ export const CONFIG_FIELDS = [
         label: 'Churn window commits',
         kind: 'number',
         tooltip: 'How many of the most recent commits the churn window inspects for dream Step 4 stressors',
-        placeholder: '8',
+        placeholder: '40',
     },
 ];
 const VECTOR_DIM_OPTIONS = [

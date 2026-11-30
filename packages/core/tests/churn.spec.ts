@@ -97,10 +97,10 @@ describe('churnByPath', () => {
     expect([...churnByPath(commits, 4).keys()]).toEqual(['a.md', 'b.md', 'c.md'])
   })
 
-  it('measures the share against the window: 3 of 8 is 0.375', () => {
-    const commits = [...commitsNaming('hot.md', 3), ...commitsNaming('other.md', 5)]
-    // The default window of 8 covers the whole log.
-    expect(churnByPath(commits, 8)).toEqual(
+  it('measures the share against the window: 15 of 40 is 0.375', () => {
+    const commits = [...commitsNaming('hot.md', 15), ...commitsNaming('other.md', 25)]
+    // The default-sized window of 40 covers the whole log.
+    expect(churnByPath(commits, 40)).toEqual(
       new Map([
         ['hot.md', 0.375],
         ['other.md', 0.625],
@@ -110,8 +110,8 @@ describe('churnByPath', () => {
 
   it('clamps the window and measures a young store against its own history', () => {
     const commits = [writeCommit('a.md', { hash: 'new' }), writeCommit('a.md', { hash: 'old' })]
-    // The default window is 8; the two-commit log is the denominator.
-    expect(DEFAULT_CHURN_WINDOW_COMMITS).toBe(8)
+    // The default window is 40; the two-commit log is the denominator.
+    expect(DEFAULT_CHURN_WINDOW_COMMITS).toBe(40)
     expect(churnByPath(commits)).toEqual(new Map([['a.md', 1]]))
   })
 
@@ -142,7 +142,7 @@ describe('churnByPath', () => {
     // write earned before the fix; noteB.md and noteC.md rode dirt only and
     // answer no entry; the dream and initial subjects keep window slots
     // while crediting no path, so no fraction reaches 2/6 or higher.
-    const churn = churnByPath(commits, 8)
+    const churn = churnByPath(commits, 40)
     expect(churn.get('noteA.md')).toBe(1 / 6)
     expect(churn.has('noteB.md')).toBe(false)
     expect(churn.has('noteC.md')).toBe(false)
@@ -164,7 +164,7 @@ describe('churnByPath', () => {
       writeCommit('a.md', { hash: 'c1' }),
       plainCommit(datedCommitMessage('dream', FIXTURE_DATE), ['x.md'], 'c2'),
     ]
-    expect(churnByPath(commits, 8)).toEqual(new Map([['a.md', 0.5]]))
+    expect(churnByPath(commits, 40)).toEqual(new Map([['a.md', 0.5]]))
   })
 
   it('returns an empty map for an empty log', () => {
@@ -179,22 +179,24 @@ describe('churnStressors', () => {
 
   it('applies the named defaults', () => {
     const commits = [
-      ...commitsNaming('hot.md', 5),
+      ...commitsNaming('hot.md', 30),
       writeCommit('half.md', { hash: 'half' }),
       plainCommit(datedCommitMessage('dream', FIXTURE_DATE), ['any.md'], 'dream'),
       plainCommit(INITIAL_COMMIT_MESSAGE, ['any.md'], 'initial'),
-      writeCommit('old.md', { hash: 'old-1' }),
-      writeCommit('old.md', { hash: 'old-2' }),
+      ...commitsNaming('filler.md', 11),
+      ...commitsNaming('old.md', 2),
     ]
-    // Default window 8: old.md sits outside it; one named path per commit
-    // means only hot.md can clear the default 50% bar (5 of 8).
+    // Default window 40 clamps the 46-commit log to its newest 40: the
+    // old.md pair sits outside it. One named path per commit means only
+    // hot.md can clear the default 50% bar (30 of 40).
     expect(DEFAULT_CHURN_THRESHOLD_PERCENT).toBe(50)
     expect(churnStressors(commits)).toEqual(['hot.md'])
   })
 
   it('treats a path at the bar as not a stressor', () => {
     const commits = [...commitsNaming('half.md', 4), ...commitsNaming('other.md', 4)]
-    // Default window 8 and bar 50%: half.md ties at exactly 4 of 8 and
+    // The 8-commit log is the denominator (the default window of 40
+    // covers it) and the bar is 50%: half.md ties at exactly 4 of 8 and
     // "more than" excludes it.
     expect(churnStressors(commits)).toEqual([])
   })
@@ -229,7 +231,7 @@ describe('churnStressors', () => {
     // churnStressors must stay a pure filter over the one churn formula,
     // including a path sitting exactly at the bar (edge.md at 0.25 of 4,
     // pinned below).
-    for (const windowCommits of [1, 2, 3, 4, 8]) {
+    for (const windowCommits of [1, 2, 3, 4, 40]) {
       for (const threshold of [0, 0.25, 0.5, 0.75, 1]) {
         const expected = [...churnByPath(commits, windowCommits)]
           .filter(([, fraction]) => fraction > threshold)

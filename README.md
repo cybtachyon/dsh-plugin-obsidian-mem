@@ -136,7 +136,7 @@ same key in the profile row; "Reset all to profile settings" clears them.
 | `budgets.thinkShotsPerTurn` | `3` | Most keyword-extraction shots one turn may spend. |
 | `git.enabled` | `true` | Card checkbox "Use Git to version shared vaults": shared vaults are git repositories and the plugin commits them (see Git versioning below). |
 | `git.churnThresholdPercent` | `50` | Churn bar in whole percent: a note touched in more than this share of the recent commit window is a `memory_dream` stressor (see Git versioning below). |
-| `git.churnWindowCommits` | `8` | How many of the most recent commits the churn share is measured over (see Git versioning below). |
+| `git.churnWindowCommits` | `40` | How many of the most recent commits the churn share is measured over (see Git versioning below). |
 
 Everything except `milvus.dbPath` applies to the running process on
 Apply: budgets and the keyword LLM take effect on the next call, and a
@@ -171,7 +171,7 @@ A managed `.gitignore` at the vault root keeps the plugin's
 the history; `.git` itself never enters it.
 
 Churn is read from git history: a note's churn is the share of the last
-`git.churnWindowCommits` (default 8) commits that touched it, and a note
+`git.churnWindowCommits` (default 40) commits that touched it, and a note
 touched in over `git.churnThresholdPercent` (default 50)% of them is a
 stressor under the dream agent's Step 4 rule. `memory_audit` reports the
 per-note churn and a per-shared-vault git rollup.

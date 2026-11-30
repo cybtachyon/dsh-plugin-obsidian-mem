@@ -255,7 +255,7 @@ export function baseCardSettings(): CardSettingsView {
       milvus: { dbPath: '/home/u/.dsh/obsidian-mem-db' },
       budgets: { ...BASE_BUDGETS },
       llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: 45_000 },
-      git: { enabled: false, churnThresholdPercent: 50, churnWindowCommits: 8 },
+      git: { enabled: false, churnThresholdPercent: 50, churnWindowCommits: 40 },
     },
     overrides: {},
     restartPending: [],

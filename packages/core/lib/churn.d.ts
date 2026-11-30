@@ -18,9 +18,11 @@ import type { MemoryGitCommit } from './memory-git.js';
  * DEFAULT_CHURN_WINDOW_COMMITS is how many of the most recent commits
  * churnByPath and churnStressors inspect when the caller names no window.
  * The figure also seeds the config default `git.churnWindowCommits`
- * (TASK-003); consumers read the resolved config and pass it in.
+ * (TASK-003); consumers read the resolved config and pass it in. TASK-006
+ * raised it 8 -> 40: with subject-based credit the denominator counts every
+ * commit, so a wider window dilutes bump-heavy history further.
  */
-export declare const DEFAULT_CHURN_WINDOW_COMMITS = 8;
+export declare const DEFAULT_CHURN_WINDOW_COMMITS = 40;
 /**
  * DEFAULT_CHURN_THRESHOLD_PERCENT is the stressor bar in whole percent: a
  * path churns in more than this share of the window to qualify. It stays in
@@ -62,8 +64,8 @@ export interface ChurnStressorOptions {
 export declare function commitCreditPaths(commit: MemoryGitCommit): string[];
 /**
  * ChurnByPath maps each path to the share of the most recent windowCommits
- * commits whose subject credited it: a path named by 3 of the last 8 commits
- * churns at 0.375. Credit goes to the subject-named path through
+ * commits whose subject credited it: a path named by 15 of the last 40
+ * commits churns at 0.375. Credit goes to the subject-named path through
  * {@link commitCreditPaths}, never to `commit.paths`, so a whole-tree commit
  * that swept read-bump dirt credits only the note it wrote, and a note that
  * only rode the dirt answers no entry. The denominator counts every commit

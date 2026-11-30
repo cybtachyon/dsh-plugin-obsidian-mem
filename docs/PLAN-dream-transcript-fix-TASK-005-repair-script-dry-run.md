@@ -71,11 +71,15 @@ that is TASK-006.
 ## Definition of Done
 
 - `--self-test` passes (byte-identical round trip; single-line first frame).
-- The dry-run report lists exactly the 13 corrupt transcripts as WOULD-PATCH,
-  one record each, and the remaining 8 as SKIP.
+- The dry-run report enumerates every `dream-*` transcript with a
+  PASS/WOULD-PATCH/SKIP verdict, the seq of each record it would patch, and the
+  record count, and it reports zero BLOCKED. No count is hardcoded in the tool
+  or asserted from a remembered number: the report states what the validator
+  flagged at run time (the blueprint expected 13 corrupt of 21 at blueprint
+  time).
 - No file under `~/.dsh/sessions/` was modified in this task (verify with
-  `find ~/.dsh/sessions -name 'session.v4.jsonl.zstd' -newer <marker>` printing
-  nothing, and say so in the result).
+  `find ~/.dsh/sessions -path '*dream-*' -newer <marker>` printing nothing, and
+  say so in the result).
 
 ## Dependencies
 

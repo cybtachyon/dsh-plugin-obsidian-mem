@@ -132,6 +132,7 @@ corrupted on disk, and prove the fix on a live run.
 ### Phase 4: gates and runtime proof
 
  - [x] [TASK-007-gate-sweep](docs/PLAN-dream-transcript-fix-TASK-007-gate-sweep.md)
+ - [ ] [TASK-009-coverage-exception-comment](docs/PLAN-dream-transcript-fix-TASK-009-coverage-exception-comment.md)
  - [ ] [TASK-008-live-dream-runtime-proof](docs/PLAN-dream-transcript-fix-TASK-008-live-dream-runtime-proof.md)
 
 ## Task dependencies
@@ -143,4 +144,5 @@ corrupted on disk, and prove the fix on a live run.
   the frame invariant read there).
 - TASK-005 → TASK-006 (dry run report approved before any byte is rewritten).
 - TASK-004, TASK-006 → TASK-007 (the sweep covers the final tree).
-- TASK-007 → TASK-008 (the live run only proves a tree that passed the gates).
+- TASK-007 → TASK-009 (the sweep's two config-comment findings are this task).
+- TASK-009 → TASK-008 (the live run proves the final tree).

@@ -1,7 +1,7 @@
 # TASK-007 refactor-phase-b
 
 Refactor:
-Review the files touched by the previous 3 commits and identify the following code risks:
+Review the files touched by the previous 4 commits and identify the following code risks:
  - **Multiple Sources of Truth**: Same calculations done in multiple places.
  - **Duplicate Code**: Nearly-identical code in multiple methods.
  - **Bloaters**: Too many things done in a single method or class.
@@ -12,10 +12,11 @@ Review the files touched by the previous 3 commits and identify the following co
  - **Overengineering**: Methods with single lines of code or slim classes.
 Then address and resolve each risk.
 
-Scope: the TASK-004 (write-advisories extraction), TASK-005 (write()
-fold), and TASK-006 (shared walker) commits. A finding that needs a
-behavior change beyond refactoring is reported to the parent instead of
-being smuggled in.
+Scope: the four Phase B commits — `e43d5ac` (F2 write-advisories
+extraction), `80ff445` (F9 write() fold), `083c143` (F3 shared walker), and
+`c2c0978` (F2 direct spec + the `liveNoteTypes` module export). A finding
+that needs a behavior change beyond refactoring is reported to the parent
+instead of being smuggled in.
 
 ## Definition of Done
 

@@ -108,10 +108,21 @@ describe('memory_write guards', () => {
     expect(outside.shared_vault_roots).toEqual([sharedRoot])
     expect(matchesOutput(createWriteTool(service), outside)).toEqual([])
 
-    // Root .md files ARE notes; the bare vault root (a directory target
-    // equal to the root) stays outside the note tree and is refused.
-    const atRoot = await write({ path: sharedRoot })
-    expect(atRoot.kind).toBe('outside_notes')
+    // A dot path inside the vault is outside the note tree (the bare root
+    // is NOT this shape any more: TASK-010 accepts it, pinned in the
+    // success paths below).
+    const dotDir = await write({ path: join(sharedRoot, '.scratch', 'a.md') })
+    expect(dotDir.kind).toBe('outside_notes')
+  })
+
+  it('answers read_only_vault for the bare root of a read-only vault (TASK-010)', async () => {
+    // The read-only refusal (guard 3) wins before the root-directory rule.
+    const value = await write({ path: readOnlyRoot })
+    expect(value.kind).toBe('read_only_vault')
+    if (value.kind !== 'read_only_vault') return
+    expect(value.vault).toBe(readOnlyRoot)
+    expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+    expect(service.writeRequests).toEqual([])
   })
 
   it('refuses plugin-internal paths naming why', async () => {
@@ -243,6 +254,26 @@ describe('memory_write success paths', () => {
     if (value.kind !== 'written') return
     expect(value.path).toBe(join(sharedRoot, 'notes', 'deploys-friday-releases.md'))
     expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+  })
+
+  it('accepts the bare shared-vault root as the new-note directory (TASK-010)', async () => {
+    // The root IS the note root: with and without the trailing separator
+    // the slug-named note lands directly in the vault root. No read record
+    // is required (a directory target is a new note, guard 5).
+    const bare = await write({ path: sharedRoot })
+    expect(bare.kind).toBe('written')
+    if (bare.kind !== 'written') return
+    expect(bare.path).toBe(join(sharedRoot, 'deploys-friday-releases.md'))
+    expect(bare.created).toBe(true)
+    expect(existsSync(bare.path)).toBe(true)
+    expect(matchesOutput(createWriteTool(service), bare)).toEqual([])
+
+    const slashed = await write({ path: `${sharedRoot}/` })
+    expect(slashed.kind).toBe('written')
+    if (slashed.kind !== 'written') return
+    expect(slashed.path).toBe(join(sharedRoot, 'deploys-friday-releases-2.md'))
+    expect(existsSync(slashed.path)).toBe(true)
+    expect(matchesOutput(createWriteTool(service), slashed)).toEqual([])
   })
 
   it('slugs a missing-directory target INTO the directory it names', async () => {

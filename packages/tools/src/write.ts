@@ -1,9 +1,11 @@
 /**
  * `memory_write`: creates or updates one memory note in a shared vault's
- * indexed note tree (the vault root itself). The guard ladder is the
+ * indexed note tree (the vault root itself, and the bare root path is a
+ * valid new-note directory). The guard ladder is the
  * contract, in order: target inside a registered vault, reserved protocol
  * file names refuse, read-only vaults refuse explicitly, plugin-internal
- * and other non-note paths refuse, and a rewrite of an existing file
+ * and other non-note paths refuse (the existing shared-vault root excepted,
+ * which routes to the new-note path), and a rewrite of an existing file
  * requires a prior memory_read whose read-registry hash still matches the
  * on-disk bytes (changed-since-read refuses with a re-read instruction; a
  * path absent from disk is the only exemption). Frontmatter goes through
@@ -58,7 +60,7 @@ export const WRITE_PARAMETERS: JsonSchemaNode = {
   properties: {
     path: {
       type: 'string',
-      description: 'Absolute .md path inside a shared vault (the vault root is the note root). An existing file is updated at this exact path; for a new note only the directory is used (a non-.md path names that directory, a .md path its parent) and the filename is slugged from index_title.',
+      description: 'Absolute .md path inside a shared vault (the vault root is the note root). An existing file is updated at this exact path; for a new note only the directory is used (a non-.md path names that directory, a .md path its parent) and the filename is slugged from index_title. Passing the shared vault root itself (with or without a trailing slash) creates the note at the root.',
     },
     index_title: {
       type: 'string',
@@ -252,9 +254,16 @@ export async function executeWrite(service: MemoryService, args: unknown): Promi
   }
 
   // Guard 4: in-vault paths the note tree excludes. The plugin-internal
-  // dir names itself (the plugin's own sidecars); dot paths and the bare
-  // vault root take the generic never-indexed answer.
-  if (!classified.insideNotes) {
+  // dir names itself (the plugin's own sidecars); dot paths take the
+  // generic never-indexed answer. The one exception (TASK-010): the bare
+  // shared-vault root IS the note root, so when the target names exactly
+  // the containing vault's root and that root exists as a directory, it is
+  // a valid NEW-note directory. The core membership truth
+  // (isNotesPath/classifyPath) deliberately still says the root itself is
+  // not a file inside the tree; this write-path rule is separate.
+  const targetStat = statSync(target, { throwIfNoEntry: false })
+  const atVaultRoot = withoutTrailingSeparator(target) === withoutTrailingSeparator(classified.vault.path)
+  if (!classified.insideNotes && !(atVaultRoot && (targetStat?.isDirectory() ?? false))) {
     return isPluginInternalPath(classified.vault.path, target)
       ? outsideNotes(`${target} lies in vault ${classified.vault.path}'s plugin-internal ${PLUGIN_VAULT_DIR}/ directory: the plugin's own sidecar files live there and are never indexed notes. Write inside the vault's note tree instead.`)
       : outsideNotes(`${target} is inside vault ${classified.vault.path} but outside its indexed note tree, so it would never be indexed.`)
@@ -262,10 +271,10 @@ export async function executeWrite(service: MemoryService, args: unknown): Promi
 
   // Guard 5: read-before-write staleness. The on-disk re-hash is the whole
   // point: the registry proves a read happened, the hash proves the bytes
-  // under this edit are the bytes that read saw. A directory target is a
-  // NEW note (the documented contract: pass the directory itself); only an
-  // existing FILE triggers the read-before-write ladder.
-  const targetStat = statSync(target, { throwIfNoEntry: false })
+  // under this edit are the bytes that read saw. A directory target (the
+  // vault root included) is a NEW note (the documented contract: pass the
+  // directory itself); only an existing FILE triggers the read-before-write
+  // ladder.
   const exists = targetStat?.isFile() ?? false
   const record = service.readRecord(target)
   let existingMeta: NoteMeta | undefined
@@ -352,13 +361,20 @@ export async function executeWrite(service: MemoryService, args: unknown): Promi
 // promises that a path supplies the directory, missing ones included:
 // applyWrite mkdirs it.
 function newNoteDirectory(target: string, isExistingDirectory: boolean): string {
-  // The trim requires a non-separator character, so a separator-only
-  // path keeps what it was given (the guards upstream never let one here).
-  const trimmed = target.replace(/^(.+)[/\\]+$/s, '$1')
+  const trimmed = withoutTrailingSeparator(target)
   if (isExistingDirectory || trimmed !== target) {
     return trimmed
   }
   return basename(trimmed).endsWith('.md') ? dirname(trimmed) : trimmed
+}
+
+// WithoutTrailingSeparator drops a trailing path separator. Guard 4's
+// vault-root comparison and newNoteDirectory's directory naming share this
+// one root-spelling trim. The regex requires a non-separator character
+// first, so a separator-only path comes back unchanged (the guards
+// upstream never let one here).
+function withoutTrailingSeparator(path: string): string {
+  return path.replace(/^(.+)[/\\]+$/s, '$1')
 }
 
 // Existing .md names beside the target, for titleToFilename's collision

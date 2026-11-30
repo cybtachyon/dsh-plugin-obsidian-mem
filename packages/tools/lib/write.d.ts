@@ -1,9 +1,11 @@
 /**
  * `memory_write`: creates or updates one memory note in a shared vault's
- * indexed note tree (the vault root itself). The guard ladder is the
+ * indexed note tree (the vault root itself, and the bare root path is a
+ * valid new-note directory). The guard ladder is the
  * contract, in order: target inside a registered vault, reserved protocol
  * file names refuse, read-only vaults refuse explicitly, plugin-internal
- * and other non-note paths refuse, and a rewrite of an existing file
+ * and other non-note paths refuse (the existing shared-vault root excepted,
+ * which routes to the new-note path), and a rewrite of an existing file
  * requires a prior memory_read whose read-registry hash still matches the
  * on-disk bytes (changed-since-read refuses with a re-read instruction; a
  * path absent from disk is the only exemption). Frontmatter goes through

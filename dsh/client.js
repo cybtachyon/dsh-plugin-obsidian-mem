@@ -606,6 +606,18 @@ function AuditSection() {
   )));
 }
 
+// packages/core/lib/object-path.js
+function pickPath(source, path) {
+  let current = source;
+  for (const part of path.split(".")) {
+    if (typeof current !== "object" || current === null || Array.isArray(current)) {
+      return void 0;
+    }
+    current = current[part];
+  }
+  return current;
+}
+
 // packages/client/src/toast.ts
 var TOAST_HOLD_MS = 4e3;
 function useToast() {
@@ -781,14 +793,6 @@ var OFF_ON_OPTIONS = [
   { value: "on", label: "On" }
 ];
 var RESET_ALL_TITLE = "Drop every card override; the profile settings win again";
-function pickFieldPath(source, path) {
-  let current = source;
-  for (const part of path.split(".")) {
-    if (typeof current !== "object" || current === null) return void 0;
-    current = current[part];
-  }
-  return current;
-}
 function formatFieldSeed(value) {
   if (typeof value === "boolean") return value ? "on" : "off";
   return String(value ?? "");
@@ -796,19 +800,19 @@ function formatFieldSeed(value) {
 function fieldPlaceholder(spec, defaults) {
   if (spec.placeholder !== void 0) return spec.placeholder;
   if (defaults === null || spec.kind === "dim" || spec.kind === "toggle") return void 0;
-  const value = pickFieldPath(defaults, spec.path);
+  const value = pickPath(defaults, spec.path);
   if (typeof value === "number") return String(value);
   return typeof value === "string" && value !== "" ? value : void 0;
 }
 function seedDrafts(settings) {
   const drafts = {};
   for (const spec of CONFIG_FIELDS) {
-    drafts[spec.path] = formatFieldSeed(pickFieldPath(settings, spec.path));
+    drafts[spec.path] = formatFieldSeed(pickPath(settings, spec.path));
   }
   return drafts;
 }
 function isCustomField(overrides, path) {
-  return pickFieldPath(overrides, path) !== void 0;
+  return pickPath(overrides, path) !== void 0;
 }
 function parseFieldValue(kind, trimmed) {
   if (kind === "number" || kind === "dim") {

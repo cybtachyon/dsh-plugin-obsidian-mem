@@ -9,6 +9,7 @@
  * @module dsh-plugin-obsidian-mem/service/card-settings
  */
 
+import { pickPath } from '../../core/lib/index.js'
 import {
   CARD_SETTINGS_KEYS,
   defaults,
@@ -21,21 +22,6 @@ import type {
   ObsidianMemConfigValidation,
   ResolvedObsidianMemConfig,
 } from './config.js'
-
-// PickCardSettingsPath walks one dot-path through a stored override tree,
-// a card view, or a config. A missing or non-object intermediate answers
-// undefined. It is the one path reader behind the merge and the diff.
-function pickCardSettingsPath(
-  value: CardEditableConfig | ResolvedObsidianMemConfig | Record<string, unknown>,
-  key: string,
-): unknown {
-  let current: unknown = value
-  for (const part of key.split('.')) {
-    if (!isRecord(current)) return undefined
-    current = current[part]
-  }
-  return current
-}
 
 /**
  * FilterCardSettingsTree keeps only the CARD_SETTINGS_KEYS leaf paths of a
@@ -92,7 +78,7 @@ export function mergeCardSettingsOverrides(
     },
   }
   for (const key of CARD_SETTINGS_KEYS) {
-    const given = pickCardSettingsPath(overrides, key)
+    const given = pickPath(overrides, key)
     if (given === undefined) continue
     const parts = key.split('.')
     let target = merged as unknown as Record<string, unknown>
@@ -195,6 +181,6 @@ export function differingCardSettingsPaths(
   right: CardEditableConfig | ResolvedObsidianMemConfig,
 ): string[] {
   return CARD_SETTINGS_KEYS.filter(
-    (key) => pickCardSettingsPath(left, key) !== pickCardSettingsPath(right, key),
+    (key) => pickPath(left, key) !== pickPath(right, key),
   )
 }

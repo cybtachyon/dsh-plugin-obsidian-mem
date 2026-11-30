@@ -8,19 +8,8 @@
  * stays the single whitelist source.
  * @module dsh-plugin-obsidian-mem/service/card-settings
  */
+import { pickPath } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, defaults, isRecord, resolveServiceConfig, validateObsidianMemConfig, } from './config.js';
-// PickCardSettingsPath walks one dot-path through a stored override tree,
-// a card view, or a config. A missing or non-object intermediate answers
-// undefined. It is the one path reader behind the merge and the diff.
-function pickCardSettingsPath(value, key) {
-    let current = value;
-    for (const part of key.split('.')) {
-        if (!isRecord(current))
-            return undefined;
-        current = current[part];
-    }
-    return current;
-}
 /**
  * FilterCardSettingsTree keeps only the CARD_SETTINGS_KEYS leaf paths of a
  * patch or stored override tree: whitelist leaves pass through untyped (the
@@ -69,7 +58,7 @@ export function mergeCardSettingsOverrides(resolved, overrides) {
         },
     };
     for (const key of CARD_SETTINGS_KEYS) {
-        const given = pickCardSettingsPath(overrides, key);
+        const given = pickPath(overrides, key);
         if (given === undefined)
             continue;
         const parts = key.split('.');
@@ -159,6 +148,6 @@ export function cardDefaultsSlice(homedir) {
  * scalar, so strict inequality IS the deep diff.
  */
 export function differingCardSettingsPaths(left, right) {
-    return CARD_SETTINGS_KEYS.filter((key) => pickCardSettingsPath(left, key) !== pickCardSettingsPath(right, key));
+    return CARD_SETTINGS_KEYS.filter((key) => pickPath(left, key) !== pickPath(right, key));
 }
 //# sourceMappingURL=card-settings.js.map

@@ -18,6 +18,7 @@
  * this bundle; only example copy for empty-default knobs is a literal.
  * @module dsh-plugin-obsidian-mem/client/sections/configuration
  */
+import { pickPath } from '../../../core/lib/object-path.js';
 import { ERROR_CODES, errorText, fetchCardSettings, isApiError, resetCardSettings, updateCardSettings, } from '../api.js';
 import { renderButton, renderInput, renderSegmented, renderTag, } from '../primitives.js';
 import { react } from '../react.js';
@@ -191,17 +192,6 @@ const OFF_ON_OPTIONS = [
 // The reset button copy the armed (Confirm reset) and disarmed (Reset all
 // to profile settings) buttons share.
 const RESET_ALL_TITLE = 'Drop every card override; the profile settings win again';
-// PickFieldPath walks one dot-path through a settings view or the override
-// tree; a missing or non-object intermediate answers undefined (unset).
-function pickFieldPath(source, path) {
-    let current = source;
-    for (const part of path.split('.')) {
-        if (typeof current !== 'object' || current === null)
-            return undefined;
-        current = current[part];
-    }
-    return current;
-}
 // FormatFieldSeed renders one stored value as its draft string: numbers and
 // strings verbatim, the llm and git toggles as the segmented off/on
 // vocabulary.
@@ -220,7 +210,7 @@ function fieldPlaceholder(spec, defaults) {
         return spec.placeholder;
     if (defaults === null || spec.kind === 'dim' || spec.kind === 'toggle')
         return undefined;
-    const value = pickFieldPath(defaults, spec.path);
+    const value = pickPath(defaults, spec.path);
     if (typeof value === 'number')
         return String(value);
     return typeof value === 'string' && value !== '' ? value : undefined;
@@ -228,12 +218,12 @@ function fieldPlaceholder(spec, defaults) {
 function seedDrafts(settings) {
     const drafts = {};
     for (const spec of CONFIG_FIELDS) {
-        drafts[spec.path] = formatFieldSeed(pickFieldPath(settings, spec.path));
+        drafts[spec.path] = formatFieldSeed(pickPath(settings, spec.path));
     }
     return drafts;
 }
 function isCustomField(overrides, path) {
-    return pickFieldPath(overrides, path) !== undefined;
+    return pickPath(overrides, path) !== undefined;
 }
 // ParseFieldValue turns a non-blank draft into the wire value, or null for
 // a draft that cannot become one (a number field with no number in it).

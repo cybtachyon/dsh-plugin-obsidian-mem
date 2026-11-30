@@ -20,6 +20,7 @@
  */
 
 import type { ReactNode } from 'react'
+import { pickPath } from '../../../core/lib/object-path.js'
 import type { CardEditableConfig } from '../../../service/lib/index.js'
 import {
   ERROR_CODES,
@@ -246,17 +247,6 @@ const OFF_ON_OPTIONS: readonly SegmentedOption<string>[] = [
 // to profile settings) buttons share.
 const RESET_ALL_TITLE = 'Drop every card override; the profile settings win again'
 
-// PickFieldPath walks one dot-path through a settings view or the override
-// tree; a missing or non-object intermediate answers undefined (unset).
-function pickFieldPath(source: unknown, path: string): unknown {
-  let current: unknown = source
-  for (const part of path.split('.')) {
-    if (typeof current !== 'object' || current === null) return undefined
-    current = (current as Record<string, unknown>)[part]
-  }
-  return current
-}
-
 // FormatFieldSeed renders one stored value as its draft string: numbers and
 // strings verbatim, the llm and git toggles as the segmented off/on
 // vocabulary.
@@ -276,7 +266,7 @@ function fieldPlaceholder(
 ): string | undefined {
   if (spec.placeholder !== undefined) return spec.placeholder
   if (defaults === null || spec.kind === 'dim' || spec.kind === 'toggle') return undefined
-  const value = pickFieldPath(defaults, spec.path)
+  const value = pickPath(defaults, spec.path)
   if (typeof value === 'number') return String(value)
   return typeof value === 'string' && value !== '' ? value : undefined
 }
@@ -284,13 +274,13 @@ function fieldPlaceholder(
 function seedDrafts(settings: CardEditableConfig): Record<string, string> {
   const drafts: Record<string, string> = {}
   for (const spec of CONFIG_FIELDS) {
-    drafts[spec.path] = formatFieldSeed(pickFieldPath(settings, spec.path))
+    drafts[spec.path] = formatFieldSeed(pickPath(settings, spec.path))
   }
   return drafts
 }
 
 function isCustomField(overrides: CardSettingsPayload['overrides'], path: string): boolean {
-  return pickFieldPath(overrides, path) !== undefined
+  return pickPath(overrides, path) !== undefined
 }
 
 /** One knob's diff input: the loaded baseline, the current draft, and its override state. */

@@ -103,7 +103,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
  - [x] [TASK-019-dream-reach-decision](docs/PLAN-honest-signals-TASK-019-dream-reach-decision.md)
  - [x] [TASK-020-read-bump-dirt](docs/PLAN-honest-signals-TASK-020-read-bump-dirt.md)
  - [x] [TASK-021-agents-md-drift](docs/PLAN-honest-signals-TASK-021-agents-md-drift.md)
- - [ ] [TASK-022-refactor-phase-g](docs/PLAN-honest-signals-TASK-022-refactor-phase-g.md)
+ - [x] [TASK-022-refactor-phase-g](docs/PLAN-honest-signals-TASK-022-refactor-phase-g.md)
 
 ### Final
  - [ ] [TASK-023-gate-sweep](docs/PLAN-honest-signals-TASK-023-gate-sweep.md)

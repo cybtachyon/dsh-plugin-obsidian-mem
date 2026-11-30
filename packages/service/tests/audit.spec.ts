@@ -346,6 +346,22 @@ describe('runStoreAudit: healthy store', () => {
     expect(report.rows[0]?.readCount).toBe(5)
   })
 
+  it('answers the indexed flag by state-file membership: in-state true, absent false', async () => {
+    const fs = seedHealthy()
+    // The state file knows alpha.md only: beta.md stays a walked note,
+    // unindexed (the indexed-vs-not pair behind the F4 key Set).
+    fs.files.set(`/vault/notes/.obsidian-mem/metadata/${STATE_FILE_NAME}`, JSON.stringify({
+      version: 2,
+      modelId: DEFAULT_MODEL_ID,
+      vectorDim: VECTOR_DIM_DEFAULT,
+      files: { 'alpha.md': { contentHash: 'a', mtimeMs: 1, chunkIds: [1, 2] } },
+    }))
+    const report = await run({ fs })
+    expect(report.rows.map((row) => row.path)).toEqual(['/vault/notes/alpha.md', '/vault/notes/beta.md'])
+    expect(report.rows[0]?.indexed).toBe(true)
+    expect(report.rows[1]?.indexed).toBe(false)
+  })
+
   it('flags the seed-only .INTENTS.md with the nine empty markers', async () => {
     const report = await run({ fs: seedHealthy() })
     const empty = findIssue(report, 'intents.empty')

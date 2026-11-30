@@ -84,7 +84,7 @@ refused) and its commit per F entry.
 
  - [x] [TASK-001-f1-computed-key-fix](docs/PLAN-findings-ledger-TASK-001-f1-computed-key-fix.md)
  - [x] [TASK-002-f10-strictequal-sweep](docs/PLAN-findings-ledger-TASK-002-f10-strictequal-sweep.md)
- - [ ] [TASK-003-f4-audit-index-set](docs/PLAN-findings-ledger-TASK-003-f4-audit-index-set.md)
+ - [x] [TASK-003-f4-audit-index-set](docs/PLAN-findings-ledger-TASK-003-f4-audit-index-set.md)
 
 ### Phase B: service module refactors
 

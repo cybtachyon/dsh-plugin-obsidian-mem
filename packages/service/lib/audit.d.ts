@@ -82,7 +82,10 @@ export interface VaultStateInfo {
     vectorDim: number | null;
     fileCount: number;
     expectedChunks: number;
-    /** Vault-relative state keys; the `indexed` flag's lookup set. */
+    /**
+     * Vault-relative state keys; the note walk builds the `indexed` flag's
+     * lookup Set from these once (the row itself stays a serializable array).
+     */
     fileKeys: string[];
 }
 /** One vault fully inventoried by {@link inventoryVault}. */

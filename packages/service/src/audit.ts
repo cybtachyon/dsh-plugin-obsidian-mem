@@ -125,7 +125,10 @@ export interface VaultStateInfo {
   vectorDim: number | null
   fileCount: number
   expectedChunks: number
-  /** Vault-relative state keys; the `indexed` flag's lookup set. */
+  /**
+   * Vault-relative state keys; the note walk builds the `indexed` flag's
+   * lookup Set from these once (the row itself stays a serializable array).
+   */
   fileKeys: string[]
 }
 
@@ -467,6 +470,9 @@ function walkNoteTree(
   const notes: AuditedNote[] = []
   const reservedMisplaced: string[] = []
   const nonNoteFiles: string[] = []
+  // The indexed flag answers for every note; one Set per walk keeps each
+  // lookup O(1) where the state-array scan was O(notes x keys) (F4).
+  const fileKeys = new Set(state.fileKeys)
   let walkTruncated = false
   let budget = MAX_FILES_PER_VAULT
   const stack: string[] = [vault.path]
@@ -496,7 +502,7 @@ function walkNoteTree(
         nonNoteFiles.push(entry.name.toLowerCase())
         continue
       }
-      notes.push(readNote(vault, abs, state, fs))
+      notes.push(readNote(vault, abs, fileKeys, fs))
     }
     if (budget <= 0 && stack.length > 0) {
       walkTruncated = true
@@ -506,7 +512,9 @@ function walkNoteTree(
 }
 
 // One note: stat first; past the read cap the file is flagged, never read.
-function readNote(vault: VaultEntry, abs: string, state: VaultStateInfo, fs: AuditFs): AuditedNote {
+// `fileKeys` is the walk's Set, not the state array, so the flag lookup
+// never rescans the keys.
+function readNote(vault: VaultEntry, abs: string, fileKeys: Set<string>, fs: AuditFs): AuditedNote {
   const stat = fs.stat(abs)
   const rel = toRel(vault.path, abs)
   const base = {
@@ -515,7 +523,7 @@ function readNote(vault: VaultEntry, abs: string, state: VaultStateInfo, fs: Aud
     rel,
     sizeBytes: stat?.sizeBytes ?? 0,
     mtimeMs: stat?.mtimeMs ?? 0,
-    indexed: state.fileKeys.includes(rel),
+    indexed: fileKeys.has(rel),
   }
   if ((stat?.sizeBytes ?? 0) > AUDIT_NOTE_READ_CAP_BYTES) {
     return { ...base, flaggedNotRead: true, malformed: null, meta: null, linkTargets: [], aliases: [] }

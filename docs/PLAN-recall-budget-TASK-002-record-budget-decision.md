@@ -19,10 +19,22 @@ Depends on: TASK-001, plus the Step 4 questionnaire answers
    (`SessionRegistry.totalRecallTokensUsed()`) accumulates recall injected
    across every live session since the last successful dream or host restart,
    and that the new default is sized against that window.
+4. Carry the two corrections TASK-001 reported back into the blueprint's own
+   record so the plan and the doc agree:
+   - the four zero-injection cycles split two who predate the store's first
+     `plugin:obsidian-mem` record (2026-11-12 07:45, written in subagent
+     `b6cbc265-dde3-4dfb-a6ce-e03704a23cbc`) and two who are five-message
+     single-turn cycles whose turn-start recall never produced a message;
+   - the store's population counts are a snapshot, not a constant: the blueprint
+     said 980 sessions and the run counted 981 logs (408 depth-0 roots, 573
+     subagents). State every population count with its run date, and never cite
+     a bare total session count as a fact without one.
 
 ## Definition of Done
 
 - The findings doc names exactly one integer as the new default and shows the
   multiplication that produced it.
 - No other number in the doc is described as a candidate default.
+- The plan's Decisions section and the findings doc's Decisions section agree
+  on the population, the exclusions, and the arithmetic.
 - Committed alone (docs only).

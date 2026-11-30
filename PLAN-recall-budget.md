@@ -14,10 +14,14 @@ intent at the new scale.
   fresh turn-start recall for every live session until a successful
   `memory_dream` run or a host restart zeroes the counter.
 - Sizing must come from real DSH session data, not from a guess. The store
-  holds 980 sessions (408 depth-0 roots, 572 subagents), and each session's
-  provider-reported token totals are durable in
-  `~/.dsh/storages/session_projcache/sessions/*.json` under the `tokenUsage`
-  projection row.
+  holds roughly a thousand session logs under
+  `~/.dsh/sessions/<flattened-cwd>/<session-id>/session.v4.jsonl.zstd`, each
+  carrying its header (`cwd`, `delegationDepth`, `parentSession`) and every
+  recall message the plugin injected. The projection cache under
+  `~/.dsh/storages/session_projcache/sessions/*.json` holds provider-reported
+  token totals, but only for about 60% of the logs and for almost no depth-0
+  root in this repo, so it cannot carry the sizing family; it is read for the
+  rejected families only.
 
 ## Verification guidelines
 
@@ -46,8 +50,11 @@ intent at the new scale.
    estimator (`approxTokens` = `ceil(chars / 4)`,
    `packages/core/src/constants.ts`) and read back from the durable
    `plugin:obsidian-mem` messages in the session logs. Provider billing tokens
-   (the 13.5M/50.7M figures measured along the way) are the wrong unit: they
-   count every context re-send of the session, not memory context.
+   and end-of-session context occupancy (exploratory pass: a cycle-tree mean in
+   the tens of millions, occupancy in the tens of thousands; not reproducible
+   against the projection cache, see TASK-010) are the wrong unit either way:
+   the first counts every context re-send of the session, the second counts the
+   whole surface, and neither is memory context.
 2. **Sample**: one development cycle = a depth-0 root session plus the
    subagents it delegated, summed, because
    `SessionRegistry.totalRecallTokensUsed()` sums the same shape (every live
@@ -55,8 +62,11 @@ intent at the new scale.
    in `/home/derek/src/dsh-plugin-obsidian-mem` that finished and received at
    least one injection. Out of the population: the cycle in flight at run time
    (its total grows between two runs of the probe) and the 4 cycles that
-   received nothing, 3 of which predate the plugin's first injection in this
-   store (2026-11-12 10:57).
+   received nothing. Two of those 4 started before the store's first
+   `plugin:obsidian-mem` record at 2026-11-12 07:45 and predate the plugin
+   entirely, and two are five-message single-turn cycles whose turn-start recall
+   never produced a message, which is the starved-ceiling failure this plan
+   exists to fix.
 3. **Buffer**: +25%.
 4. **Rounding**: 3 significant figures.
 5. **Wording**: yes, correct the "per-session" drift in the constant comment
@@ -75,6 +85,7 @@ completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
 
  - [x] [TASK-001-measure-session-usage](docs/PLAN-recall-budget-TASK-001-measure-session-usage.md)
  - [ ] [TASK-002-record-budget-decision](docs/PLAN-recall-budget-TASK-002-record-budget-decision.md)
+ - [ ] [TASK-010-reproducible-rejected-basis](docs/PLAN-recall-budget-TASK-010-reproducible-rejected-basis.md)
 
 ### Phase 2 — Raise the shipped default
 
@@ -95,8 +106,10 @@ completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
 ## Task dependencies
 
 - TASK-001 → TASK-002 (the decision cites the measured table).
+- TASK-001, TASK-002 → TASK-010 (the rejected families are recomputed over the
+  population TASK-002 fixes, with the id-join and exclusion rules stated).
 - TASK-002 → TASK-003 (the constant takes the decided integer).
-- TASK-003 → TASK-004, TASK-005, TASK-006 (all three mirror the new default).
+- TASK-010, TASK-003 → TASK-004, TASK-005, TASK-006 (all three mirror the new default).
 - TASK-004, TASK-005, TASK-006 → TASK-007 → TASK-008.
 - TASK-008 → TASK-009 (the review states what the shipped gates actually do at
   the new number, which requires the gate sweep to have passed).

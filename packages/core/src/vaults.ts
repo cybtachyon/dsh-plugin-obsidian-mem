@@ -10,7 +10,7 @@
  * @module dsh-plugin-obsidian-mem/core/vaults
  */
 
-import { isAbsolute, join, normalize, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import {
   defaultVaultPath,
   GLOBAL_MEMORY_FILE_DEFAULT,
@@ -318,6 +318,30 @@ function isWithin(dir: string, target: string): boolean {
     return true
   }
   return target.startsWith(dir.endsWith(sep) ? dir : dir + sep)
+}
+
+/**
+ * WithoutTrailingSeparator drops a path's trailing separator. Root-spelling
+ * comparisons (isRootIntentsFile, the memory_write guards and new-note
+ * directory) share this one trim. The regex requires a non-separator
+ * character first, so a separator-only path comes back unchanged.
+ */
+export function withoutTrailingSeparator(path: string): string {
+  return path.replace(/^(.+)[/\\]+$/s, '$1')
+}
+
+/**
+ * IsRootIntentsFile reports whether target names the vault root's
+ * `.INTENTS.md` exactly: the one reserved name memory_write may rewrite
+ * whole-file (TASK-011), while a nested copy stays a reserved stranger.
+ * The tool's reserved-guard exception and the service's writeIntentsFile
+ * seam ride this one spelling. The comparison is lexical on the given path
+ * parts, so a trailing-separator spelling of the file or of a vault root
+ * stored with one still matches, and a `..` segment never does.
+ */
+export function isRootIntentsFile(vaultPath: string, target: string): boolean {
+  return basename(target) === INTENTS_FILE
+    && dirname(target) === withoutTrailingSeparator(vaultPath)
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   firstSharedVault,
   globalFilePath,
   isPluginInternalPath,
+  isRootIntentsFile,
   metadataDir,
   pluginDir,
   provisionDefaultVault,
@@ -17,6 +18,7 @@ import {
   VAULT_MODE_SHARED,
   VAULT_MODES,
   VAULT_MODE_READ_ONLY,
+  withoutTrailingSeparator,
 } from '../src/vaults.ts'
 import type { VaultConfig, VaultFs } from '../src/vaults.ts'
 
@@ -326,6 +328,35 @@ describe('classifyPath', () => {
     expect(nested?.mode).toBe(VAULT_MODE_SHARED)
     // The outer vault still answers for its own files.
     expect(classifyPath([outer, inner], '/vaults/other.md')?.vault).toEqual(outer)
+  })
+})
+
+describe('isRootIntentsFile', () => {
+  // The rule memory_write's guard 2 exception and the service's
+  // writeIntentsFile seam share (TASK-011, unified in TASK-012).
+  it('accepts the intents name directly at the vault root', () => {
+    expect(isRootIntentsFile('/vaults/team', `/vaults/team/${INTENTS_FILE}`)).toBe(true)
+    // Trailing-separator spellings of the file and of a stored root match.
+    expect(isRootIntentsFile('/vaults/team', `/vaults/team/${INTENTS_FILE}/`)).toBe(true)
+    expect(isRootIntentsFile('/vaults/team/', `/vaults/team/${INTENTS_FILE}`)).toBe(true)
+  })
+
+  it('refuses nested copies, foreign names, sibling prefixes, and dot hops', () => {
+    expect(isRootIntentsFile('/vaults/team', `/vaults/team/notes/${INTENTS_FILE}`)).toBe(false)
+    expect(isRootIntentsFile('/vaults/team', '/vaults/team/topic.md')).toBe(false)
+    expect(isRootIntentsFile('/vaults/team', `/vaults/teamwork/${INTENTS_FILE}`)).toBe(false)
+    expect(isRootIntentsFile('/vaults/team', `/vaults/team/sub/../${INTENTS_FILE}`)).toBe(false)
+    expect(isRootIntentsFile('/vaults/team', '/vaults/team')).toBe(false)
+  })
+
+  it('withoutTrailingSeparator drops one trailing separator and keeps a separator-only path', () => {
+    expect(withoutTrailingSeparator('/vaults/team/')).toBe('/vaults/team')
+    // The greedy capture hands back only the last separator: repeated
+    // separator spellings keep a separator-headed remainder (unchanged
+    // from the tools-local helper this rule moved from).
+    expect(withoutTrailingSeparator('/vaults/team//')).toBe('/vaults/team/')
+    expect(withoutTrailingSeparator('/vaults/team')).toBe('/vaults/team')
+    expect(withoutTrailingSeparator('/')).toBe('/')
   })
 })
 

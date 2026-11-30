@@ -29,9 +29,9 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { classifyPath, contentHash, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isRootIntentsFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
@@ -536,15 +536,7 @@ export class ObsidianMemService extends Service {
         if (errors.length > 0) {
             throw new Error(`obsidian-mem write rejected: ${errors.join('; ')}`);
         }
-        await this.ensureWriteAccess();
-        const target = expandHomePath(path, this.homedir());
-        const classified = classifyPath(this.listVaults(), target);
-        if (classified === null) {
-            throw new Error(`obsidian-mem write: ${target} is not inside any registered vault`);
-        }
-        if (classified.mode !== VAULT_MODE_SHARED) {
-            throw new Error(`obsidian-mem write: ${target} lies in read-only vault ${classified.vault.path}`);
-        }
+        const { target, classified } = await this.resolveSharedWriteTarget(path, 'write');
         // Reserved protocol files (.INTENTS.md, DREAMS.md, <slug>_history.md)
         // are never authored-note targets; the note dir itself is checked next.
         if (isReservedVaultFile(classified.vault.path, target)) {
@@ -585,8 +577,35 @@ export class ObsidianMemService extends Service {
         // answers a settled null when git is off, the vault was never adopted,
         // or the tree is clean (an identical rewrite), and logs-and-nulls a
         // failed commit; trackFollowUp's catch is the belt.
-        this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`)));
+        this.commitWriteFollowUp(classified.vault.path, relPath);
         return { path: target, created, vaultPath: classified.vault.path, relPath, warnings };
+    }
+    /**
+     * ResolveSharedWriteTarget is the gate both write seams open with: it
+     * awaits the {@link ensureWriteAccess} pass, expands `~`, and refuses a
+     * target outside a registered SHARED vault. `label` names the seam in
+     * the refusals ("write", "intents write"); the throws are the seam's
+     * documented hard failures, the guard conversation living in the tool.
+     */
+    async resolveSharedWriteTarget(path, label) {
+        await this.ensureWriteAccess();
+        const target = expandHomePath(path, this.homedir());
+        const classified = classifyPath(this.listVaults(), target);
+        if (classified === null) {
+            throw new Error(`obsidian-mem ${label}: ${target} is not inside any registered vault`);
+        }
+        if (classified.mode !== VAULT_MODE_SHARED) {
+            throw new Error(`obsidian-mem ${label}: ${target} lies in read-only vault ${classified.vault.path}`);
+        }
+        return { target, classified };
+    }
+    /**
+     * CommitWriteFollowUp fires the one vault-git commit a confirmed write
+     * owes: subject `memory_write <relPath>` on the vault's serial lane,
+     * tracked until it settles. applyWrite and writeIntentsFile share it.
+     */
+    commitWriteFollowUp(vaultPath, relPath) {
+        this.trackFollowUp(this.vaultGit.commitVault(vaultPath, datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`)));
     }
     /**
      * WriteIntentsFile is the narrow whole-file seam for a shared vault's
@@ -602,19 +621,12 @@ export class ObsidianMemService extends Service {
      * follow-up chain.
      */
     async writeIntentsFile(path, contents) {
-        await this.ensureWriteAccess();
-        const target = expandHomePath(path, this.homedir());
-        const classified = classifyPath(this.listVaults(), target);
-        if (classified === null) {
-            throw new Error(`obsidian-mem intents write: ${target} is not inside any registered vault`);
-        }
-        if (classified.mode !== VAULT_MODE_SHARED) {
-            throw new Error(`obsidian-mem intents write: ${target} lies in read-only vault ${classified.vault.path}`);
-        }
-        // The one accepted name: relative() normalizes separators, so only the
-        // vault-root intents file passes; a nested copy stays the note tree's
-        // reserved stranger.
-        if (basename(target) !== INTENTS_FILE || relative(classified.vault.path, target) !== INTENTS_FILE) {
+        const { target, classified } = await this.resolveSharedWriteTarget(path, 'intents write');
+        // The one accepted name, core's isRootIntentsFile rule (the same
+        // spelling the tool's guard 2 exception rides): only the vault-root
+        // intents file passes; a nested copy stays the note tree's reserved
+        // stranger.
+        if (!isRootIntentsFile(classified.vault.path, target)) {
             throw new Error(`obsidian-mem intents write: ${target} is not the root ${INTENTS_FILE} of vault ${classified.vault.path}`);
         }
         const existing = this.fs.readFile(target);
@@ -622,7 +634,7 @@ export class ObsidianMemService extends Service {
         this.fs.mkdirp(dirname(target));
         this.writeAtomic(target, contents);
         const relPath = relative(classified.vault.path, target);
-        this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`)));
+        this.commitWriteFollowUp(classified.vault.path, relPath);
         return { path: target, created, vaultPath: classified.vault.path, relPath, warnings: [] };
     }
     /**

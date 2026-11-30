@@ -222,24 +222,14 @@ function validateConfig(value) {
             issues.push({ message: 'budgets must be an object', path: ['budgets'] });
         }
         else {
-            const keys = Object.keys(DEFAULT_BUDGETS);
-            collectUnknown(value.budgets, ['budgets'], keys, unknownKeys);
-            for (const key of keys) {
-                const given = value.budgets[key];
-                if (given === undefined)
-                    continue;
-                // Budgets are whole tokens and counts (TASK-008): the loop shares
-                // llm.timeoutMs's positiveInteger rule, so 5.9 reports at
+            const entries = Object.entries(DEFAULT_BUDGETS);
+            collectUnknown(value.budgets, ['budgets'], entries.map(([key]) => key), unknownKeys);
+            for (const [key, fallback] of entries) {
+                // Budgets are whole tokens and counts (TASK-008): a 5.9 reports at
                 // ['budgets', key] and keeps the shipped default instead of
                 // silently resolving 5 through the old positiveNumber + Math.trunc.
-                const parsed = positiveInteger(given);
-                if (parsed === null) {
-                    issues.push({ message: `budgets.${key} must be a positive integer`, path: ['budgets', key] });
-                }
-                else {
-                    ;
-                    resolved.budgets[key] = parsed;
-                }
+                ;
+                resolved.budgets[key] = positiveIntegerOr(value.budgets[key], fallback, ['budgets', key], issues);
             }
         }
     }
@@ -408,19 +398,7 @@ function validateLlm(given, fallback, unknownKeys, issues) {
     }
     collectUnknown(given, ['llm'], Object.keys(DEFAULT_LLM_GROUP), unknownKeys);
     const enabled = booleanOr(given.enabled, fallback.enabled, ['llm', 'enabled'], issues);
-    let timeoutMs = fallback.timeoutMs;
-    if (given.timeoutMs !== undefined) {
-        const parsed = positiveInteger(given.timeoutMs);
-        if (parsed === null) {
-            issues.push({
-                message: 'llm.timeoutMs must be a positive integer number of ms',
-                path: ['llm', 'timeoutMs'],
-            });
-        }
-        else {
-            timeoutMs = parsed;
-        }
-    }
+    const timeoutMs = positiveIntegerOr(given.timeoutMs, fallback.timeoutMs, ['llm', 'timeoutMs'], issues, 'must be a positive integer number of ms');
     return {
         enabled,
         baseUrl: stringOr(given.baseUrl, fallback.baseUrl, ['llm', 'baseUrl'], issues),
@@ -446,37 +424,13 @@ function validateGit(given, fallback, unknownKeys, issues) {
     }
     collectUnknown(given, ['git'], ['enabled', 'churnThresholdPercent', 'churnWindowCommits'], unknownKeys);
     const enabled = booleanOr(given.enabled, fallback.enabled, ['git', 'enabled'], issues);
-    let churnThresholdPercent = fallback.churnThresholdPercent;
-    if (given.churnThresholdPercent !== undefined) {
-        const parsed = positiveInteger(given.churnThresholdPercent);
-        // The whole-percent bound is this knob's own; the integer-and-positive
-        // half is the rule llm.timeoutMs shares.
-        if (parsed === null || parsed > 100) {
-            issues.push({
-                message: 'git.churnThresholdPercent must be an integer in (0, 100]',
-                path: ['git', 'churnThresholdPercent'],
-            });
-        }
-        else {
-            churnThresholdPercent = parsed;
-        }
-    }
-    let churnWindowCommits = fallback.churnWindowCommits;
-    if (given.churnWindowCommits !== undefined) {
-        const parsed = positiveInteger(given.churnWindowCommits);
-        // The window is a commit count: whole commits, no upper bound. The
-        // positiveInteger rule replaced the old positiveNumber + Math.trunc
-        // shape (TASK-007), which resolved 0.5 to 0 and disabled churn.
-        if (parsed === null) {
-            issues.push({
-                message: 'git.churnWindowCommits must be a positive integer number of commits',
-                path: ['git', 'churnWindowCommits'],
-            });
-        }
-        else {
-            churnWindowCommits = parsed;
-        }
-    }
+    // The 100 ceiling is the percent knob's own bound, stated in its rule
+    // copy; the whole-positive-integer half is shared.
+    const churnThresholdPercent = positiveIntegerOr(given.churnThresholdPercent, fallback.churnThresholdPercent, ['git', 'churnThresholdPercent'], issues, 'must be an integer in (0, 100]', 100);
+    // The window is a commit count: whole commits, no upper bound. The
+    // positiveInteger rule replaced the old positiveNumber + Math.trunc
+    // shape (TASK-007), which resolved 0.5 to 0 and disabled churn.
+    const churnWindowCommits = positiveIntegerOr(given.churnWindowCommits, fallback.churnWindowCommits, ['git', 'churnWindowCommits'], issues, 'must be a positive integer number of commits');
     return {
         enabled,
         churnThresholdPercent,
@@ -574,6 +528,26 @@ function positiveNumber(value) {
  */
 function positiveInteger(value) {
     return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
+/**
+ * PositiveIntegerOr is the reports-plus-keeps leaf shape around
+ * {@link positiveInteger}: an absent leaf answers the fallback silently;
+ * a present one must be a whole number above 0 (and at or below `max`,
+ * when the caller names one), else it reports one issue at the dot-path
+ * derived from the path segments themselves, carrying the caller's rule
+ * copy, and the fallback stands. The seven budgets keys, llm.timeoutMs,
+ * and the two git churn knobs share this shape (the one booleanOr and
+ * stringOr already established for their types).
+ */
+function positiveIntegerOr(given, fallback, path, issues, rule = 'must be a positive integer', max = Number.POSITIVE_INFINITY) {
+    if (given === undefined)
+        return fallback;
+    const parsed = positiveInteger(given);
+    if (parsed === null || parsed > max) {
+        issues.push({ message: `${String(path[0])}.${String(path[1])} ${rule}`, path });
+        return fallback;
+    }
+    return parsed;
 }
 /**
  * BooleanOr returns the given value when it is a boolean, else the fallback.

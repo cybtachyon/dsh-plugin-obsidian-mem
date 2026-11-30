@@ -39,11 +39,13 @@ import {
   INTENTS_FILE,
   isPluginInternalPath,
   isReservedVaultFile,
+  isRootIntentsFile,
   parseNote,
   PLUGIN_VAULT_DIR,
   titleToFilename,
   TOOL_MEMORY_WRITE,
   validateMeta,
+  withoutTrailingSeparator,
 } from '../../core/lib/index.js'
 import type { NoteMeta } from '../../core/lib/index.js'
 import { expandHomePath } from '../../service/lib/config.js'
@@ -254,8 +256,7 @@ export async function executeWrite(service: MemoryService, args: unknown): Promi
   // guard 3 (the read_only_vault refusal wins for this name), and a NESTED
   // `.INTENTS.md` keeps the reserved refusal: the file belongs at a vault
   // root only.
-  const rootIntentsFile = basename(target) === INTENTS_FILE
-    && dirname(target) === withoutTrailingSeparator(classified.vault.path)
+  const rootIntentsFile = isRootIntentsFile(classified.vault.path, target)
   if (isReservedVaultFile(classified.vault.path, target) && !rootIntentsFile) {
     return withNotice({
       kind: 'reserved_file' as const,
@@ -421,15 +422,6 @@ function newNoteDirectory(target: string, isExistingDirectory: boolean): string 
     return trimmed
   }
   return basename(trimmed).endsWith('.md') ? dirname(trimmed) : trimmed
-}
-
-// WithoutTrailingSeparator drops a trailing path separator. Guard 4's
-// vault-root comparison and newNoteDirectory's directory naming share this
-// one root-spelling trim. The regex requires a non-separator character
-// first, so a separator-only path comes back unchanged (the guards
-// upstream never let one here).
-function withoutTrailingSeparator(path: string): string {
-  return path.replace(/^(.+)[/\\]+$/s, '$1')
 }
 
 // Existing .md names beside the target, for titleToFilename's collision

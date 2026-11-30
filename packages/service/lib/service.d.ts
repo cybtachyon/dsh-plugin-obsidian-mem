@@ -518,6 +518,20 @@ export declare class ObsidianMemService extends Service implements MemoryService
      */
     applyWrite(path: string, meta: NoteMeta, body: string): Promise<ObsidianMemWriteResult>;
     /**
+     * ResolveSharedWriteTarget is the gate both write seams open with: it
+     * awaits the {@link ensureWriteAccess} pass, expands `~`, and refuses a
+     * target outside a registered SHARED vault. `label` names the seam in
+     * the refusals ("write", "intents write"); the throws are the seam's
+     * documented hard failures, the guard conversation living in the tool.
+     */
+    private resolveSharedWriteTarget;
+    /**
+     * CommitWriteFollowUp fires the one vault-git commit a confirmed write
+     * owes: subject `memory_write <relPath>` on the vault's serial lane,
+     * tracked until it settles. applyWrite and writeIntentsFile share it.
+     */
+    private commitWriteFollowUp;
+    /**
      * WriteIntentsFile is the narrow whole-file seam for a shared vault's
      * root `.INTENTS.md` (PLAN-findings-ledger TASK-011, F15): the completion
      * checkpoint edits the intent markers, memory_read refuses to read

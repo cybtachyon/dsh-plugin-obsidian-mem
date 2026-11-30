@@ -92,7 +92,7 @@ completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
 
  - [x] [TASK-001-measure-session-usage](docs/PLAN-recall-budget-TASK-001-measure-session-usage.md)
  - [x] [TASK-002-record-budget-decision](docs/PLAN-recall-budget-TASK-002-record-budget-decision.md)
- - [ ] [TASK-010-reproducible-rejected-basis](docs/PLAN-recall-budget-TASK-010-reproducible-rejected-basis.md)
+ - [x] [TASK-010-reproducible-rejected-basis](docs/PLAN-recall-budget-TASK-010-reproducible-rejected-basis.md)
 
 ### Phase 2 — Raise the shipped default
 

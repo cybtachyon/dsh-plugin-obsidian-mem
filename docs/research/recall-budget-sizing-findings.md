@@ -1,21 +1,24 @@
-# DSH session-store recall sizing basis and budget decision (PLAN-recall-budget TASK-001 measurement, TASK-002 decision)
+# DSH session-store recall sizing basis and budget decision (PLAN-recall-budget TASK-001 measurement, TASK-002 decision, TASK-010 reproduction)
 
 Measured quantity: the memory-recall context this plugin injected into DSH
 development cycles, charged with the plugin's own estimator. `approxTokens` is
 `Math.ceil(text.length / APPROX_CHARS_PER_TOKEN)` with
-`APPROX_CHARS_PER_TOKEN = 4` (`packages/core/src/constants.ts:337-341`), and
+`APPROX_CHARS_PER_TOKEN = 4` (`packages/core/src/constants.ts:347-351`), and
 `injectNotice` returns `blocks.reduce((total, block) => total + approxTokens(block), 0)`
 (`packages/events/src/toolkit.ts:199-206`). That charged sum is what
 `SessionRegistry.totalRecallTokensUsed()` (`packages/events/src/sessions.ts:511`)
 accumulates and what `packages/events/src/turnStart.ts:158` compares against the
-`GLOBAL_MEMORY_TOKENS` ceiling (`packages/core/src/constants.ts:277`) through
+`GLOBAL_MEMORY_TOKENS` ceiling (`packages/core/src/constants.ts:287`) through
 `isOverGlobalBudget`. The gate sums the counter across every live session in the
 process, so the unit measured here is one development cycle: a `delegationDepth`
 0 root session plus the subagents whose header `parentSession` names it.
 
 §1 through §10 record the measurement. §11 records the TASK-002 decision the
 measurement carries: the answered questionnaire, the arithmetic line, and the
-one new default, 41,100 tokens.
+one new default, 41,100 tokens. §12 records the TASK-010 reproduction: the
+spliced-embedded charging policy and its measured size, the sizing families
+side by side, the reproducible figures for the two rejected units, and the
+corrected projection-cache join coverage.
 
 ## 1. Sources, script, and reproduction
 
@@ -30,8 +33,9 @@ Read-only sources, both outside the repo:
 - `~/.dsh/storages/session_projcache/sessions/<session-id>.json`: the persisted
   projection cache, holding `record.rows.tokenUsage.val.totals`,
   `record.rows.sessionStats.val`, and
-  `record.rows.contextPressure.val.surfaceTokens`. Read only for the rejected
-  families in §9; the probe script never opens it.
+  `record.rows.contextPressure.val.surfaceTokens`. Since TASK-010 the probe
+  reads it, through a prefix-tolerant id join, for the rejected families in
+  §9 and §12.
 
 Probe script, kept outside the repo because the repo carries no throwaway
 analysis tooling:
@@ -45,9 +49,15 @@ python3 measure.py          # this repo's cwd, the sizing scope
 python3 measure.py --all    # every cwd in the store
 ```
 
-Its four raw outputs on the run date are `run1.txt`, `run2.txt` (repo scope) and
-`all1.txt`, `all2.txt` (store scope) in that same directory. Every table below is
-transcribed from them with no hand-edited value.
+The TASK-001 raw outputs are `run1.txt`, `run2.txt` (repo scope) and
+`all1.txt`, `all2.txt` (store scope) in that same directory; §2 through §8 are
+transcribed from them with no hand-edited value. The TASK-010 raw outputs are
+`run3.txt`, `run4.txt` (repo scope) and `all3.txt`, `all4.txt` (store scope),
+produced by the probe after the TASK-010 edits (a durable-versus-spliced
+charging policy, descendant exclusion, and the projection-cache rejected
+families); §12 is transcribed from them. Because the probe changed shape, the
+TASK-010 outputs are not byte-comparable with the TASK-001 ones; byte-identity
+is proven within each pair.
 
 Run date 2026-11-29 (America/Los_Angeles), against a store of 981 session logs.
 Reproduction: two consecutive runs of `python3 measure.py` printed byte-identical
@@ -57,12 +67,25 @@ and 20:35:56; `cmp` clean, `diff` empty). Two consecutive runs of
 `1e099222279b7ddad52c964b052cd201` for both; `cmp` clean). All four runs report
 the same 981 scanned logs.
 
+TASK-010 reproduction, same day 21:45 against a store of 987 session logs (the
+six added logs are all descendants of the in-flight root and sit in no
+population). Two consecutive runs of `python3 measure.py` printed byte-identical
+output (both 7,589 bytes, md5 `e87f7ac1dfffe79bedb8907377904b52`, at 21:45:27
+and 21:45:29; `cmp` clean). Two consecutive runs of `python3 measure.py --all`
+printed byte-identical output (both 46,672 bytes, md5
+`214409997e5b65a236d7a859f51e6048`, at 21:45:31 and 21:45:34; `cmp` clean). All
+four TASK-010 runs report the same 987 scanned logs.
+
 Newest root session excluded: `session-15972883-4dd9-44a2-9945-c241b82d5f6a`,
 created 2026-11-29 20:18, still running at run time, 4,959 charged tokens
 recorded so far. It is the newest depth-0 session both in this repo's cwd and in
 the whole store, so the same session is the excluded one in both scope groups.
 Its injected total grows between runs, which is why the script keeps it out of
-every population, mean, and tree.
+every population, mean, and tree. Since TASK-010 the script keeps out the whole
+in-flight cycle: it walks `parentSession` descendants transitively and drops
+them from every population as well; `run3.txt` reports 7 descendant sessions
+excluded on the 21:45 snapshot (at the 20:35 snapshot the root had the one
+20:34 subagent §10 names).
 
 Statistics as the script computes them: `n` counts sessions (not injections),
 `sum` is the charge total, `mean` is arithmetic, `median` is
@@ -93,7 +116,11 @@ its own injections started 2026-11-12 10:57. Either anchor leaves two of the fou
 zero-injection cycles before it and two after; the blueprint's parenthetical
 "3 of which predate the plugin's first injection in this store (2026-11-12
 10:57)" counts one cycle more than the `createdAt` and record `time` values
-support.
+support. That parenthetical was superseded by commit 5041789, which split the
+four zero-injection cycles four ways in the plan's `Decisions` section (2
+zero-turn stubs, 1 pre-anchor cycle, 1 post-anchor cycle whose turn died across
+five LLM retry cycles) and handed its spliced-embedded exception to TASK-010,
+settled in §12.
 
 The blueprint recorded a store of 980 sessions (408 roots, 572 subagents). The
 store has since grown one subagent; the root count is unchanged.
@@ -245,9 +272,12 @@ other 15 rows are cycles in other cwds, and they carry the
 
 ## 8. Buffered sizing lines the script prints
 
-Printed output from the 2026-11-29 run. §11 records the line the decision
-took; the remaining lines are ladder output kept for reproducibility, not
-candidate defaults.
+Printed output from the TASK-001 probe (2026-11-29 20:35 runs, `run1.txt` and
+`all1.txt`). §11 records the line the decision took; the remaining lines are
+ladder output kept for reproducibility, not candidate defaults. The extended
+TASK-010 probe prints the durable+spliced ladder of §12 and keeps the durable
+basis as one printed line (`superseded durable-only basis: n=21, mean
+32,855.52 x 1.25 = 41,069.405 -> 41,100`).
 
 Repo scope (`python3 measure.py`):
 
@@ -271,16 +301,25 @@ alternative, every completed cycle: 1,921.71 x 1.25 = 2,402.138 -> 2,400
 
 Two other token families are durable in the session store, and both are the
 wrong unit for a recall-injection ceiling. They are recorded here as REJECTED,
-not as inputs to TASK-002.
+not as inputs to TASK-002. Since TASK-010 the probe computes both, over the
+identical memory-active completed-cycle population and with the join coverage
+printed beside each figure, so every figure below reproduces from `run3.txt`
+(§12).
 
 - REJECTED, provider billing tokens: `record.rows.tokenUsage.val.totals`, the
   sum of `uncachedInputTokens`, `outputTokens`, `cacheReadTokens`, and
   `cacheWriteTokens`, in
-  `~/.dsh/storages/session_projcache/sessions/<session-id>.json`. The blueprint
-  recorded this repo's dev-cycle tree mean as 50,665,627 tokens.
+  `~/.dsh/storages/session_projcache/sessions/<session-id>.json`. Per-tree sum
+  over the 22 memory-active completed cycles in this cwd: mean 59,818,448.18,
+  median 48,394,972.0, p90 97,548,322, max 292,115,381 (join coverage: roots
+  22/22, children 209/209). The blueprint recorded this repo's dev-cycle tree
+  mean as 50,665,627 tokens, a historical exploratory figure no grouping
+  reproduces.
 - REJECTED, end-of-session context occupancy:
-  `record.rows.contextPressure.val.surfaceTokens` in the same files. The
-  blueprint recorded a mean of 88,497 tokens.
+  `record.rows.contextPressure.val.surfaceTokens` in the same files. Per-tree
+  sum over the same 22 cycles and join: mean 837,234.27, median 680,160.5,
+  p90 1,462,996, max 2,465,737. The blueprint recorded a mean of 88,497
+  tokens, a historical exploratory figure no grouping reproduces.
 
 Why they differ from the measured quantity: the billing totals accumulate every
 billed request attempt, so a cycle that re-sends a 100k context over 100 steps
@@ -288,44 +327,43 @@ reports millions of tokens of which memory context is a sliver; context
 occupancy counts the whole surface at the last sample, system prompt,
 transcript, tool results and injected memory together; and the budget gates only
 the memory text this plugin injected, counted once at injection. The measured
-injected mean is 32,855.52 per memory-active cycle against a 50,665,627 billing
-mean, a factor of roughly 1,542.
+injected mean is 31,476.50 per memory-active cycle (§12; the TASK-001
+durable-only mean was 32,855.52) against a 59,818,448.18 billing mean, a factor
+of roughly 1,900.
 
-Neither rejected figure is reproducible from this probe, which never opens the
-projection cache. A 2026-11-29 re-derivation joined the projection-cache rows
-through the session index the script can also write
-(`python3 measure.py --json sessions.json`). Summing the four `tokenUsage`
-totals across each root and its subagents, over the same 21 memory-active
-completed cycles in this cwd, that pass read mean 46,064,238, median 26,936,977,
-max 261,184,355. The recorded 50,665,627 did not reappear under any grouping
-tried: tree, root-only, child-only, and per-session means, each with and without
-the live cycle, filtered to every completed cycle and to memory-active cycles,
-over both the repo and the all-cwd scope groups (28 candidate means, closest
-46,064,238). Over `contextPressure.val.surfaceTokens` the same pass read mean
-77,414 over the 209 subagents of this repo's completed cycles, and mean 770,453
-summed across the members of each of the 21 memory-active cycle trees. The
-recorded 88,497 did not reappear in those 28 groupings either (closest 77,414).
-§10 names the structural cause: most root sessions carry no projection-cache row
-in this store, so a tree-level figure in that family is a subagent-weighted sum
-whose value depends on how a pass treats the missing rows. Both figures stand in
-this doc as rejected units, not as reproducible measurements.
+The blueprint figures above, and the 2026-11-29 exploratory re-derivation
+(billing tree mean 46,064,238, median 26,936,977, max 261,184,355; occupancy
+per-subagent mean 77,414 and per-tree sum 770,453; neither blueprint figure
+reappeared under any of the 28 groupings that pass tried), stand here as
+historical exploratory figures with their non-reproducibility stated. That
+pass, and §10 as first written, also reported that most root sessions carry no
+projection-cache row in this store. §12's prefix-tolerant join shows that was a
+join artifact: with the `session-` prefix stripped on both sides, the cache
+holds a row for every scanned log, and the two rejected families are
+measurable for every completed cycle.
 
 ## 10. Coverage caveats
 
-- Projection-cache coverage is asymmetric. The cache directory holds 984 files
-  for 981 scanned logs, and only 595 of those 981 sessions carry a row file: all
-  573 subagents, but 22 of 408 depth-0 roots. Of those 22 root rows only 13
-  report non-zero billing, and they sit in cwd
-  `/home/derek/.dsh/obsidian-mem-db` (12) or carry no header `cwd` (10). In this
-  repo's cwd the split is 0 of 26 roots and 210 of 210 subagents. The
-  injected-token family in §3 through §7 is the only family measurable for every
-  session; the two rejected families are not.
-- The exclusion rule drops the newest root session only. Its subagents stay in
-  the per-session subagent populations of §4 and §7. In this snapshot that is one
-  session, created 2026-11-29 20:34, carrying 0 charged tokens, so no sum or mean
-  in this doc is affected. A later run that catches an injection inside the live
-  cycle's subagents would print subagent populations that include a still-growing
-  session.
+- Projection-cache coverage was first measured with a filename-to-header-id
+   match that did not strip the `session-` prefix on both sides (cache
+   filenames carry it for root sessions and not for subagents), which produced
+   the "22 of 408 depth-0 roots" and "0 of 26 roots" lines as written. §12's
+   prefix-tolerant join supersedes them: the 990 cache files cover every one of
+   the 987 scanned logs on the 21:45 snapshot (1-to-1 by bare id, 3
+   session-prefixed rows orphan no log), and this repo's 26 roots all carry
+   rows. Four root rows report zero billing (the four zero-injection cycles;
+   `session-095eccb5` still reports 9,581 `surfaceTokens`). The injected-token
+   family in §3 through §7 remains the family measurable with a non-zero value
+   for every memory-active session; the two rejected families are measurable
+   for every completed cycle yet stay REJECTED for the wrong-unit reason in §9.
+- The exclusion rule as run for §2 through §7 drops the newest root session
+   only; its subagents stay in the per-session subagent populations of §4 and
+   §7. In the 20:35 snapshot that is one session, created 2026-11-29 20:34,
+   carrying 0 charged tokens, so no sum or mean in those tables is affected.
+   TASK-010 amended the rule: the probe now drops the in-flight root's
+   transitive `parentSession` descendants from every population too
+   (`run3.txt`: 7 descendants excluded), so subagent populations and rejected-
+   family joins cannot print a still-growing session.
 - The recall-path table (§6) is store-wide by construction: the script folds its
   path counters before scope filtering, so `--cwd` cannot narrow it.
 - The store is a snapshot. A later run reads a larger population and the same two
@@ -365,7 +403,9 @@ exists to fix, and 2026-11-29 15:37 is a three-record session that never
 opened a turn. That split is the 2026-11-29 read of the four session logs
 (header plus record types, `zstd -dc`), and it refines the plan's original
 pairing of "five-message single-turn" with both post-plugin exclusions; the
-excluded four are the same four cycles §2 names.
+excluded four are the same four cycles §2 names. §12's charging policy moves
+that last cycle into the population (22 memory-active cycles, and the
+one-sided 21-cycle description above is the decision record as answered).
 
 **Buffer and rounding.** +25%, then three significant figures.
 
@@ -398,3 +438,104 @@ the counters without consulting the gate at all.
 **Wording.** Plan Decision 5 is accepted here: the constant comment and the
 README row carry "per-session" drift against the process-global counter
 just described; TASK-003 and TASK-005 correct them.
+
+## 12. TASK-010 reproduction: spliced-embedded policy and probe-derived rejected figures
+
+Transcribed from `run3.txt` and `all4.txt` (21:45 snapshot; the byte-identity
+proof in §1 pins the snapshot every figure here comes from). This section
+settles which sum sizes the budget, records the spliced-embedded family's
+measured size, restates §9's rejected figures as probe output, and states the
+corrected projection-cache join coverage.
+
+**Record forms.** The store's 1,661 durable top-level `plugin:obsidian-mem`
+records are all `user/message`: no other record type carries a top-level
+plugin source, so no `agent/inbox/spliced` or `tool/result` echo can
+double-count one at the top level (this widens the earlier 40-session sample
+of 193 records to the whole store). The same notice can appear a second time
+in nested form, as an entry of an `agent/inbox/spliced` record's
+`data.inserted[]` list, carrying the notice's own message id, `source`, and
+content blocks. The store holds 1,685 such spliced-form notices in 222
+sessions, 805,446 charged tokens (`run3.txt` record-forms block). In a
+healthy session the two forms log the same injections twice: root
+`session-7f0c6550` has 26 durable notices and 26 spliced entries with an
+identical message-id intersection. Adding the spliced form to the durable sum
+would therefore double-count every injection.
+
+**What the running plugin charges.** `injectNotice`
+(`packages/events/src/toolkit.ts:199-206`) calls `agent.inject(...)` first and
+then returns the `approxTokens` block sum; the flows add that return value to
+the session counter immediately (`packages/events/src/turnStart.ts:183-193`:
+`injectedTokens += injectNotice(...)`, then
+`registry.addRecallTokens(sessionId, injectedTokens)`;
+`packages/events/src/sessions.ts:499-501`). The charge lands the moment the
+message is handed to the agent, whether or not any durable `user/message`
+record is ever persisted for it. The durable-only replay misses exactly the
+notices of a session that persisted none: `session-095eccb5-6007-409e-8164-dc71b5126f31`
+(2026-11-14 21:23) survives only as spliced records holding five notices,
+1,566 charged tokens, and the durable replay scores the cycle as
+zero-injection.
+
+**Policy (the written answer).** Charge every injection once, as the union of
+the durable and spliced forms keyed by message id (the printed
+"durable+spliced" family). That is the family matching what the running
+plugin charges at hand-off; the durable-only family (TASK-001's basis, the
+one that shipped 41,100) undercounts the spliced-only leftovers. The union's
+only additions over durable are those leftovers: notices that exist in no
+durable record.
+
+**Measured size.** In this repo's cwd, three completed-cycle trees carry
+spliced-only notices: `session-095eccb5` 1,566 (five notices, the cycle joins
+the population), root `session-46361e57` +370, root `session-f7c0dd83` +581,
+together +2,517 tokens; one cycle changes population. Store-wide
+(`all4.txt`): nine sessions carry spliced-only notices, nine completed-cycle
+trees grow by +7,194 tokens, and seven cycles newly join the memory-active
+population (`session-6e62bce9`, `session-aafd64fa`, `session-095eccb5`, and
+the four dream-lineage roots `dream-9932f5a6`, `dream-2215fb15`,
+`dream-49501858`, `dream-d2d46e0c`, each holding spliced-only notices).
+
+**The two families side by side (this repo's cwd, completed cycles,
+memory-active only).**
+
+| basis | n | sum | mean | mean x 1.25 | 3 sig figs | distance from 41,100 |
+| --- | --- | --- | --- | --- | --- | --- |
+| durable (TASK-001 basis; shipped 41,100) | 21 | 689,966 | 32,855.52 | 41,069.405 | 41,100 | - |
+| durable+spliced union (faithful charge) | 22 | 692,483 | 31,476.50 | 39,345.625 | 39,300 | -4.38% |
+
+The durable row re-derives unchanged from `run3.txt`, so the shipped integer
+stays transcribable from the current probe (printed as
+`superseded durable-only basis: n=21, mean 32,855.52 x 1.25 = 41,069.405 ->
+41,100`). The union row is the sizing basis: the rest of its ladder prints +50%
+at 47,200 (18.0% of a 262,144 window) and +100% at 63,000 (24.0%); store-wide
+the same policy gives n=43, mean 18,356.51, +25% line 22,900.
+
+**Does the shipped 41,100 move?** The faithful figure is 39,300, 4.38% below
+the shipped 41,100. That distance is far beyond a three-significant-figure
+rounding step (0.1% of the value), but small against the uncertainty this
+estimate carries: it is the mean of 22 completed cycles with a +25% buffer
+chosen by questionnaire, and the gated effect is only the suppression of
+fresh turn-start recall once the budget is spent. 41,100 is the conservative
+member of the pair; re-shipping 39,300 would tighten the gate by 1,800 tokens
+for no measured behavior change. The recorded recommendation is that 41,100
+stands; no shipped constant or value was edited by TASK-010. If the plan
+owner instead opts to re-ship the faithful figure, 39,300 is the transcribed
+integer and TASK-004 through TASK-006's reader surfaces move with it.
+
+**Rejected families, probe-derived.** Over the identical 22-cycle population
+(§9 carries the repo figures with join coverage roots 22/22, children
+209/209): store scope, 43 memory-active cycles, join coverage roots 43/43 and
+children 231/231, per-tree provider billing mean 33,883,411.53 (median
+16,180,447.0, p90 88,018,424, max 292,115,381) and per-tree context
+occupancy mean 482,066.14 (median 223,693.0, p90 1,280,624, max 2,465,737)
+(`all4.txt`).
+
+**Join coverage, stated honestly.** The projection cache holds 990 files for
+987 scanned logs. Filenames key each row by the session's own header id: 389
+files carry the full `session-` id, 22 carry a `dream-` id, 579 carry the
+bare UUID. Stripping the `session-` prefix on both sides of the join maps
+every one of the 987 logs to exactly one row; the remaining 3
+session-prefixed rows orphan no log. §10 as first written read "0 of 26
+roots" and "most root sessions carry no projection-cache row" from a
+one-sided version of this join; that coverage claim was a join artifact and
+is corrected in §10 and §9. Four repo root rows do carry zero billing: the
+four zero-injection cycles, of which `session-095eccb5` still reports 9,581
+`surfaceTokens`.

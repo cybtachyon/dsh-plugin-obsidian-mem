@@ -173,6 +173,38 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     }
   })
 
+  it('pins the churnWindowCommits rejection table, the 1 floor, and the kept default (TASK-008)', () => {
+    // Floor of the integer rule: 1 commit is the smallest accepted window,
+    // the mirror of the percent group's 1 boundary. A valid integer keeps
+    // its own resolved value, reports nothing, and is a known leaf.
+    const floor = validate({ git: { churnWindowCommits: 1 } })
+    expect(issuesOf(floor)).toEqual([])
+    expect((floor as { value: ResolvedObsidianMemConfig }).value.git.churnWindowCommits).toBe(1)
+    expect(unknownKeysOf(floor)).toEqual([])
+
+    // The full sub-1 rejection table: 0 (the value that silently disabled
+    // all churn before TASK-007), a negative window, and the fraction that
+    // used to trunc to 0. Each reports at the leaf and carries no resolved
+    // value, so a 0-commit window has nowhere to land.
+    for (const given of [0.5, 0, -3]) {
+      const failed = validate({ git: { churnWindowCommits: given } })
+      expect(paths(issuesOf(failed))).toEqual(['git.churnWindowCommits'])
+      expect('value' in failed).toBe(false)
+    }
+
+    // The kept default, other half of the reports-plus-keeps shape: a
+    // reporting leaf never drags the group off its defaults. The validator
+    // is all-or-nothing, so the surviving value is observable on the mount
+    // an author lands on once the bogus leaf is removed: the group
+    // resolves to the core defaults, and churnWindowCommits is never 0.
+    const kept = validate({ git: { enabled: true } })
+    expect((kept as { value: ResolvedObsidianMemConfig }).value.git).toStrictEqual({
+      enabled: true,
+      churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT,
+      churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS,
+    })
+  })
+
   it('keeps a mounted model.cacheDir string, including the "" default sentinel', () => {
     const custom = (validate({ model: { cacheDir: '/cache/models' } }) as { value: ResolvedObsidianMemConfig }).value
     expect(custom.model.cacheDir).toBe('/cache/models')

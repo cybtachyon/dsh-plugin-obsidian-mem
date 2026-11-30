@@ -76,7 +76,16 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
         dbPath: '',
         readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
       })
-      expect(config.llm).toEqual({ enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS })
+      // toStrictEqual, not toEqual: vitest's toEqual ignores a comparison
+      // value that is undefined, so a broken DEFAULT_LLM_TIMEOUT_MS binding
+      // would silently drop the timeoutMs check here.
+      expect(config.llm).toStrictEqual({
+        enabled: false,
+        baseUrl: '',
+        model: '',
+        apiKeyEnv: '',
+        timeoutMs: DEFAULT_LLM_TIMEOUT_MS,
+      })
       expect(config.dreaming.nearDuplicateThreshold).toBe(DREAM_NEAR_DUPLICATE_THRESHOLD)
       expect(config.dreaming.schedules).toEqual([])
       // The core churn constants are these config defaults (TASK-003/Q4).
@@ -121,8 +130,14 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
   })
 
   it('keeps a mounted llm.timeoutMs, the 1 ms floor included (no truncation rule)', () => {
-    const custom = (validate({ llm: { timeoutMs: 120_000 } }) as { value: ResolvedObsidianMemConfig }).value
+    const accepted = validate({ llm: { timeoutMs: 120_000 } })
+    const custom = (accepted as { value: ResolvedObsidianMemConfig }).value
     expect(custom.llm.timeoutMs).toBe(120_000)
+
+    // timeoutMs is a known leaf of the group. The known-leaf list is derived
+    // from the group's defaults table, and a drift there would park the leaf
+    // on UNKNOWN_CONFIG_KEYS while still validating clean.
+    expect(unknownKeysOf(accepted)).toEqual([])
 
     // The rule is positive INTEGER ms: unlike the budgets loop, 0.5 reports
     // (a truncated 0 would abort every chat request) instead of rounding.

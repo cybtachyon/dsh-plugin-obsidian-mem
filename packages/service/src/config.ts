@@ -53,6 +53,21 @@ export const DEFAULT_READINESS_TIMEOUT_MS = 600_000
  */
 export const DEFAULT_LLM_TIMEOUT_MS = 45_000
 
+/**
+ * DEFAULT_LLM_GROUP is the inert `llm` group: the pass off, nothing
+ * configured, the default timeout. It seeds the config defaults and the
+ * LlmRefiner's no-config constructor, so the inert shape has one home.
+ * Readers spread a copy; the shared object itself is never handed out.
+ */
+export const DEFAULT_LLM_GROUP: ResolvedLlmGroup = {
+  enabled: false,
+  baseUrl: '',
+  model: '',
+  // '' names no env var: the sentinel that keeps a default mount inert.
+  apiKeyEnv: '',
+  timeoutMs: DEFAULT_LLM_TIMEOUT_MS,
+}
+
 /** One card-managed dreaming trigger row (mirrors the DSH schedule shapes). */
 export interface DreamingSchedule {
   id: string
@@ -330,7 +345,7 @@ function defaults(): ObsidianMemResolvedConfig {
       readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
     },
     budgets: { ...DEFAULT_BUDGETS },
-    llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
+    llm: { ...DEFAULT_LLM_GROUP },
     dreaming: { schedules: [], model: '', nearDuplicateThreshold: DREAM_NEAR_DUPLICATE_THRESHOLD },
     // The core churn constants seed these config defaults only; consumers
     // read the resolved group (TASK-004+).

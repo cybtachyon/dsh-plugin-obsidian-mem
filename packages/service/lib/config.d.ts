@@ -24,6 +24,13 @@ export declare const DEFAULT_READINESS_TIMEOUT_MS = 600000;
  * aborted every call; 45 s clears the full-prompt tail.
  */
 export declare const DEFAULT_LLM_TIMEOUT_MS = 45000;
+/**
+ * DEFAULT_LLM_GROUP is the inert `llm` group: the pass off, nothing
+ * configured, the default timeout. It seeds the config defaults and the
+ * LlmRefiner's no-config constructor, so the inert shape has one home.
+ * Readers spread a copy; the shared object itself is never handed out.
+ */
+export declare const DEFAULT_LLM_GROUP: ResolvedLlmGroup;
 /** One card-managed dreaming trigger row (mirrors the DSH schedule shapes). */
 export interface DreamingSchedule {
     id: string;

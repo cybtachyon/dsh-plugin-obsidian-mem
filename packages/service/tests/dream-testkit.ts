@@ -16,7 +16,10 @@ export interface GatewayRecorder {
     sessionId: string
     agentOptions?: { provider?: string; model?: string }
     meta?: { cwd?: string }
-    setup?: (agentCtx: DreamAgentPromptScope) => void
+    // Widened to the mirror's awaitable setup (PLAN-dream-delegation
+    // TASK-004/005): the orchestrator hands create() an async setup, and
+    // specs awaiting the captured call must typecheck under the tests tier.
+    setup?: (agentCtx: DreamAgentPromptScope) => void | Promise<unknown>
   }>
   followups: unknown[]
   calls: string[]

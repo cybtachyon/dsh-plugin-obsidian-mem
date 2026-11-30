@@ -12,12 +12,14 @@
  * (PLAN-budget-rebaseline TASK-002), and the ok-path memory git commit
  * seam with its summary fold plus the launch-text git roots block
  * (PLAN-git-versioning TASK-006), and the launch prompt-isolation setup
- * handed to create (PLAN-dream-isolation TASK-002), and the dream-log
+ * handed to create (PLAN-dream-isolation TASK-002), the dream-log
  * operations with their read-before-write guard plus the service.dream()
- * routing (PLAN-dream-log-ops TASK-004). Everything external is a fake:
+ * routing (PLAN-dream-log-ops TASK-004), and the delegation preset launch
+ * with its memoized register and composed setup mount (PLAN-dream-delegation
+ * TASK-005). Everything external is a fake:
  * ServiceFs in memory, inventories as data, a fake agents gateway (whose
  * agent double answers ownEvents with a scripted transcript), a fake host
- * default-model route, faked vectors.
+ * default-model route, a fake agentPresets registry, faked vectors.
  */
 
 import { describe, expect, it } from 'vitest'
@@ -25,9 +27,9 @@ import type { Context } from '@deepseek-ai/cordis'
 
 import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, GLOBAL_MEMORY_FILE_DEFAULT, NOTE_TIMELINE_BYTES } from '../../core/lib/index.js'
 import type { NoteMeta } from '../../core/lib/index.js'
-import { DEFAULT_DREAM_PROMPT, DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError, DreamOrchestrator, dreamPromptIsolationSetup, renderPromptTunables } from '../src/dream.ts'
+import { DEFAULT_DREAM_PROMPT, DREAM_AGENT_PRESET_ID, DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError, DreamOrchestrator, dreamPromptIsolationSetup, renderPromptTunables } from '../src/dream.ts'
 import type { DreamDeps, DreamVectorTarget } from '../src/dream.ts'
-import type { DreamAgentPromptScope, DreamAgentsGateway } from '../src/dream-gateways.ts'
+import type { DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway } from '../src/dream-gateways.ts'
 import { createdEntry, failedTurnError, fakeGateway, turnEndRecord } from './dream-testkit.ts'
 import type { AuditedNote, AuditFs, VaultInventory } from '../src/audit.ts'
 import type { ObsidianMemConfig, ResolvedObsidianMemConfig } from '../src/config.ts'
@@ -208,6 +210,8 @@ interface DepsOptions {
   config?: ResolvedObsidianMemConfig
   globalIndex?: { budgetTokens: number; usedTokens: number; remainingTokens: number; overBudget?: boolean }
   gateway?: DreamAgentsGateway | null
+  /** Preset seam thunk; the key's absence mirrors the DreamDeps optional seam. */
+  agentPresetsGateway?: () => DreamAgentPresetsGateway | undefined
   defaultAgentOptions?: () => { provider?: string; model?: string } | undefined
   vectors?: (targets: readonly DreamVectorTarget[]) => Promise<Map<string, number[]>>
   commitMemory?: (message: string) => Promise<Array<{ vault: string; hash: string | null }>>
@@ -228,6 +232,11 @@ function deps(fixture: DepsOptions): DreamDeps {
       return { ...globalIndex, overBudget: globalIndex.overBudget ?? globalIndex.usedTokens > globalIndex.budgetTokens }
     },
     agentsGateway: () => fixture.gateway ?? undefined,
+    // exactOptionalPropertyTypes: the seam is present only when the fixture
+    // passes a thunk; absent means the key never reaches DreamDeps.
+    ...(fixture.agentPresetsGateway === undefined
+      ? {}
+      : { agentPresetsGateway: fixture.agentPresetsGateway }),
     defaultAgentOptions: fixture.defaultAgentOptions ?? (() => ({ provider: 'acme', model: 'm-1' })),
     noteVectors: fixture.vectors ?? (async () => new Map<string, number[]>()),
     commitMemory: fixture.commitMemory ?? (async () => []),
@@ -760,6 +769,326 @@ describe('run: dream prompt isolation setup', () => {
     expect(() => setup({})).not.toThrow()
     expect(() => setup({ systemPrompt: {} } as never)).not.toThrow()
     expect(() => setup({ systemPrompt: { section: undefined as never } })).not.toThrow()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Delegation-preset fakes (PLAN-dream-delegation TASK-005). The presets
+// recorder mirrors the DreamAgentPresetsGateway seam: register records the
+// definition and resolves an async disposer; register and mount fail on
+// demand; mount can gate on an external promise so a spec can prove the
+// captured setup awaits it. A shared order array names the lifecycle order
+// (register, then the isolation section, then mount).
+
+interface PresetsRecorder {
+  gateway: DreamAgentPresetsGateway
+  /** The definitions register received, in call order. */
+  registered: DreamAgentPresetDefinition[]
+  /** The (agentCtx, id) pairs mount received, in call order. */
+  mounted: Array<{ agentCtx: DreamAgentPromptScope; id: string }>
+  gatewayCalls: string[]
+}
+
+function fakePresets(options: {
+  /** When set, register throws it synchronously (not through a rejection). */
+  registerThrows?: Error
+  /** When set, register answers with this rejection. */
+  registerRejects?: Error
+  /** When set, mount rejects with it. */
+  mountRejects?: Error
+  /** When set, mount awaits it before settling (the setup-await probe). */
+  mountGate?: Promise<unknown>
+  /** Shared order log; 'register' and 'mount' push into it when present. */
+  order?: string[]
+} = {}): PresetsRecorder {
+  const recorder: PresetsRecorder = {
+    gateway: null as never,
+    registered: [],
+    mounted: [],
+    gatewayCalls: [],
+  }
+  recorder.gateway = {
+    register(definition: DreamAgentPresetDefinition): Promise<() => unknown> {
+      recorder.registered.push(definition)
+      recorder.gatewayCalls.push('register')
+      options.order?.push('register')
+      if (options.registerThrows !== undefined) {
+        throw options.registerThrows
+      }
+      if (options.registerRejects !== undefined) {
+        return Promise.reject(options.registerRejects)
+      }
+      return Promise.resolve(async () => undefined)
+    },
+    async mount(agentCtx: DreamAgentPromptScope, id: string): Promise<unknown> {
+      recorder.mounted.push({ agentCtx, id })
+      recorder.gatewayCalls.push('mount')
+      options.order?.push('mount')
+      if (options.mountGate !== undefined) {
+        await options.mountGate
+      }
+      if (options.mountRejects !== undefined) {
+        throw options.mountRejects
+      }
+      return undefined
+    },
+  }
+  return recorder
+}
+
+// FakeAgentScope builds the agent-context double the captured setup runs
+// against: it records the isolation section and suppressions and pushes
+// into the shared order, mirroring the isolation block's inline doubles.
+function fakeAgentScope(order?: string[]): {
+  scope: DreamAgentPromptScope
+  sections: unknown[]
+  suppressions: string[]
+} {
+  const sections: unknown[] = []
+  const suppressions: string[] = []
+  const scope: DreamAgentPromptScope = {
+    systemPrompt: {
+      section: (sectionOptions) => {
+        order?.push('section')
+        sections.push(sectionOptions)
+        return undefined
+      },
+      suppressRuntimeContext: () => {
+        order?.push('suppress')
+        suppressions.push('suppressed')
+        return undefined
+      },
+    },
+  }
+  return { scope, sections, suppressions }
+}
+
+// PLAN-dream-delegation TASK-005: the composed delegation-preset launch
+// (TASK-003's memoized register + TASK-004's setup mount), driven through
+// startRun().done with the captured create() setup invoked per test, the
+// isolation block's established idiom. The absent-seam paths are SILENT
+// (TASK-003 finding 1 adjudication: a per-run line on hosts without the
+// registry is noise); failed register and failed mount each log exactly
+// one describeError reason and still launch the run (Q3: delegation is an
+// upgrade, never a launch precondition).
+describe('run: delegation preset launch', () => {
+  it('launches preset-free and silent when deps carry no agentPresetsGateway', async () => {
+    const recorder = fakeGateway()
+    const logs: string[] = []
+    const summary = await new DreamOrchestrator(deps({ gateway: recorder.gateway, logs })).startRun().done
+    expect(summary.ok).toBe(true)
+    expect(recorder.created).toHaveLength(1)
+    const setup = recorder.created[0]?.setup as (agentCtx: DreamAgentPromptScope) => Promise<unknown>
+    const { scope, sections, suppressions } = fakeAgentScope()
+    await setup(scope)
+    // Isolation runs unchanged; with no gateway the composed setup returns
+    // after that half, so no mount is possible.
+    expect(sections).toHaveLength(1)
+    expect(suppressions).toEqual(['suppressed'])
+    // The silence pin: the ok-path done line is the whole log; no line
+    // names the preset.
+    expect(logs).toEqual([expect.stringContaining('done')])
+  })
+
+  it('launches preset-free and silent when the seam answers undefined, and the memo stops re-consulting it', async () => {
+    const recorder = fakeGateway()
+    const logs: string[] = []
+    let consults = 0
+    // The seam thunk exists (service.ts wires the cast) but the host service
+    // is unmounted, so every answer is undefined.
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      logs,
+      agentPresetsGateway: () => {
+        consults += 1
+        return undefined
+      },
+    }))
+    await orchestrator.startRun().done
+    await orchestrator.startRun().done
+    expect(recorder.created).toHaveLength(2)
+    // Parked 'unavailable': the second run answers the memo without touching
+    // the seam, so register is never called across any number of launches.
+    expect(consults).toBe(1)
+    const setup = recorder.created[0]?.setup as (agentCtx: DreamAgentPromptScope) => Promise<unknown>
+    const { scope, sections } = fakeAgentScope()
+    await setup(scope)
+    expect(sections).toHaveLength(1)
+    // The silence pin across both runs: two done lines, nothing preset.
+    expect(logs).toEqual([expect.stringContaining('done'), expect.stringContaining('done')])
+  })
+
+  it('registers the dreaming preset once across two runs, the received definition pinned verbatim', async () => {
+    const recorder = fakeGateway()
+    const presets = fakePresets()
+    const logs: string[] = []
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      logs,
+      agentPresetsGateway: () => presets.gateway,
+    }))
+    await orchestrator.startRun().done
+    await orchestrator.startRun().done
+    expect(recorder.created).toHaveLength(2)
+    // Memoized: exactly one register attempt per orchestrator instance.
+    expect(presets.gatewayCalls).toEqual(['register'])
+    expect(logs.filter((entry) => entry.includes('delegation'))).toEqual([])
+    // The second-voice verbatim pin of what register received: the id, the
+    // display fields, and the three delegation rows with their package-name
+    // strings and spawn config. Exact structural equality is also what
+    // rules out modelSelectionSettings and any other unrequested member.
+    expect(presets.registered).toEqual([{
+      id: 'obsidian-mem-dream',
+      name: 'Obsidian Mem: dreaming',
+      description: 'Delegation-only preset for Obsidian Mem dreaming agents: the subagent, send_message, interrupt_agent, and list_agents tools, and nothing else.',
+      order: 100,
+      plugins: [
+        { id: 'tool-subagent-control', name: '@deepseek-ai/dsh-tool-subagent-control' },
+        { id: 'tool-subagent-list-agents', name: '@deepseek-ai/dsh-tool-subagent-control/list-agents' },
+        { id: 'tool-subagent', name: '@deepseek-ai/dsh-tool-subagent', config: { provider: 'spawn', toolName: 'subagent' } },
+      ],
+    }])
+  })
+
+  it('mounts through the launch setup after isolation with (agentCtx, preset id), and awaits it', async () => {
+    const recorder = fakeGateway()
+    const order: string[] = []
+    let releaseGate: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve
+    })
+    const presets = fakePresets({ order, mountGate: gate })
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      agentPresetsGateway: () => presets.gateway,
+    }))
+    await orchestrator.startRun().done
+    // Registration landed at launch, before any setup call.
+    expect(order).toEqual(['register'])
+    const setup = recorder.created[0]?.setup as (agentCtx: DreamAgentPromptScope) => Promise<unknown>
+    const { scope, sections } = fakeAgentScope(order)
+    const settled: string[] = []
+    const setupPromise = setup(scope).then(() => {
+      settled.push('setup')
+    })
+    // The captured call parks on the gated mount: it never settles before
+    // the gate opens, so setup genuinely awaits the mount, and the
+    // isolation section composed first.
+    await Promise.resolve()
+    expect(settled).toEqual([])
+    expect(order).toEqual(['register', 'section', 'suppress', 'mount'])
+    releaseGate()
+    await setupPromise
+    expect(settled).toEqual(['setup'])
+    expect(sections).toHaveLength(1)
+    // Exact mount arguments: the same agent-context object, plus the
+    // imported preset id constant.
+    expect(presets.mounted).toHaveLength(1)
+    expect(presets.mounted[0]?.id).toBe(DREAM_AGENT_PRESET_ID)
+    expect(presets.mounted[0]?.agentCtx).toBe(scope)
+  })
+
+  it('binds the mount through the same gateway record that accepted the registration', async () => {
+    const recorder = fakeGateway()
+    const accepted = fakePresets()
+    const substitute = fakePresets()
+    let seamAnswer = accepted.gateway
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      agentPresetsGateway: () => seamAnswer,
+    }))
+    await orchestrator.startRun().done
+    // A later seam answer naming a different registry record must not
+    // redirect anything: the memo holds the gateway that accepted the
+    // registration.
+    seamAnswer = substitute.gateway
+    await orchestrator.startRun().done
+    expect(accepted.registered).toHaveLength(1)
+    expect(substitute.registered).toEqual([])
+    for (const entry of recorder.created) {
+      const setup = entry.setup as (agentCtx: DreamAgentPromptScope) => Promise<unknown>
+      await setup(fakeAgentScope().scope)
+    }
+    // Both runs' setups mount through the accepted registry only.
+    expect(accepted.mounted).toHaveLength(2)
+    expect(substitute.mounted).toEqual([])
+  })
+
+  it('launches preset-free with one logged reason when register rejects, and the second run does not retry', async () => {
+    const recorder = fakeGateway()
+    const presets = fakePresets({ registerRejects: new Error('preset registry offline') })
+    const logs: string[] = []
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      logs,
+      agentPresetsGateway: () => presets.gateway,
+    }))
+    const first = await orchestrator.startRun().done
+    const second = await orchestrator.startRun().done
+    expect(first.ok).toBe(true)
+    expect(second.ok).toBe(true)
+    expect(recorder.created).toHaveLength(2)
+    // Memoized 'unavailable': one register attempt total; mount never
+    // attempted on any run.
+    expect(presets.gatewayCalls).toEqual(['register'])
+    expect(presets.mounted).toEqual([])
+    // Exactly one preset line for both runs, naming the reason verbatim.
+    expect(logs.filter((entry) => entry.includes('delegation'))).toEqual([
+      'dream delegation preset registration failed: preset registry offline',
+    ])
+    // The launch setup stays isolation-only.
+    const setup = recorder.created[0]?.setup as (agentCtx: DreamAgentPromptScope) => Promise<unknown>
+    const { scope, sections } = fakeAgentScope()
+    await setup(scope)
+    expect(sections).toHaveLength(1)
+  })
+
+  it('treats a synchronously throwing register like a rejection: one reason line, preset-free launch', async () => {
+    const recorder = fakeGateway()
+    const presets = fakePresets({ registerThrows: new Error('registry exploded') })
+    const logs: string[] = []
+    const summary = await new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      logs,
+      agentPresetsGateway: () => presets.gateway,
+    })).startRun().done
+    expect(summary.ok).toBe(true)
+    expect(recorder.created).toHaveLength(1)
+    expect(presets.gatewayCalls).toEqual(['register'])
+    expect(presets.mounted).toEqual([])
+    expect(logs.filter((entry) => entry.includes('delegation'))).toEqual([
+      'dream delegation preset registration failed: registry exploded',
+    ])
+  })
+
+  it('logs one reason for a mount rejecting inside setup and never reaches the run summary', async () => {
+    const recorder = fakeGateway()
+    const presets = fakePresets({ mountRejects: new Error('mount refused') })
+    const logs: string[] = []
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      logs,
+      agentPresetsGateway: () => presets.gateway,
+    }))
+    const handle = orchestrator.startRun()
+    const summary = await handle.done
+    // The host runs the captured setup inside create; the rejecting mount
+    // must not reject the setup call.
+    const setup = recorder.created[0]?.setup as (agentCtx: DreamAgentPromptScope) => Promise<unknown>
+    const { scope, sections } = fakeAgentScope()
+    await expect(setup(scope)).resolves.toBeUndefined()
+    expect(sections).toHaveLength(1)
+    expect(presets.mounted).toHaveLength(1)
+    // The run outcome is untouched: ok, no error, no failure log line.
+    expect(summary.ok).toBe(true)
+    expect(summary.error).toBeNull()
+    expect(orchestrator.lastSummary?.ok).toBe(true)
+    expect(orchestrator.lastSummary?.error).toBeNull()
+    expect(logs.filter((entry) => entry.includes('delegation'))).toEqual([
+      'dream delegation preset mount failed: mount refused',
+    ])
+    expect(logs.filter((entry) => entry.includes(`dream ${handle.id} failed`))).toEqual([])
+    expect(logs).toHaveLength(2)
   })
 })
 

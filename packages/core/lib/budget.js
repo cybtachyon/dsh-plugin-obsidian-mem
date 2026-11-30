@@ -1,22 +1,29 @@
 /**
- * Global memory budget gate and remedy fragments shared by every surface
- * that reports a spent global recall budget (TASK-008 refactor review,
- * PLAN-budget-reminder Q-WORDING-SCOPE). The predicate is the ONE "strictly
- * over" comparison: the turn-start suppression gate, the turn-end budget
- * section, the service's `globalMemoryIndex`, and the audit budget report
- * all read it. The fragments carry the lighter half of the two-part remedy
- * (manual compaction of the global notes, gated on the user's approval) so
- * the audit remediation, the dream plan text, and the two tool renderers
- * compose the same instruction verbatim; each surface keeps its own opener
+ * Budget gate and remedy fragments shared by every surface that reports a
+ * spent memory budget (TASK-008 refactor review, PLAN-budget-reminder
+ * Q-WORDING-SCOPE). The predicate is the ONE "strictly over" comparison,
+ * read by both halves of the PLAN-budget-split. Budget A
+ * (`budgets.recallSpendTokens`) is the spend cap over all four injection
+ * paths (turn-start, Read-tool intercept, Think-stream intercept, pinned
+ * GLOBAL.md) on the summed live counters; it is enforced: over the cap a
+ * path stops pasting, trimming to what still fits. Budget B
+ * (`budgets.globalMemoryTokens`) is the turn-start channel over one
+ * development cycle; it is report-only: firing it never removes memory
+ * from a session, it only raises the compaction recommendation. The
+ * fragments carry the lighter half of the two-part remedy (manual
+ * compaction of the global notes, gated on the user's approval) and attach
+ * to Budget B surfaces only: the audit's `budget.over` line, the dream
+ * plan text, and the two tool renderers. Each surface keeps its own opener
  * and its own naming of the heavier alternative (`memory_dream` versus
  * executing the presented plan), which is deliberate per-surface phrasing.
  * @module dsh-plugin-obsidian-mem/core/budget
  */
 /**
- * IsOverGlobalBudget answers whether summed recall usage has run strictly
- * past the configured budget: usage exactly at the cap is not over (the
- * flip happens at cap + 1). Every over-budget decision reads this one
- * comparison.
+ * IsOverGlobalBudget answers whether summed usage has run strictly past a
+ * configured budget: usage exactly at the cap is not over (the flip
+ * happens at cap + 1). Both budgets read this one comparison, enforced
+ * Budget A on the injection paths and report-only Budget B on the report
+ * surfaces; the name predates the split and the body covers both.
  */
 export function isOverGlobalBudget(usedTokens, budgetTokens) {
     return usedTokens > budgetTokens;

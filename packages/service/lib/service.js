@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync
 import { homedir as osHomedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { classifyPath, contentHash, datedCommitMessage, dbStateDir, ensureKnownScope, ensureLinkForm, ensureWhyAndHow, firstSharedVault, formatLocalDate, globalFilePath, isArchived, isNamedScope, isOverGlobalBudget, isReservedNonIndexed, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, } from '../../core/lib/index.js';
+import { AUDIT_NOTE_READ_CAP_BYTES, classifyPath, contentHash, datedCommitMessage, dbStateDir, ensureKnownScope, ensureLinkForm, ensureWhyAndHow, firstSharedVault, formatLocalDate, globalFilePath, isArchived, isNamedScope, isOverGlobalBudget, isReservedNonIndexed, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
@@ -63,8 +63,11 @@ export const TEARDOWN_FLUSH_TIMEOUT_MS = 60_000;
 // type-scope advisory. The indexer state keeps no types, so this walks the
 // note tree through the service's read-only AuditFs with the indexer's skip
 // gates (dot dirs, reserved names) and the shared per-vault file cap.
-// Archived notes are excluded on purpose (63e7b0c): a retired note's legacy
-// type must not legitimize a new write. A malformed or vanished file is
+// A note past AUDIT_NOTE_READ_CAP_BYTES is skipped without being opened,
+// mirroring the audit's read cap: this walk reads the same
+// attacker-influenceable store the doctor flags such notes for. Archived
+// notes are excluded on purpose (63e7b0c): a retired note's legacy type
+// must not legitimize a new write. A malformed or vanished file is
 // skipped; the advisory never fails a write.
 function liveNoteTypes(vaultRoot, fs) {
     const types = [];
@@ -84,7 +87,11 @@ function liveNoteTypes(vaultRoot, fs) {
                 continue;
             }
             budget -= 1;
-            const text = fs.readFile(join(dir, entry.name));
+            const abs = join(dir, entry.name);
+            if ((fs.stat(abs)?.sizeBytes ?? 0) > AUDIT_NOTE_READ_CAP_BYTES) {
+                continue;
+            }
+            const text = fs.readFile(abs);
             if (text === null) {
                 continue;
             }

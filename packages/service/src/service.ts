@@ -45,6 +45,7 @@ import type { Context, Plugin } from '@deepseek-ai/cordis'
 import type { MilvusClient } from '@zilliz/milvus2-sdk-node'
 
 import {
+  AUDIT_NOTE_READ_CAP_BYTES,
   classifyPath,
   contentHash,
   datedCommitMessage,
@@ -211,8 +212,11 @@ export interface ObsidianMemWriteResult {
 // type-scope advisory. The indexer state keeps no types, so this walks the
 // note tree through the service's read-only AuditFs with the indexer's skip
 // gates (dot dirs, reserved names) and the shared per-vault file cap.
-// Archived notes are excluded on purpose (63e7b0c): a retired note's legacy
-// type must not legitimize a new write. A malformed or vanished file is
+// A note past AUDIT_NOTE_READ_CAP_BYTES is skipped without being opened,
+// mirroring the audit's read cap: this walk reads the same
+// attacker-influenceable store the doctor flags such notes for. Archived
+// notes are excluded on purpose (63e7b0c): a retired note's legacy type
+// must not legitimize a new write. A malformed or vanished file is
 // skipped; the advisory never fails a write.
 function liveNoteTypes(vaultRoot: string, fs: AuditFs): string[] {
   const types: string[] = []
@@ -232,7 +236,11 @@ function liveNoteTypes(vaultRoot: string, fs: AuditFs): string[] {
         continue
       }
       budget -= 1
-      const text = fs.readFile(join(dir, entry.name))
+      const abs = join(dir, entry.name)
+      if ((fs.stat(abs)?.sizeBytes ?? 0) > AUDIT_NOTE_READ_CAP_BYTES) {
+        continue
+      }
+      const text = fs.readFile(abs)
       if (text === null) {
         continue
       }

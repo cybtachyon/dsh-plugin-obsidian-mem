@@ -6,6 +6,7 @@ import type { Mock } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 
 import {
+  AUDIT_NOTE_READ_CAP_BYTES,
   DREAM_NEAR_DUPLICATE_THRESHOLD,
   DEFAULT_CHURN_THRESHOLD_PERCENT,
   DEFAULT_CHURN_WINDOW_COMMITS,
@@ -1335,6 +1336,35 @@ describe('applyWrite warnings channel', () => {
     expect(result.created).toBe(true)
     expect(result.warnings).toHaveLength(1)
     expect(result.warnings[0]).toContain('no live note in this vault carries a project slug yet')
+  })
+
+  it('skips a note past the audit note read cap instead of opening it', async () => {
+    // Both planted notes carry a slug type the write could inherit; the
+    // known-types scan must stat-skip the oversized one (mapAuditFs sizes
+    // by content length) exactly like the audit never opens it, while a
+    // note AT the cap stays in scope (the audit's strict-> comparison).
+    const huge = `${typedNote('huge.md', 'huge-project')}\n${'x'.repeat(AUDIT_NOTE_READ_CAP_BYTES)}`
+    const atCapBase = typedNote('atcap.md', 'atcap-project')
+    const atCap = `${atCapBase}${'y'.repeat(AUDIT_NOTE_READ_CAP_BYTES - atCapBase.length)}`
+    const seeded = new Map<string, string>([
+      [join(DEFAULT_VAULT, 'huge.md'), huge],
+      [join(DEFAULT_VAULT, 'atcap.md'), atCap],
+    ])
+    const h = harness({ auditFs: mapAuditFs(seeded) })
+    await h.service.ensureMemoryAccess()
+    const hugeWrite = await h.service.applyWrite(
+      join(DEFAULT_VAULT, 'ok-1.md'), testMeta({ type: 'huge-project' }), CLEAN_BODY,
+    )
+    // The oversized file contributes no type: the advisory rejects its
+    // slug while naming the at-cap note's slug as the vault's only live one.
+    expect(hugeWrite.created).toBe(true)
+    expect(hugeWrite.warnings).toHaveLength(1)
+    expect(hugeWrite.warnings[0]).toContain('type "huge-project"')
+    expect(hugeWrite.warnings[0]).toContain('"atcap-project"')
+    const atCapWrite = await h.service.applyWrite(
+      join(DEFAULT_VAULT, 'ok-2.md'), testMeta({ type: 'atcap-project' }), CLEAN_BODY,
+    )
+    expect(atCapWrite.warnings).toEqual([])
   })
 })
 

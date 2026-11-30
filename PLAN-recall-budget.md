@@ -19,9 +19,11 @@ intent at the new scale.
   carrying its header (`cwd`, `delegationDepth`, `parentSession`) and every
   recall message the plugin injected. The projection cache under
   `~/.dsh/storages/session_projcache/sessions/*.json` holds provider-reported
-  token totals, but only for about 60% of the logs and for almost no depth-0
-  root in this repo, so it cannot carry the sizing family; it is read for the
-  rejected families only.
+  token totals and covers every log once ids are matched prefix-tolerantly
+  (TASK-010 measured 987 of 987; an earlier one-sided join made it look like
+  60%), but it is read for the rejected families only: provider billing counts
+  every context re-send and occupancy counts the whole surface, so neither is
+  the governed quantity no matter how complete the join is.
 
 ## Verification guidelines
 
@@ -78,12 +80,26 @@ intent at the new scale.
 4. **Rounding**: 3 significant figures.
 5. **Wording**: yes, correct the "per-session" drift in the constant comment
    and the README row in this plan.
+6. **Charge policy, settled by TASK-010 (613aca0)**: the plugin charges every
+   `injectNotice` at hand-off (`toolkit.ts:199-206` then
+   `turnStart.ts:183-193`), whether or not a durable `user/message` ever lands,
+   and the durable form plus the `agent/inbox/spliced` `data.inserted[]` form
+   share one message id, so they are one injection logged twice. The faithful
+   family is therefore the message-id union, charged once. TASK-001 scored the
+   durable form only, which dropped the notices that never landed.
 
-**Resulting default**: `689,966 / 21 = 32,855.52` injected tokens per
-memory-active completed development cycle, `× 1.25 = 41,069.405`, rounded to 3
-significant figures = **41,100** tokens (15.7% of the 262,144 context window;
-the outgoing 1,500 was 0.57%). The conservative alternative computed from every
-completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
+**Resulting default, corrected by TASK-010**: the faithful union basis is
+`692,483 / 22 = 31,476.50` injected tokens per memory-active completed
+development cycle, `× 1.25 = 39,345.625`, rounded to 3 significant figures =
+**39,300** tokens (15.0% of the 262,144 context window; the outgoing 1,500 was
+0.57%). The value shipped first, 41,100, came from the durable-only basis
+`689,966 / 21 = 32,855.52` and is superseded: keeping it would leave a shipped
+constant that no longer derives from the recorded basis, which is the drift this
+plan exists to remove. The 4.4% distance is inside the estimator's own
+uncertainty, so re-shipping the lower faithful figure carries no behavioral
+risk. TASK-012 moves the value across the mirrors. The conservative alternative
+computed from every completed cycle including the starved ones,
+`27,598.64 × 1.25`, rounds to
 34,500 and is recorded but not shipped.
 
 ## Micro-tasks
@@ -101,6 +117,7 @@ completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
  - [x] [TASK-004-repin-core-spec](docs/PLAN-recall-budget-TASK-004-repin-core-spec.md)
  - [x] [TASK-005-sync-readme-knob](docs/PLAN-recall-budget-TASK-005-sync-readme-knob.md)
  - [ ] [TASK-006-sync-test-fixtures](docs/PLAN-recall-budget-TASK-006-sync-test-fixtures.md)
+ - [ ] [TASK-012-reship-faithful-basis](docs/PLAN-recall-budget-TASK-012-reship-faithful-basis.md)
 
 ### Phase 3 — Review and gates
 

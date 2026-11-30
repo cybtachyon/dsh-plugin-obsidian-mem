@@ -461,16 +461,18 @@ export const BUDGET_CYCLE_RESET = 'a new root session starts a fresh cycle and a
 export function budgetCycleUsage(usedTokens, budgetTokens) {
     return `${String(usedTokens)} of ${String(budgetTokens)} tokens injected by turn start ${BUDGET_CYCLE_WINDOW}; ${BUDGET_CYCLE_RESET}`;
 }
-// The budget.over instruction: the same two-part remedy the turn-end
-// reminder carries (PLAN-budget-reminder Q-WORDING-SCOPE), composed from
-// the shared core fragments. The lighter part names the notes to compact
-// by hand, least-read first, a manual pass that waits on the user's
-// approval; the heavier suggestion is memory_dream for the whole store.
-// Compactable files stay protected-dropped from the named list; when only
-// protected files remain compaction cannot help and only hand-tightening
-// the named files can (TASK-015). The framing names no window: the
-// `budget.over` detail already carries the Budget B cycle through
-// budgetCycleUsage, so restating it here only repeats the finding.
+// The budget.over instruction: the two-part remedy composed from the
+// shared core fragments. Budget B report surfaces carry it now; the
+// turn-end reminder that once shared the shape is gone since 98e8e9b
+// (PLAN-budget-reminder Q-WORDING-SCOPE). The lighter part names the
+// notes to compact by hand, least-read first, a manual pass that waits
+// on the user's approval; the heavier suggestion is memory_dream for
+// the whole store. Compactable files stay protected-dropped from the
+// named list; when only protected files remain compaction cannot help
+// and only hand-tightening the named files can (TASK-015). The framing
+// names no window: the `budget.over` detail already carries the Budget
+// B cycle through budgetCycleUsage, so restating it here only repeats
+// the finding.
 function budgetOverRemediation(budget, limit) {
     if (budgetProtectedOnly(budget)) {
         return `compaction cannot help: every live global note is a vault global file the dreaming pass never compacts; with the user's approval, manually tighten ${pathList(budget.globalNotePaths, limit)} to reclaim budget`;

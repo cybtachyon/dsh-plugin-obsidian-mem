@@ -9,10 +9,13 @@ HEAD, recording every exit code and headline number in the commit message:
 - `pnpm lint` (eslint ., run isolated).
 - NodeNext grep:
   `grep -rn "from '\.\{1,2\}/[^']*\.tsx\?'" packages/*/src` prints nothing.
-- Host-boundary grep prints nothing:
-  `grep -rn "@deepseek-ai/dsh-agent-preset\|@deepseek-ai/dsh-tool-subagent" packages/*/src`
-  matches only the string literals inside the preset definition (no import
-  statements; verify by reading the matches).
+- Host-boundary grep (import-anchored, adjudicated wording per TASK-004
+  finding 1): `grep -rn "import .*@deepseek-ai/dsh" packages/*/src` prints
+  nothing. Additionally read the bare-name matches of
+  `grep -rn "@deepseek-ai/dsh-agent-preset\|@deepseek-ai/dsh-tool-subagent" packages/*/src`:
+  exactly the three preset-definition string literals (dream.ts) and the
+  one doc-comment citation (dream-gateways.ts), nothing else, no imports.
+  Note `@deepseek-ai/cordis` type imports legitimately pre-exist repo-wide.
 - `prek run --files` green over all paths touched by the plan range
   (`git diff --name-only <blueprint-commit>^..HEAD`).
 - Docs check-off: every prior box `[x]`, this file's box `[x]`, and the plan

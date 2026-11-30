@@ -13,7 +13,7 @@
 import { Buffer } from 'node:buffer'
 import type { IncomingLike, OutgoingLike, ScheduleGateway, WebServerRoute } from '../src/host.ts'
 import { ROUTES } from '../src/index.ts'
-import { GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
+import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
 import type { CardEditablePartial, CardSettingsPatch, CardSettingsView, GlobalMemoryIndex, ObsidianMemStatus, RouteService, VaultEntry } from '../../service/lib/index.js'
 import type { AuditReport, AuditRequest } from '../../service/lib/audit.js'
 import type { DreamEngineResult, DreamRequest, DreamRunSummary } from '../../service/lib/dream.js'
@@ -255,7 +255,7 @@ export function baseCardSettings(): CardSettingsView {
       milvus: { dbPath: '/home/u/.dsh/obsidian-mem-db' },
       budgets: { ...BASE_BUDGETS },
       llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: 45_000 },
-      git: { enabled: false, churnThresholdPercent: 50, churnWindowCommits: 40 },
+      git: { enabled: false, churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT, churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS },
     },
     overrides: {},
     restartPending: [],

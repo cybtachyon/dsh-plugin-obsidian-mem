@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 
-import { dbDir, dbStateDir, modelCacheDir, stateDir } from '../../core/lib/index.js'
+import { DEFAULT_CHURN_THRESHOLD_PERCENT, dbDir, dbStateDir, modelCacheDir, stateDir } from '../../core/lib/index.js'
 import {
   CARD_SETTINGS_KEYS,
   resolveServiceConfig,
@@ -245,7 +245,7 @@ describe('updateCardSettings (TASK-003)', () => {
     })
     expect(view.settings.git).toEqual({
       enabled: false,
-      churnThresholdPercent: 50,
+      churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT,
       churnWindowCommits: 20,
     })
     expect(view.overrides).toEqual({ git: { enabled: false, churnWindowCommits: 20 } })

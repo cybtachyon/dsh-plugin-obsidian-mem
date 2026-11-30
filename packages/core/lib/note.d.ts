@@ -2,8 +2,8 @@
  * Models the memory-note Markdown format: NoteMeta frontmatter fields,
  * tolerant parsing, stable-order serialization, meta validation split into
  * errors versus warnings, title-to-filename slugs, archive detection, the
- * Why:/How to apply: body discipline warnings, and the project-slug scope
- * advisory.
+ * Why:/How to apply: body discipline warnings, the project-slug scope
+ * advisory, and the [[wikilink]] form advisory.
  *
  * Pure text transforms over gray-matter; no fs, no env, no @deepseek-ai
  * imports. Notes are files only through their callers.
@@ -42,6 +42,9 @@ export interface NoteMeta {
 }
 /** Soft ceiling for index_description; longer text warns, never errors. */
 export declare const MAX_INDEX_DESCRIPTION_CHARS = 120;
+/** How many wikilink targets ensureLinkForm names in its one warning;
+ * the rest are counted as "and N more". */
+export declare const MAX_LINK_TARGETS_NAMED = 5;
 /** The outcome of validating note meta; empty arrays mean valid. */
 export interface MetaValidation {
     errors: string[];
@@ -111,6 +114,18 @@ export declare function ensureWhyAndHow(body: string): string[];
  * new write.
  */
 export declare function ensureKnownScope(type: string, knownTypes: Iterable<string>): string[];
+/**
+ * ensureLinkForm returns one advisory warning naming the count and the
+ * first MAX_LINK_TARGETS_NAMED targets when the body contains `[[...]]`
+ * wikilinks. Soft warning for memory_write: the write still lands. One
+ * warning per write, not per link, to keep the advisory channel quiet. The
+ * division of labor is the point: memory_write checks links for FORM at
+ * write time and nothing else. Whether a target resolves is judged by
+ * memory_audit, not here, because the write path has no store view and
+ * forward stubs (links to notes not yet written) are legitimate. Body-only
+ * input on purpose; the predicate reads no path, vault, or index.
+ */
+export declare function ensureLinkForm(body: string): string[];
 /**
  * formatLocalDate renders now's local calendar day as the YYYY-MM-DD stamp
  * the note frontmatter fields (created, updated, last_read_at) carry; notes

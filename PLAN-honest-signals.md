@@ -86,7 +86,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
 
 ### Phase D: write-time warnings and link resolution
  - [x] [TASK-010-type-scope-warning](docs/PLAN-honest-signals-TASK-010-type-scope-warning.md)
- - [ ] [TASK-011-link-form-warning](docs/PLAN-honest-signals-TASK-011-link-form-warning.md)
+ - [x] [TASK-011-link-form-warning](docs/PLAN-honest-signals-TASK-011-link-form-warning.md)
  - [ ] [TASK-012-service-warnings-channel](docs/PLAN-honest-signals-TASK-012-service-warnings-channel.md)
  - [ ] [TASK-013-audit-link-resolution](docs/PLAN-honest-signals-TASK-013-audit-link-resolution.md)
  - [ ] [TASK-014-refactor-phase-d](docs/PLAN-honest-signals-TASK-014-refactor-phase-d.md)

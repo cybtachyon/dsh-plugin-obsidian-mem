@@ -7,7 +7,9 @@
  * refusal value with discipline warnings on success, the type-scope
  * advisory (off-known project slug warns once naming the vault's live
  * slugs, established slugs and named scopes stay silent, archived types
- * do not excuse a write), title-slugged naming
+ * do not excuse a write), the link-form advisory (exactly one
+ * [[wikilink]] warning per write naming the count and targets, resolution
+ * never judged here, idempotent on a rewrite), title-slugged naming
  * with collision suffixes for new notes plus the rule for which directory
  * a path target names, and the frontmatter round-trip of what actually
  * lands on disk.
@@ -417,6 +419,74 @@ describe('memory_write type-scope advisory', () => {
     // read-only vault stays a read_only_vault refusal.
     const readOnly = await write({ path: join(readOnlyRoot, 'off-slug.md'), type: 'brand-new-project' })
     expect(readOnly.kind).toBe('read_only_vault')
+  })
+})
+
+describe('memory_write link-form advisory', () => {
+  // Bodies carry the Why:/How to apply: lines so the link advisory is the
+  // only warning in play; type stays the default named scope.
+  it('writes a linked body with exactly one warning naming count and targets', async () => {
+    const value = await write({
+      path: join(sharedRoot, 'lane.md'),
+      contents: 'Lanes.\n\nWhy: pin the lane.\nHow to apply: cite the notes.\nSee [[milvus-lane]] and [[dream-orchestrator]].\n',
+    })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.warnings).toHaveLength(1)
+    expect(value.warnings[0]).toContain('2 [[wikilink]]s')
+    expect(value.warnings[0]).toContain('"milvus-lane"')
+    expect(value.warnings[0]).toContain('"dream-orchestrator"')
+    expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+  })
+
+  it('writes a link-free body with no warning', async () => {
+    const value = await write({
+      path: join(sharedRoot, 'plain.md'),
+      contents: 'Plain.\n\nWhy: no links here.\nHow to apply: none.\n',
+    })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.warnings).toEqual([])
+  })
+
+  it('counts the alias form by its target', async () => {
+    const value = await write({
+      path: join(sharedRoot, 'alias.md'),
+      contents: 'Alias.\n\nWhy: spell the target.\nHow to apply: open the note.\nSee [[milvus-lane|the git lane]].\n',
+    })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.warnings).toHaveLength(1)
+    expect(value.warnings[0]).toContain('targeting "milvus-lane"')
+    expect(value.warnings[0]).not.toContain('the git lane')
+  })
+
+  it('re-writing the identical links yields the same single warning, no escalation', async () => {
+    const body = 'Lane notes.\n\nWhy: pin the lane.\nHow to apply: cite [[milvus-lane]] each time.\n'
+    const first = await write({ path: join(sharedRoot, 'lane.md'), contents: body })
+    expect(first.kind).toBe('written')
+    if (first.kind !== 'written') return
+    expect(first.warnings).toHaveLength(1)
+    expect(first.warnings[0]).toContain('1 [[wikilink]] targeting "milvus-lane"')
+
+    // The rewrite re-reads the just-written bytes, as the tool contract
+    // requires; the identical body must not grow the advisory.
+    seedReadRecord(first.path)
+    const second = await write({ path: first.path, contents: body })
+    expect(second.kind).toBe('written')
+    if (second.kind !== 'written') return
+    expect(second.created).toBe(false)
+    expect(second.warnings).toEqual(first.warnings)
+  })
+
+  it('renders inside the existing Warnings: block', async () => {
+    const value = await write({
+      path: join(sharedRoot, 'shown.md'),
+      contents: 'Shown.\n\nWhy: cross-reference.\nHow to apply: open the targets.\nSee [[alpha]] and [[beta]].\n',
+    })
+    const text = renderWrite(value)
+    expect(text).toContain('Warnings:')
+    expect(text).toContain('- body contains 2 [[wikilink]]s targeting "alpha", "beta"')
   })
 })
 

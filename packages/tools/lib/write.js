@@ -9,7 +9,9 @@
  * path absent from disk is the only exemption). Frontmatter goes through
  * core validateMeta (errors are values, discipline nudges come back as
  * warnings), and a project-slug type off the vault's live note types rides
- * the same warnings channel as an advisory (ensureKnownScope); a new
+ * the same warnings channel as an advisory (ensureKnownScope), as does one
+ * form-only advisory naming the body's [[wikilink]] targets
+ * (ensureLinkForm); a new
  * file's name is slugged from index_title with collision suffixes into the
  * directory the passed path names, so the response reports the FINAL
  * absolute path. The service's applyWrite does the raw-merging atomic
@@ -20,7 +22,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { classifyPath, contentHash, ensureKnownScope, ensureWhyAndHow, formatLocalDate, isArchived, isNamedScope, isPluginInternalPath, isReservedNonIndexed, isReservedVaultFile, parseNote, PLUGIN_VAULT_DIR, titleToFilename, TOOL_MEMORY_WRITE, validateMeta, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, ensureKnownScope, ensureLinkForm, ensureWhyAndHow, formatLocalDate, isArchived, isNamedScope, isPluginInternalPath, isReservedNonIndexed, isReservedVaultFile, parseNote, PLUGIN_VAULT_DIR, titleToFilename, TOOL_MEMORY_WRITE, validateMeta, } from '../../core/lib/index.js';
 import { expandHomePath } from '../../service/lib/config.js';
 import { MAX_FILES_PER_VAULT } from '../../service/lib/indexer.js';
 import { asRecord, optionalBoolean, requiredString } from './host.js';
@@ -258,10 +260,14 @@ export async function executeWrite(service, args) {
     // The type-scope advisory (PLAN-honest-signals TASK-010): a named scope
     // never consults the vault; a slug write compares against the vault's
     // live note types to catch the first note of a slug split.
+    // The link-form advisory (TASK-011): one warning naming the body's
+    // [[wikilink]] targets; resolution stays memory_audit's judgment, since
+    // the write path has no store view.
     const warnings = [
         ...validation.warnings,
         ...ensureWhyAndHow(contents),
         ...ensureKnownScope(type, isNamedScope(type) ? [] : liveNoteTypes(classified.vault.path)),
+        ...ensureLinkForm(contents),
     ];
     // New notes take their filename from the title (slug plus collision
     // ordinal); updates keep the exact read path so links into it hold.

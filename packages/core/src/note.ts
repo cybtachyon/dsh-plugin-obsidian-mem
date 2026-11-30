@@ -2,8 +2,8 @@
  * Models the memory-note Markdown format: NoteMeta frontmatter fields,
  * tolerant parsing, stable-order serialization, meta validation split into
  * errors versus warnings, title-to-filename slugs, archive detection, the
- * Why:/How to apply: body discipline warnings, and the project-slug scope
- * advisory.
+ * Why:/How to apply: body discipline warnings, the project-slug scope
+ * advisory, and the [[wikilink]] form advisory.
  *
  * Pure text transforms over gray-matter; no fs, no env, no @deepseek-ai
  * imports. Notes are files only through their callers.
@@ -48,6 +48,17 @@ export interface NoteMeta {
 
 /** Soft ceiling for index_description; longer text warns, never errors. */
 export const MAX_INDEX_DESCRIPTION_CHARS = 120
+
+/** How many wikilink targets ensureLinkForm names in its one warning;
+ * the rest are counted as "and N more". */
+export const MAX_LINK_TARGETS_NAMED = 5
+
+// One wikilink occurrence: `[[target]]` or `[[target|alias]]` (the alias
+// half is dropped; the warning names targets). `![[...]]` embeds carry the
+// same `[[...]]` core and count as links: the pinned decision, an embed
+// points at a target exactly like a link does. A target excludes `]`,
+// `|`, and newlines, the shape Obsidian parses.
+const WIKILINK = /\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g
 
 // Normalized line-start match for the body discipline lines. Accepts bold
 // (`**Why:**`), list bullets, and the CJK full-width colon the engramory
@@ -300,6 +311,35 @@ export function ensureKnownScope(type: string, knownTypes: Iterable<string>): st
     `type "${type}" is neither a named scope (${[...SCOPE_TYPES].join(', ')}) `
     + `nor a project slug this vault's live notes use; ${used}. `
     + 'A brand-new project slug is allowed once by design; when you mean an existing project, reuse its established spelling.',
+  ]
+}
+
+/**
+ * ensureLinkForm returns one advisory warning naming the count and the
+ * first MAX_LINK_TARGETS_NAMED targets when the body contains `[[...]]`
+ * wikilinks. Soft warning for memory_write: the write still lands. One
+ * warning per write, not per link, to keep the advisory channel quiet. The
+ * division of labor is the point: memory_write checks links for FORM at
+ * write time and nothing else. Whether a target resolves is judged by
+ * memory_audit, not here, because the write path has no store view and
+ * forward stubs (links to notes not yet written) are legitimate. Body-only
+ * input on purpose; the predicate reads no path, vault, or index.
+ */
+export function ensureLinkForm(body: string): string[] {
+  const targets: string[] = []
+  for (const match of body.matchAll(WIKILINK)) {
+    targets.push((match[1] ?? '').trim())
+  }
+  if (targets.length === 0) {
+    return []
+  }
+  const named = targets.slice(0, MAX_LINK_TARGETS_NAMED).map((target) => `"${target}"`)
+  const extra = targets.length - named.length
+  return [
+    `body contains ${targets.length} [[wikilink]]${targets.length === 1 ? '' : 's'} targeting ${named.join(', ')}`
+    + `${extra > 0 ? ` and ${extra} more` : ''}: `
+    + 'memory_write checks wikilinks for form only; whether a target resolves is judged by memory_audit, not by this tool, '
+    + 'and a forward stub to a note not yet written is legitimate. Spell each target deliberately: link targets are not indexed as separate notes.',
   ]
 }
 

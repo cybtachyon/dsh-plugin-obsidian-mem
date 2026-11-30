@@ -9,7 +9,9 @@
  * path absent from disk is the only exemption). Frontmatter goes through
  * core validateMeta (errors are values, discipline nudges come back as
  * warnings), and a project-slug type off the vault's live note types rides
- * the same warnings channel as an advisory (ensureKnownScope); a new
+ * the same warnings channel as an advisory (ensureKnownScope), as does one
+ * form-only advisory naming the body's [[wikilink]] targets
+ * (ensureLinkForm); a new
  * file's name is slugged from index_title with collision suffixes into the
  * directory the passed path names, so the response reports the FINAL
  * absolute path. The service's applyWrite does the raw-merging atomic

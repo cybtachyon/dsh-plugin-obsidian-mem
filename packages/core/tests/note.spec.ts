@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   ensureKnownScope,
+  ensureLinkForm,
   ensureWhyAndHow,
   isArchived,
   MAX_INDEX_DESCRIPTION_CHARS,
+  MAX_LINK_TARGETS_NAMED,
   NOTE_FRONTMATTER_KEYS,
   parseNote,
   serializeNote,
@@ -359,6 +361,64 @@ describe('ensureKnownScope', () => {
     expect(warnings[0]).toContain('no live note in this vault carries a project slug yet')
     expect(warnings[0]).toContain('allowed once by design')
     expect(warnings[0]).toContain('global, domain, reference')
+  })
+})
+
+describe('ensureLinkForm', () => {
+  it('returns nothing for a body without links', () => {
+    expect(ensureLinkForm('plain prose, [single brackets], and a [text](url) link')).toEqual([])
+  })
+
+  it('warns exactly once, naming the count and the targets', () => {
+    const warnings = ensureLinkForm('See [[milvus-lane]] and [[dream-orchestrator]].\n')
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('2 [[wikilink]]s')
+    expect(warnings[0]).toContain('"milvus-lane"')
+    expect(warnings[0]).toContain('"dream-orchestrator"')
+    // The division of labor is stated in the copy itself.
+    expect(warnings[0]).toContain('form only')
+    expect(warnings[0]).toContain('memory_audit')
+    expect(warnings[0]).toContain('forward stub')
+  })
+
+  it('takes the singular form and names the target, not the alias', () => {
+    const warnings = ensureLinkForm('See [[milvus-lane|the git lane]].\n')
+
+    expect(warnings[0]).toContain('1 [[wikilink]] targeting "milvus-lane"')
+    expect(warnings[0]).not.toContain('the git lane')
+  })
+
+  it('counts an embed as a link (the pinned decision)', () => {
+    const warnings = ensureLinkForm('Diagram: ![[flow.png]]\n')
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('"flow.png"')
+  })
+
+  it('names the first targets up to the cap and counts the rest', () => {
+    const body = Array.from(
+      { length: MAX_LINK_TARGETS_NAMED + 2 },
+      (_, i) => `[[target-${i + 1}]]`,
+    ).join(' and ')
+
+    const warnings = ensureLinkForm(body)
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain(`${MAX_LINK_TARGETS_NAMED + 2} [[wikilink]]s`)
+    expect(warnings[0]).toContain(`"target-${MAX_LINK_TARGETS_NAMED}"`)
+    expect(warnings[0]).toContain('and 2 more')
+    expect(warnings[0]).not.toContain(`"target-${MAX_LINK_TARGETS_NAMED + 1}"`)
+  })
+
+  it('takes only well-formed links: empty targets and multi-line spans are prose', () => {
+    expect(ensureLinkForm('an [[]] and a [[split\nacross]] stay silent')).toEqual([])
+  })
+
+  it('is pure: the same body yields the identical warning twice', () => {
+    const body = 'links [[one]] and [[two]]\n'
+
+    expect(ensureLinkForm(body)).toEqual(ensureLinkForm(body))
   })
 })
 

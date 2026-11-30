@@ -9,7 +9,9 @@ delegation preset launch, driven through `startRun().done`:
   called once, and invoking the captured `setup` with a fake agent context
   registers the isolation section and performs no mount.
 - Gateway answering undefined (service unmounted): same preset-free launch;
-  `register` never called.
+  `register` never called. Adjudicated (TASK-003 finding 1): both
+  absent-seam paths are SILENT, no log line (a per-run log on hosts without
+  the registry would be noise); pin the silence with a zero-log assertion.
 - Gateway present: `register` receives the exact `dreamAgentPresetDefinition()`
   value, pinned key-by-key (id, the plugin rows with their package-name
   strings and `config: { provider: 'spawn', toolName: 'subagent' }`; no

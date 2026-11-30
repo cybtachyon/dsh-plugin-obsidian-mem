@@ -78,7 +78,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
  - [x] [TASK-004-refactor-phase-a](docs/PLAN-honest-signals-TASK-004-refactor-phase-a.md)
 
 ### Phase B+C: churn attribution, window, lying knobs
- - [ ] [TASK-005-churn-subject-credit](docs/PLAN-honest-signals-TASK-005-churn-subject-credit.md)
+ - [x] [TASK-005-churn-subject-credit](docs/PLAN-honest-signals-TASK-005-churn-subject-credit.md)
  - [ ] [TASK-006-churn-window-raise](docs/PLAN-honest-signals-TASK-006-churn-window-raise.md)
  - [ ] [TASK-007-churn-threshold-truth](docs/PLAN-honest-signals-TASK-007-churn-threshold-truth.md)
  - [ ] [TASK-008-churn-window-validation](docs/PLAN-honest-signals-TASK-008-churn-window-validation.md)

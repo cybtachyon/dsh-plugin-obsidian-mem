@@ -1,8 +1,11 @@
 /**
  * Git-history churn: the repo's single churn formula and the defaults behind
- * it. Churn answers "how often does this path keep getting edited", computed
+ * it. Churn answers "which notes do recent commits keep recording", computed
  * pure over {@link MemoryGitCommit} lists, the newest-first output of
- * `MemoryGit.log`. The audit note rows, the dream Step 4 stressor pass, and
+ * `MemoryGit.log`. A commit credits exactly the path its subject names in
+ * the `memory_write <relPath>` convention, never the paths it touched, so
+ * whole-tree commits that sweep unrelated read-bump dirt credit only the
+ * written note. The audit note rows, the dream Step 4 stressor pass, and
  * every later consumer read these same numbers instead of re-deriving a
  * tally. Callers gather commits through `MemoryGit.log`, resolve the config
  * tunables (`git.churnWindowCommits`, `git.churnThresholdPercent`), and hand
@@ -10,6 +13,7 @@
  * config itself.
  * @module dsh-plugin-obsidian-mem/core/churn
  */
+import { COMMIT_MESSAGE_PREFIX } from './memory-git.js';
 /**
  * DEFAULT_CHURN_WINDOW_COMMITS is how many of the most recent commits
  * churnByPath and churnStressors inspect when the caller names no window.
@@ -37,18 +41,49 @@ export const DEFAULT_CHURN_THRESHOLD_PERCENT = 50;
 export function churnThresholdFraction(percent) {
     return percent / 100;
 }
+// The write-commit subject convention datedCommitMessage renders: the
+// service write-commit call site supplies the subject `memory_write
+// <relPath>` and the composer wraps it in the prefix and the ISO 8601
+// instant, so a write subject reads
+// `obsidian-mem: memory_write <relPath> <ISO 8601>`. Pinning the marker to
+// the subject start and the date token to its end leaves exactly the named
+// path between them, spaces included.
+const WRITE_SUBJECT_PREFIX = `${COMMIT_MESSAGE_PREFIX} memory_write `;
+const WRITE_SUBJECT_DATE_TOKEN = / \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+/**
+ * CommitCreditPaths returns the vault-root-relative paths one commit credits
+ * churn for: `[relPath]` when its subject follows the write-commit
+ * convention (see churn.ts's module doc), `[]` for every other subject
+ * (dream commits, the initial commit, anything outside the plugin
+ * convention). The named path earns the credit whether or not the commit's
+ * `paths` list contains it: churn asks which note the commit recorded, not
+ * which files it touched.
+ * @param commit - one commit whose subject line carries the credit.
+ */
+export function commitCreditPaths(commit) {
+    if (!commit.message.startsWith(WRITE_SUBJECT_PREFIX))
+        return [];
+    const dateToken = WRITE_SUBJECT_DATE_TOKEN.exec(commit.message);
+    if (dateToken === null)
+        return [];
+    const relPath = commit.message.slice(WRITE_SUBJECT_PREFIX.length, dateToken.index);
+    return relPath === '' ? [] : [relPath];
+}
 /**
  * ChurnByPath maps each path to the share of the most recent windowCommits
- * commits that touched it: a path in 3 of the last 8 commits churns at 0.375.
- * Input is `MemoryGit.log` output, newest first: the denominator is the
- * smaller of windowCommits and the log's own length, so a young store
- * measures against its history and an empty log yields an empty map. A path
- * touched several times within one commit still counts that commit once.
- * Entries keep first-appearance order while scanning the window, newest
- * commit first. This is the repo's single churn formula: churnStressors
- * filters this map through a threshold and the audit rows read the fractions
- * directly, so neither re-derives a tally.
- * @param commits - newest-first commits with the paths each touched.
+ * commits whose subject credited it: a path named by 3 of the last 8 commits
+ * churns at 0.375. Credit goes to the subject-named path through
+ * {@link commitCreditPaths}, never to `commit.paths`, so a whole-tree commit
+ * that swept read-bump dirt credits only the note it wrote, and a note that
+ * only rode the dirt answers no entry. The denominator counts every commit
+ * in the window: the smaller of windowCommits and the log's own length, so a
+ * young store measures against its history and an empty log yields an empty
+ * map; dream and initial-commit subjects hold window slots while crediting
+ * no path. Entries keep first-appearance order while scanning the window,
+ * newest commit first. This is the repo's single churn formula:
+ * churnStressors filters this map through a threshold and the audit rows
+ * read the fractions directly, so neither re-derives a tally.
+ * @param commits - newest-first commits; each subject line carries the credit.
  * @param windowCommits - how many of the most recent commits to inspect.
  */
 export function churnByPath(commits, windowCommits = DEFAULT_CHURN_WINDOW_COMMITS) {
@@ -58,8 +93,8 @@ export function churnByPath(commits, windowCommits = DEFAULT_CHURN_WINDOW_COMMIT
         return churn;
     const counts = new Map();
     for (const commit of window) {
-        for (const touched of new Set(commit.paths)) {
-            counts.set(touched, (counts.get(touched) ?? 0) + 1);
+        for (const credited of commitCreditPaths(commit)) {
+            counts.set(credited, (counts.get(credited) ?? 0) + 1);
         }
     }
     for (const [churnedPath, count] of counts)

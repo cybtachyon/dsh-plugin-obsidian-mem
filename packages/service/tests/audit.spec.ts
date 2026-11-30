@@ -228,9 +228,18 @@ function vault(path: string, mode: 'shared' | 'read-only' = 'shared', globalFile
   return { path, mode, globalFile, source: 'settings' }
 }
 
-/** GitCommitFixture: one scripted commit for the injected git reader. */
-function gitCommit(hash: string, paths: string[]): MemoryGitCommit {
-  return { hash, date: '2026-11-10T00:00:00+00:00', message: 'obsidian-mem: memory_write', paths }
+/**
+ * GitCommitFixture: one scripted commit for the injected git reader. The
+ * subject names namedPath after the write-commit marker, the shape churn
+ * credits; `paths` is the touched set, which churn never counts.
+ */
+function gitCommit(hash: string, namedPath: string, paths: string[] = [namedPath]): MemoryGitCommit {
+  return {
+    hash,
+    date: '2026-11-10T00:00:00+00:00',
+    message: `obsidian-mem: memory_write ${namedPath} 2026-11-10T00:00:00.000Z`,
+    paths,
+  }
 }
 
 /** GitFactFixture: one healthy adopted shared vault's git facts record. */
@@ -840,15 +849,16 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
       gitFacts: [gitFact('/vault/notes', {
         headHash: 'c1',
         commits: [
-          gitCommit('c1', ['alpha.md', 'beta.md']),
-          gitCommit('c2', ['alpha.md', 'notes/gamma.md']),
+          gitCommit('c1', 'alpha.md', ['alpha.md', 'beta.md']),
+          gitCommit('c2', 'beta.md', ['notes/gamma.md', 'beta.md']),
         ],
       })],
     })
-    // Two commits in a young store: the denominator is the store's own length.
+    // Two commits in a young store: the denominator is the store's own
+    // length, and each commit credits only the note its subject names.
     const alpha = report.rows.find((row) => row.path === '/vault/notes/alpha.md')
     const beta = report.rows.find((row) => row.path === '/vault/notes/beta.md')
-    expect(alpha?.churn).toBe(1)
+    expect(alpha?.churn).toBe(0.5)
     expect(beta?.churn).toBe(0.5)
     expect(report.stats.git).toEqual([
       { vault: '/vault/notes', initialized: true, clean: true, headHash: 'c1', error: null },
@@ -862,7 +872,7 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
       fs: twoVaultFs(),
       collection: null,
       vaults: [vault('/v1'), vault('/v2')],
-      gitFacts: [gitFact('/v1', { commits: [gitCommit('c1', ['alpha.md'])] })],
+      gitFacts: [gitFact('/v1', { commits: [gitCommit('c1', 'alpha.md')] })],
     })
     expect(report.rows.find((row) => row.path === '/v1/alpha.md')?.churn).toBe(1)
     expect(report.rows.find((row) => row.path === '/v2/alpha.md')?.churn).toBe(0)
@@ -876,7 +886,7 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
       collection: null,
       vaults: [vault('/v1'), vault('/v2')],
       gitFacts: [
-        gitFact('/v1', { commits: [gitCommit('c1', ['alpha.md'])] }),
+        gitFact('/v1', { commits: [gitCommit('c1', 'alpha.md')] }),
         gitFact('/v2', {
           clean: null,
           headHash: null,
@@ -932,8 +942,8 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
       // A reader that wrongly hands facts for the read-only vault: the
       // engine still refuses it a rollup line and a churn map.
       gitFacts: [
-        gitFact('/v1', { commits: [gitCommit('c1', ['alpha.md'])] }),
-        gitFact('/v2', { commits: [gitCommit('c1', ['alpha.md'])] }),
+        gitFact('/v1', { commits: [gitCommit('c1', 'alpha.md')] }),
+        gitFact('/v2', { commits: [gitCommit('c1', 'alpha.md')] }),
       ],
     })
     expect(report.stats.git.map((entry) => entry.vault)).toEqual(['/v1'])

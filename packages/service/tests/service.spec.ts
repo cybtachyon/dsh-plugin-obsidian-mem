@@ -2356,13 +2356,15 @@ describe('vault git wiring', () => {
 
   /**
    * AuditGitRunner: recordingGit answers the adoption probes and the clean
-   * status; this only scripts the two-commit log answer (newest first,
-   * both touching alpha.md, the older one also beta.md) the churn window reads.
+   * status; this only scripts the two-commit log answer (newest first, the
+   * newer commit's subject naming alpha.md, the older naming beta.md while
+   * re-touching alpha.md as dirt) the churn window reads.
    */
   function auditGitRunner() {
     const git = recordingGit()
-    const logRecord = (hash: string, paths: string[]): string =>
-      `\u001e${hash}\u001f2026-11-10T00:00:00+00:00\u001fobsidian-mem: memory_write\n${paths.join('\n')}\n`
+    const logRecord = (hash: string, namedPath: string, paths: string[]): string =>
+      `\u001e${hash}\u001f2026-11-10T00:00:00+00:00\u001f` +
+      `obsidian-mem: memory_write ${namedPath} 2026-11-10T00:00:00.000Z\n${paths.join('\n')}\n`
     const baseRunner = git.gitRunner
     const gitRunner = (root: string): GitRunner => {
       const base = baseRunner(root)
@@ -2373,7 +2375,9 @@ describe('vault git wiring', () => {
         git.calls.push({ root, argv })
         return {
           code: 0,
-          stdout: `${logRecord('e'.repeat(40), ['alpha.md'])}${logRecord('d'.repeat(40), ['alpha.md', 'beta.md'])}`,
+          stdout:
+            `${logRecord('e'.repeat(40), 'alpha.md', ['alpha.md'])}` +
+            `${logRecord('d'.repeat(40), 'beta.md', ['beta.md', 'alpha.md'])}`,
           stderr: '',
         }
       }

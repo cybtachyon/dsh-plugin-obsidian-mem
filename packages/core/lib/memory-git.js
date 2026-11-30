@@ -50,10 +50,13 @@ export const MEMORY_GITIGNORE_TEXT = [
 const MEMORY_GITIGNORE_PATTERNS = MEMORY_GITIGNORE_TEXT
     .split('\n')
     .filter((line) => line.trim() !== '' && !line.trim().startsWith('#'));
-// The subject prefix every plugin-authored commit carries. It has one home
-// here so `git log --grep` finds plugin commits by the prefix alone, and the
-// two message shapes below are its only renderings.
-const COMMIT_MESSAGE_PREFIX = 'obsidian-mem:';
+/**
+ * COMMIT_MESSAGE_PREFIX is the subject prefix every plugin-authored commit
+ * carries. `git log --grep` finds plugin commits by the prefix alone, and
+ * the two message shapes below are its only renderings; churn.ts imports it
+ * to recognize write subjects when crediting churn.
+ */
+export const COMMIT_MESSAGE_PREFIX = 'obsidian-mem:';
 /** The message ensureRepo puts on a vault's very first commit. */
 export const INITIAL_COMMIT_MESSAGE = `${COMMIT_MESSAGE_PREFIX} initial memory commit`;
 /**

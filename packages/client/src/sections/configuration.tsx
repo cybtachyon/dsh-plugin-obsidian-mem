@@ -105,7 +105,7 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Global memory tokens',
     kind: 'number',
     tooltip: 'Token ceiling for all recall injected across every live session until a dream run or restart zeroes it',
-    placeholder: '41100',
+    placeholder: '39300',
   },
   {
     path: 'budgets.readSections',

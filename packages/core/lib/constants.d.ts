@@ -157,11 +157,13 @@ export declare const RECALL_READ_MAX_SECTIONS = 2;
  * live per-session counters over every session in the process, so the
  * window spans every session since the last successful memory_dream run
  * or host restart zeroed them; the counters are never persisted, so this
- * is not a per-session allowance. Sized from the measured mean injected
- * recall of one completed development cycle plus a 25% buffer, measured
- * 2026-11-29 (docs/research/recall-budget-sizing-findings.md §11).
+ * is not a per-session allowance. Sized from the union charge basis: the
+ * mean injected recall of a completed memory-active development cycle
+ * (692,483 over 22 cycles = 31,476.50) plus a 25% buffer, at three
+ * significant figures, measured 2026-11-29
+ * (docs/research/recall-budget-sizing-findings.md §11 and §12).
  */
-export declare const GLOBAL_MEMORY_TOKENS = 41100;
+export declare const GLOBAL_MEMORY_TOKENS = 39300;
 /** Default result count memory_search returns when the caller omits topK. */
 export declare const SEARCH_DEFAULT_TOP_K = 6;
 /** Hard cap on any search result count, however the caller asks. */

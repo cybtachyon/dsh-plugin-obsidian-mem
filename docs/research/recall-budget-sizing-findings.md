@@ -539,3 +539,39 @@ one-sided version of this join; that coverage claim was a join artifact and
 is corrected in §10 and §9. Four repo root rows do carry zero billing: the
 four zero-injection cycles, of which `session-095eccb5` still reports 9,581
 `surfaceTokens`.
+
+## 13. TASK-012 ships the faithful figure: 39,300
+
+Records the value that shipped and why §12's recommendation to keep 41,100
+was not followed. §11 and §12 stay as written; this section closes the loop
+rather than editing the record.
+
+**Shipped value and arithmetic.** `GLOBAL_MEMORY_TOKENS` is **39,300**,
+replacing the 41,100 shipped from §11's durable-only basis. One line, on
+§12's settled union charge: `692,483 / 22 = 31,476.50` injected tokens per
+memory-active completed development cycle, the message-id union of the
+durable `user/message` form and the `agent/inbox/spliced` `data.inserted[]`
+form charged once; `31,476.50 × 1.25 = 39,345.625`; three significant
+figures: **39,300 tokens**, 15.0% of a 262,144-token context window.
+
+**Why the recommendation was overruled.** §12 recorded that 41,100 stands as
+the conservative member of the pair. The plan owner overruled that on
+derivability grounds: a shipped constant must derive from the basis this
+document records, and §12 settled the union as that basis, so 41,100 no
+longer derives from anything still in force. The tie-breaker is
+derivability, not the number: the 4.38% distance sits inside the estimator's
+own uncertainty, a mean over 22 cycles with a questionnaire-chosen buffer.
+
+**No gate moves.** §5's cycle detail carries no cycle total between the two
+figures. The highest value under 39,300 is 37,641, §12's spliced-only deltas
+on two of those cycles are 370 and 581, and the next value up is 43,753. The
+same 16 of the 22 memory-active cycles finish inside the ceiling at either
+number, so the gated effect, suppression of fresh turn-start recall once the
+ceiling is spent, is unchanged.
+
+**Surfaces moved in one commit.** `packages/core/src/constants.ts` with its
+doc comment, the bare pinned literal in
+`packages/core/tests/constants.spec.ts` (the independent witness), the card
+placeholder in `packages/client/src/sections/configuration.tsx`, the README
+knob row, and their re-emitted `lib` artifacts plus `dsh/client.js`. Test
+fixtures read `DEFAULT_BUDGETS` after TASK-006, so none carried the digit.

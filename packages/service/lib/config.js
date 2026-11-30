@@ -185,7 +185,7 @@ function validateConfig(value) {
                 // through this same schema, and resolveServiceConfig fills '' to
                 // core modelCacheDir(homedir), so a plain-string rule is the only
                 // one that is idempotent. An explicit '' means "the default".
-                cacheDir: stringOr(model.cacheDir, resolved.model.cacheDir, 'model.cacheDir', ['model', 'cacheDir'], issues),
+                cacheDir: stringOr(model.cacheDir, resolved.model.cacheDir, ['model', 'cacheDir'], issues),
             };
         }
     }
@@ -208,8 +208,8 @@ function validateConfig(value) {
             }
             resolved.milvus = {
                 mode: mode === 'external' ? 'external' : 'spawn',
-                address: stringOr(value.milvus.address, resolved.milvus.address, 'milvus.address', ['milvus', 'address'], issues),
-                dbPath: stringOr(value.milvus.dbPath, resolved.milvus.dbPath, 'milvus.dbPath', ['milvus', 'dbPath'], issues),
+                address: stringOr(value.milvus.address, resolved.milvus.address, ['milvus', 'address'], issues),
+                dbPath: stringOr(value.milvus.dbPath, resolved.milvus.dbPath, ['milvus', 'dbPath'], issues),
                 readinessTimeoutMs: timeout ?? resolved.milvus.readinessTimeoutMs,
             };
         }
@@ -251,7 +251,7 @@ function validateConfig(value) {
             }
             resolved.dreaming = {
                 schedules: validateSchedules(value.dreaming.schedules, issues),
-                model: stringOr(value.dreaming.model, '', 'dreaming.model', ['dreaming', 'model'], issues),
+                model: stringOr(value.dreaming.model, '', ['dreaming', 'model'], issues),
                 nearDuplicateThreshold: typeof threshold === 'number' ? threshold : resolved.dreaming.nearDuplicateThreshold,
             };
         }
@@ -419,9 +419,9 @@ function validateLlm(given, fallback, unknownKeys, issues) {
     }
     return {
         enabled: typeof enabled === 'boolean' ? enabled : fallback.enabled,
-        baseUrl: stringOr(given.baseUrl, fallback.baseUrl, 'llm.baseUrl', ['llm', 'baseUrl'], issues),
-        model: stringOr(given.model, fallback.model, 'llm.model', ['llm', 'model'], issues),
-        apiKeyEnv: stringOr(given.apiKeyEnv, fallback.apiKeyEnv, 'llm.apiKeyEnv', ['llm', 'apiKeyEnv'], issues),
+        baseUrl: stringOr(given.baseUrl, fallback.baseUrl, ['llm', 'baseUrl'], issues),
+        model: stringOr(given.model, fallback.model, ['llm', 'model'], issues),
+        apiKeyEnv: stringOr(given.apiKeyEnv, fallback.apiKeyEnv, ['llm', 'apiKeyEnv'], issues),
         timeoutMs,
     };
 }
@@ -574,7 +574,12 @@ function positiveNumber(value) {
 function positiveInteger(value) {
     return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }
-function stringOr(given, fallback, _name, path, issues) {
+/**
+ * StringOr returns the given value when it is a string, else the fallback.
+ * A present non-string reports one issue at the dot-path derived from the
+ * path segments themselves, and the fallback stands.
+ */
+function stringOr(given, fallback, path, issues) {
     if (given === undefined)
         return fallback;
     if (typeof given === 'string')

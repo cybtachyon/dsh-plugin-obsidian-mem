@@ -21,7 +21,11 @@ import { capColumn, isUsableKeyword } from '../../core/lib/index.js'
 import { DEFAULT_LLM_TIMEOUT_MS } from './config.js'
 import { describeError } from './errors.js'
 
-/** Chat-completion config; Q3's optional LLM upgrade over the heuristics. */
+/**
+ * Chat-completion config; Q3's optional LLM upgrade over the heuristics.
+ * Field-for-field the resolved service `llm` group (config.ts
+ * ResolvedLlmGroup): buildIndexer hands the group over as it stands.
+ */
 export interface LlmRefineConfig {
   enabled: boolean
   /** OpenAI-compatible base URL; the pass POSTs `<baseUrl>/chat/completions`. */

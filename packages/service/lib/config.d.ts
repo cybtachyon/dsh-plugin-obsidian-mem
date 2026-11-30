@@ -53,6 +53,32 @@ export interface ResolvedVaultEntry {
     globalFile: string;
 }
 /**
+ * MountedLlmGroup is the `llm` row as it arrives in config: the optional
+ * keyword-extraction pass, every leaf optional (validation defaults them).
+ */
+export interface MountedLlmGroup {
+    enabled?: boolean;
+    baseUrl?: string;
+    model?: string;
+    /** Env var NAME holding the bearer key; '' (the default) names no env var, so the pass stays inert. */
+    apiKeyEnv?: string;
+    /** Per-request chat timeout in ms; must be a positive integer. */
+    timeoutMs?: number;
+}
+/**
+ * ResolvedLlmGroup is the validated `llm` group the service runs on, the
+ * card-editable slice shape, and the shape buildIndexer hands the LlmRefiner:
+ * one declaration, so renaming an llm knob touches one type instead of three
+ * (the CARD_SETTINGS_KEYS rows still list the leaves by path).
+ */
+export interface ResolvedLlmGroup {
+    enabled: boolean;
+    baseUrl: string;
+    model: string;
+    apiKeyEnv: string;
+    timeoutMs: number;
+}
+/**
  * MountedGitGroup is the `git` row as it arrives in config: the
  * git-versioning gate plus the churn tunables, every leaf optional
  * (validation defaults them from the core churn constants).
@@ -100,15 +126,7 @@ export interface ObsidianMemConfig {
         searchTopK?: number;
         thinkShotsPerTurn?: number;
     };
-    llm?: {
-        enabled?: boolean;
-        baseUrl?: string;
-        model?: string;
-        /** Env var NAME holding the bearer key; '' (the default) names no env var, so the pass stays inert. */
-        apiKeyEnv?: string;
-        /** Per-request chat timeout in ms; must be a positive integer. */
-        timeoutMs?: number;
-    };
+    llm?: MountedLlmGroup;
     dreaming?: {
         schedules?: DreamingSchedule[];
         /** Dream agent model override; '' uses the session default model. */
@@ -144,13 +162,8 @@ export interface ObsidianMemResolvedConfig {
         searchTopK: number;
         thinkShotsPerTurn: number;
     };
-    llm: {
-        enabled: boolean;
-        baseUrl: string;
-        model: string;
-        apiKeyEnv: string;
-        timeoutMs: number;
-    };
+    /** The keyword-extraction pass; every consumer reads this resolved group. */
+    llm: ResolvedLlmGroup;
     dreaming: {
         schedules: DreamingSchedule[];
         model: string;
@@ -218,13 +231,8 @@ export interface CardEditableConfig {
         searchTopK: number;
         thinkShotsPerTurn: number;
     };
-    llm: {
-        enabled: boolean;
-        baseUrl: string;
-        model: string;
-        apiKeyEnv: string;
-        timeoutMs: number;
-    };
+    /** The card-editable keyword-LLM leaves, the same resolved group. */
+    llm: ResolvedLlmGroup;
     git: ResolvedGitGroup;
 }
 /**

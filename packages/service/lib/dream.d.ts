@@ -226,9 +226,10 @@ export interface DreamDeps {
     /**
      * Reflection gateway to the host `agentPresets` registry
      * (`ctx.get('agentPresets')`); undefined when the host offers no preset
-     * service. Optional and not consumed yet: TASK-003 registers the preset
-     * through it lazily and TASK-004 mounts it in the launch `setup`. An
-     * absent gateway degrades to a preset-free launch exactly as today (Q3:
+     * service. Consumed by ensureDelegationPreset, which drive() calls
+     * lazily at launch and memoizes per instance (TASK-003); TASK-004
+     * mounts the registered preset in the launch `setup`. An absent
+     * gateway degrades to a preset-free launch exactly as today (Q3:
      * delegation is an upgrade, never a launch precondition), and the
      * optional seam keeps every current call site compiling.
      */
@@ -278,6 +279,7 @@ export declare class DreamOrchestrator {
     private state;
     private lastSummaryValue;
     private lastDreamLogRead;
+    private delegationPreset;
     constructor(deps: DreamDeps);
     /** The summary of the most recent run, or null before the first. */
     get lastSummary(): DreamRunSummary | null;
@@ -354,6 +356,22 @@ export declare class DreamOrchestrator {
      * blockedReason and drive read the pair from here and nowhere else.
      */
     private launchRoute;
+    /**
+     * EnsureDelegationPreset lazily registers the dreaming delegation preset
+     * (dreamAgentPresetDefinition) through the agentPresets seam, at most
+     * once per orchestrator instance: the parked memo answers every later
+     * call without touching the gateway; the first call consults it and
+     * parks 'ready' (register resolved; its unregister disposer is held on
+     * the instance) or 'unavailable' (no seam at all, or register threw or
+     * rejected, one logged reason line). Returns whether the preset is
+     * registered; TASK-004 composes the agents.create setup mount on a true
+     * answer. The method never throws: delegation is an upgrade, never a
+     * launch precondition (Q3), and startRun/blockedReason keep their
+     * current refusals only for the existing reasons. drive() is the only
+     * caller and the single-flight run guard serializes it, so one register
+     * attempt per instance is structural, not a race won.
+     */
+    private ensureDelegationPreset;
     /**
      * ApplyDreamScoring assembles the private DreamScoring state record in a
      * deterministic post-pass: relevancy is bumped to the target from

@@ -125,7 +125,7 @@ See the Questionnaire section below for the recorded answers.
 
 ### Phase 2: Launch composition
 
- - [ ] [TASK-003-orchestrator-preset-registration](docs/PLAN-dream-delegation-TASK-003-orchestrator-preset-registration.md)
+ - [x] [TASK-003-orchestrator-preset-registration](docs/PLAN-dream-delegation-TASK-003-orchestrator-preset-registration.md)
  - [ ] [TASK-004-setup-mount-and-service-wiring](docs/PLAN-dream-delegation-TASK-004-setup-mount-and-service-wiring.md)
 
 ### Phase 3: Tests and refactor

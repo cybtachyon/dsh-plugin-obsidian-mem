@@ -409,6 +409,13 @@ export class DreamOrchestrator {
     // The read-before-write guard for editDreamLog: the hash of the bytes the
     // last readDreamLog answered with, null when no read arms an edit.
     lastDreamLogRead = null;
+    // The delegation preset memo (PLAN-dream-delegation TASK-003): null is
+    // 'unset'; the first ensureDelegationPreset consult of the agentPresets
+    // seam parks the answer here, and every later call answers the parked
+    // value without touching the gateway. `disposer` is the unregister
+    // disposer a successful register hands back: the declaring plugin owns
+    // it, so it is held on the instance (no run path calls it).
+    delegationPreset = null;
     constructor(deps) {
         this.deps = deps;
     }
@@ -612,6 +619,41 @@ export class DreamOrchestrator {
         return { provider: host.provider, model };
     }
     /**
+     * EnsureDelegationPreset lazily registers the dreaming delegation preset
+     * (dreamAgentPresetDefinition) through the agentPresets seam, at most
+     * once per orchestrator instance: the parked memo answers every later
+     * call without touching the gateway; the first call consults it and
+     * parks 'ready' (register resolved; its unregister disposer is held on
+     * the instance) or 'unavailable' (no seam at all, or register threw or
+     * rejected, one logged reason line). Returns whether the preset is
+     * registered; TASK-004 composes the agents.create setup mount on a true
+     * answer. The method never throws: delegation is an upgrade, never a
+     * launch precondition (Q3), and startRun/blockedReason keep their
+     * current refusals only for the existing reasons. drive() is the only
+     * caller and the single-flight run guard serializes it, so one register
+     * attempt per instance is structural, not a race won.
+     */
+    async ensureDelegationPreset() {
+        if (this.delegationPreset !== null) {
+            return this.delegationPreset.state === 'ready';
+        }
+        const gateway = this.deps.agentPresetsGateway?.();
+        if (gateway === undefined) {
+            this.delegationPreset = { state: 'unavailable' };
+            return false;
+        }
+        try {
+            const disposer = await gateway.register(dreamAgentPresetDefinition());
+            this.delegationPreset = { state: 'ready', disposer };
+            return true;
+        }
+        catch (error) {
+            this.delegationPreset = { state: 'unavailable' };
+            this.deps.log(`dream delegation preset registration failed: ${describeError(error)}`);
+            return false;
+        }
+    }
+    /**
      * ApplyDreamScoring assembles the private DreamScoring state record in a
      * deterministic post-pass: relevancy is bumped to the target from
      * frontmatter read evidence newer than the PREVIOUS
@@ -789,6 +831,14 @@ export class DreamOrchestrator {
                 // route is live, so re-check it at the moment of launch.
                 throw new DreamBlockedError(NO_AGENT_MODEL_ROUTE);
             }
+            // Delegation preset (PLAN-dream-delegation TASK-003): registered
+            // lazily and best-effort right before the launch, so the host
+            // registry holds the preset by the time agents.create composes the
+            // agent. The parked answer decides the setup mount TASK-004
+            // composes; an unavailable preset (absent seam, failed register)
+            // launches preset-free exactly as today (Q3), and the call never
+            // throws.
+            await this.ensureDelegationPreset();
             const handle = await gateway.create({
                 sessionId: `${DREAM_SESSION_PREFIX}${id}`,
                 agentOptions: route,

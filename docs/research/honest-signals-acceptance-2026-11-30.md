@@ -159,4 +159,85 @@ recording every gate result and the Done-when map.
   `docs/research/llm-pass-live-verify-2026-11-30.md`).
 - F13 The memory store reports Budget B over budget each cycle
   (report-only knob); compaction needs explicit user approval.
+
+## Findings ledger dispositions (2026-11-30 sweep, PLAN-findings-ledger)
+
+One line per entry; every repo commit below carries its own green gates
+(build, full suite, lint, prek) per the house contract.
+
+- F1 RESOLVED `60ef0e0`: the config.spec rejection table now names
+  group/leaf-key/full-path columns, dropping the computed-key TS2464; the
+  tests tier typechecks with zero errors across all six tsconfig variants.
+- F2 RESOLVED `e43d5ac` + direct spec `c2c0978`: `write-advisories.ts`
+  extracted (`writeAdvisoryWarnings` + `liveNoteTypes`), service.ts
+  2446 to 2366 lines, nine module-direct pins added.
+- F3 RESOLVED `083c143` + `a567020`: one core `object-path.ts` holds both
+  dot-path walkers (`pickPath`, `setPath`); the client value-imports the
+  sanctioned zero-import leaf only, and AGENTS.md records the boundary
+  rule. `dsh/client.js` stays free of `node:` specifiers (grep count 1,
+  the renderToast prop).
+- F4 RESOLVED `f172698`: `readNote` answers Set membership with the
+  `fileKeys` Set built once per audit pass.
+- F5 RESOLVED `de3b084` (+rule collapse `581614d`): all seven `budgets.*`
+  knobs are on the `positiveInteger` reports-plus-keeps rule (one
+  `positiveIntegerOr` leaf); card tooltips and README state whole-token
+  semantics.
+- F6 RESOLVED `0b26d34`: `aliases` is the ninth modelled frontmatter key
+  (parse normalization, orderedMeta render, validateMeta errors,
+  `memory_write` authors it, omit-preserves); audit's duplicate
+  `noteAliases` normalizer deleted.
+- F7 RESOLVED `5ce8c44` (+rule home `581614d`): the bare shared-vault root
+  is accepted as the new-note directory, so the write path matches the
+  "the vault root IS the note root" rule; core inside-notes membership
+  truth unchanged.
+- F8 RESOLVED vault-side (vault commit `c0a5cb6`): the `scope:` census is
+  recorded (90 of 202 notes, 85 live / 5 archived, all harmless and left
+  in place); the truncated `index_description` did NOT reproduce (all 36
+  drupal notes parsed and read against body openers). The real truncation
+  cohort is seven drupal notes with truncated legacy `description:`
+  extras, unreachable by any tool parameter (raw frontmatter edit only);
+  recorded in the vault round-trip note for the user's decision.
+- F9 RESOLVED `80ff445`: `service.write()` and `ObsidianMemWriteRequest`
+  deleted; `applyWrite` is the sole note-write seam and its only caller is
+  the `memory_write` tool.
+- F10 RESOLVED `a81d765`: the config.spec defaults family is
+  `toStrictEqual` throughout.
+- F11 RESOLVED `259bf50`: the plugin fetches every adopted shared-vault
+  git root at dream launch on both entry paths (`fetchAllShared` through
+  the per-vault lane behind the live gate, argv-only, warn-don't-die,
+  never blocking), pinned at the `drive()` chokepoint the ui route and
+  the tool share; Step 0 now tells the agent the fetch is done and raw
+  shell stays forbidden; the live `dream-prompt.md` was updated to match
+  (its stale Step 0 and diary bullet repaired).
+- F12 DEFERRED, decision recorded: the user chose "plan to enable" for
+  real LLM refinement; enabling rides the next host restart with the
+  procedure in `docs/research/llm-pass-live-verify-2026-11-30.md`. No
+  repo change in this sweep.
+- F13 REFUSED by directive: report-only knob, no action. The over-budget
+  meter keeps reporting each cycle (3420/2860 turn-start tokens at sweep
+  time); compaction stays gated on explicit user approval.
+- F14 RESOLVED `8711212`: `memory_dream` gained `git_history` and
+  `git_branches` operations riding new core `logTouching`/`branchFacts`
+  (argv-only, absolute-path + `isRepo` validated, never init, never the
+  write lane); Step 4 carries the archive-on-positive-voiding-evidence
+  procedure with the abstain-on-silence rule; the live prompt matches.
+- F15 RESOLVED `9e6a1a9` (+rule home `581614d`): `memory_write` edits a
+  shared vault's root `.INTENTS.md` verbatim (no frontmatter, no note
+  ledgers, one `memory_write .INTENTS.md` commit); read-only vaults
+  refuse and nested copies keep the reserved-file refusal; `required`
+  shrank to `path`+`contents` with note-target meta enforcement
+  execute-side; the completion-checkpoint step 9 is now executable as
+  written; the root-intents rule has one home, core `isRootIntentsFile`.
+
+Gate record for the whole sweep (measured at HEAD `8711212`): `pnpm build`
+twice with zero `packages/*/lib`/`dsh` drift and "3 prompt carriers
+byte-exact"; full suite 1332 passed / 2 skipped (baseline 1263 before the
+sweep, every prior pin green); coverage 95.09 stmts / 88.88 branch /
+93.61 funcs / 95.27 lines over the 85/78/85/85 floors; `pnpm lint` exit 0;
+`prek run --files` green over all 105 paths touched since the blueprint
+`3b57085`. Carried forward, deliberately unowned by this sweep: merging
+`liveNoteTypes` with `audit.walkNoteTree` and the card-knob field-table
+(both behavior changes needing their own findings), the `vectorDim`
+tooltip's shipped `384` literal, and Budget B compaction awaiting user
+approval.
 </content>

@@ -99,7 +99,7 @@ completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
  - [x] [TASK-003-raise-core-default](docs/PLAN-recall-budget-TASK-003-raise-core-default.md)
  - [x] [TASK-011-close-interim-red](docs/PLAN-recall-budget-TASK-011-close-interim-red.md)
  - [x] [TASK-004-repin-core-spec](docs/PLAN-recall-budget-TASK-004-repin-core-spec.md)
- - [ ] [TASK-005-sync-readme-knob](docs/PLAN-recall-budget-TASK-005-sync-readme-knob.md)
+ - [x] [TASK-005-sync-readme-knob](docs/PLAN-recall-budget-TASK-005-sync-readme-knob.md)
  - [ ] [TASK-006-sync-test-fixtures](docs/PLAN-recall-budget-TASK-006-sync-test-fixtures.md)
 
 ### Phase 3 — Review and gates

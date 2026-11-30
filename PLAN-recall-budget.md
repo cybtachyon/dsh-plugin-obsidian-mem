@@ -97,6 +97,7 @@ completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
 ### Phase 2 — Raise the shipped default
 
  - [x] [TASK-003-raise-core-default](docs/PLAN-recall-budget-TASK-003-raise-core-default.md)
+ - [ ] [TASK-011-close-interim-red](docs/PLAN-recall-budget-TASK-011-close-interim-red.md)
  - [ ] [TASK-004-repin-core-spec](docs/PLAN-recall-budget-TASK-004-repin-core-spec.md)
  - [ ] [TASK-005-sync-readme-knob](docs/PLAN-recall-budget-TASK-005-sync-readme-knob.md)
  - [ ] [TASK-006-sync-test-fixtures](docs/PLAN-recall-budget-TASK-006-sync-test-fixtures.md)
@@ -116,8 +117,12 @@ completed cycle including the starved ones, `27,598.64 × 1.25`, rounds to
 - TASK-001, TASK-002 → TASK-010 (the rejected families are recomputed over the
   population TASK-002 fixes, with the id-join and exclusion rules stated).
 - TASK-002 → TASK-003 (the constant takes the decided integer).
-- TASK-010, TASK-003 → TASK-004, TASK-005, TASK-006 (all three mirror the new default).
-- TASK-004, TASK-005, TASK-006 → TASK-007 → TASK-008.
+- TASK-003 → TASK-011 → TASK-004, TASK-005, TASK-006. TASK-003 left the suite
+  red because two further artifacts restate the shipped default outside its
+  file set (the settings-card placeholder copy plus its `dsh/client.js` emit,
+  and the service default-config fixture); TASK-011 closes them and is the only
+  task allowed to touch the client half.
+- TASK-010, TASK-011 → TASK-007 → TASK-008 (the gate sweep needs a green suite).
 - TASK-008 → TASK-009 (the review states what the shipped gates actually do at
   the new number, which requires the gate sweep to have passed).
 - No task depends on a host restart; the live proof is an operator follow-up.

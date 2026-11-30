@@ -31,20 +31,21 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync
 import { homedir as osHomedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { AUDIT_NOTE_READ_CAP_BYTES, classifyPath, contentHash, datedCommitMessage, dbStateDir, ensureKnownScope, ensureLinkForm, ensureWhyAndHow, firstSharedVault, formatLocalDate, globalFilePath, isArchived, isNamedScope, isOverGlobalBudget, isReservedNonIndexed, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, isOverGlobalBudget, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
 import { DreamOrchestrator } from './dream.js';
 import { createEmbedder } from './embedder.js';
 import { describeError } from './errors.js';
-import { indexStatePath, IndexerManager, MAX_FILES_PER_VAULT, STATE_FILE_TMP_SUFFIX } from './indexer.js';
+import { indexStatePath, IndexerManager, STATE_FILE_TMP_SUFFIX } from './indexer.js';
 import { readyMilvusClient } from './milvus/client.js';
 import { MILVUS_LITE_VERSION, MilvusLauncher } from './milvus/launcher.js';
 import { assertOk } from './milvus/ok.js';
 import { ensureCollection, rebuildCollection, storedDenseDim } from './milvus/schema.js';
 import { hybridSearch, IndexOfflineError, searchExactSections } from './search.js';
 import { VaultGitManager } from './vault-git.js';
+import { writeAdvisoryWarnings } from './write-advisories.js';
 /** Seam name this service publishes; the patch rows inject this name. */
 export const OBSIDIAN_MEM_SEAM = 'obsidianMem';
 /** File holding the card-managed vault additions under the state dir. */
@@ -59,74 +60,6 @@ const SETTINGS_FILE_VERSION = 1;
 const EMBEDDER_CARD_SETTINGS_KEYS = ['vectorDim', 'model.id', 'model.cacheDir'];
 /** Milliseconds teardown waits for unsettled memory follow-ups before it proceeds (PLAN-async-writes Q3). */
 export const TEARDOWN_FLUSH_TIMEOUT_MS = 60_000;
-// Live (non-archived) note types in one vault, the known-set input of the
-// type-scope advisory. The indexer state keeps no types, so this walks the
-// note tree through the service's read-only AuditFs with the indexer's skip
-// gates (dot dirs, reserved names) and the shared per-vault file cap.
-// A note past AUDIT_NOTE_READ_CAP_BYTES is skipped without being opened,
-// mirroring the audit's read cap: this walk reads the same
-// attacker-influenceable store the doctor flags such notes for. Archived
-// notes are excluded on purpose (63e7b0c): a retired note's legacy type
-// must not legitimize a new write. A malformed or vanished file is
-// skipped; the advisory never fails a write.
-function liveNoteTypes(vaultRoot, fs) {
-    const types = [];
-    let budget = MAX_FILES_PER_VAULT;
-    const stack = [vaultRoot];
-    while (stack.length > 0 && budget > 0) {
-        const dir = stack.pop();
-        for (const entry of fs.listDirectory(dir) ?? []) {
-            if (entry.name.startsWith('.')) {
-                continue;
-            }
-            if (entry.directory) {
-                stack.push(join(dir, entry.name));
-                continue;
-            }
-            if (!entry.name.endsWith('.md') || isReservedNonIndexed(entry.name)) {
-                continue;
-            }
-            budget -= 1;
-            const abs = join(dir, entry.name);
-            if ((fs.stat(abs)?.sizeBytes ?? 0) > AUDIT_NOTE_READ_CAP_BYTES) {
-                continue;
-            }
-            const text = fs.readFile(abs);
-            if (text === null) {
-                continue;
-            }
-            try {
-                const note = parseNote(text);
-                if (!isArchived(note)) {
-                    types.push(note.meta.type);
-                }
-            }
-            catch {
-                // Malformed YAML is an audit finding, not a write-time refusal.
-            }
-        }
-    }
-    return types;
-}
-/**
- * WriteAdvisoryWarnings folds the write path's advisory families into the
- * one ordered warnings array that rides every applyWrite success value:
- * validateMeta warnings, the Why:/How to apply: lines, the project-slug
- * known-set check (a named scope never consults the vault), and the
- * [[wikilink]] form check, in that order. Nothing here rejects: errors stay
- * the guard ladder's and validateMeta's job (PLAN-honest-signals TASK-012).
- * The vault's known set is read from `fs` at call time, so the caller
- * computes this BEFORE the note lands: the note's own type must not join
- * the set that judges its first write.
- */
-export function writeAdvisoryWarnings(meta, body, vaultRoot, fs) {
-    return [
-        ...validateMeta(meta).warnings,
-        ...ensureWhyAndHow(body),
-        ...ensureKnownScope(meta.type, isNamedScope(meta.type) ? [] : liveNoteTypes(vaultRoot, fs)),
-        ...ensureLinkForm(body),
-    ];
-}
 /** BudgetIndex pairs a cap with its meter reading into a GlobalMemoryIndex. */
 function budgetIndex(budgetTokens, usedTokens) {
     return {

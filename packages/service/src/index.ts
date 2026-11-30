@@ -35,8 +35,8 @@ export {
   ObsidianMemService,
   VAULTS_FILE_NAME,
   withObsidianMemHooks,
-  writeAdvisoryWarnings,
 } from './service.js'
+export { writeAdvisoryWarnings } from './write-advisories.js'
 export type {
   CardSettingsGetView,
   CardSettingsPatch,

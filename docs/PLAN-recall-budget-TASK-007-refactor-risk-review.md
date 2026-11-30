@@ -2,12 +2,21 @@
 
 Parent: [PLAN-recall-budget](../PLAN-recall-budget.md)
 
-Depends on: TASK-004, TASK-005, TASK-006.
+Depends on: TASK-004, TASK-005, TASK-006, TASK-012.
 
 ## Work
 
-Review the files touched by the previous 4 commits and identify the following
+Review the files touched by the previous 6 commits and identify the following
 code risks:
+
+The six commits, oldest first, are the plan's whole shipped delta:
+`be6a6be` (constant plus its doc comment plus the keep-green spec digit),
+`caf9e1b` (card copy plus `dsh/client.js` emit plus the service default-config
+fixture), `bfcdbcc` (the spec's provenance comment), `72251a6` (README knob row),
+`a837d99` (the four test fixtures that now read `DEFAULT_BUDGETS`), and
+`ae51d07` (the re-ship to 39,300 across all four mirrors plus §13). Enumerate the
+touched files with
+`git show --name-only --format='%h %s' be6a6be caf9e1b bfcdbcc 72251a6 a837d99 ae51d07`.
  - **Multiple Sources of Truth**: Same calculations done in multiple places.
  - **Duplicate Code**: Nearly-identical code in multiple methods.
  - **Bloaters**: Too many things done in a single method or class.

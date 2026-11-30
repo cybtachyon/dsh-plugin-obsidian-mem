@@ -205,6 +205,39 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     })
   })
 
+  it('pairs the timeoutMs and churnThresholdPercent reports with no resolved value, keeping group defaults (TASK-009)', () => {
+    // The reports-plus-keeps shape the churnWindowCommits pin established
+    // (TASK-008), closed over the two sibling integer knobs the rejection
+    // table already lists. Here the pinned dimension is the SECOND half of
+    // each pairing: a rejected leaf reports alone at its path and leaves no
+    // resolved value behind, so a bogus timeout or percent has nowhere to
+    // land; the kept-default mirror rides on the mounted groups below.
+    const rejections: Array<[group: string, leaf: string, given: unknown]> = [
+      ['llm', 'llm.timeoutMs', 1500.5],
+      ['llm', 'llm.timeoutMs', 0],
+      ['git', 'git.churnThresholdPercent', 12.5],
+      ['git', 'git.churnThresholdPercent', 0],
+      ['git', 'git.churnThresholdPercent', 101],
+    ]
+    for (const [group, leaf, given] of rejections) {
+      const failed = validate({ [group]: { [leaf.split('.')[1]]: given } })
+      expect(paths(issuesOf(failed))).toEqual([leaf])
+      expect('value' in failed).toBe(false)
+    }
+
+    // The kept half for llm (git's kept default is pinned by the
+    // churnWindowCommits test above): a sibling leaf mounted while the
+    // rejected one is absent resolves the group to its shipped defaults.
+    const kept = validate({ llm: { enabled: true } })
+    expect((kept as { value: ResolvedObsidianMemConfig }).value.llm).toStrictEqual({
+      enabled: true,
+      baseUrl: '',
+      model: '',
+      apiKeyEnv: '',
+      timeoutMs: DEFAULT_LLM_TIMEOUT_MS,
+    })
+  })
+
   it('keeps a mounted model.cacheDir string, including the "" default sentinel', () => {
     const custom = (validate({ model: { cacheDir: '/cache/models' } }) as { value: ResolvedObsidianMemConfig }).value
     expect(custom.model.cacheDir).toBe('/cache/models')

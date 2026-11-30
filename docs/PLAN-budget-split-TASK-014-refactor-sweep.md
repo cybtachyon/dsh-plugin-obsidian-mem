@@ -1,6 +1,7 @@
 # TASK-014: Refactor: post-implementation review
 
-Review the files touched by the previous 12 commits and identify the
+Review the files touched by every commit from the blueprint (b7cc495)
+through HEAD and identify the
 following code risks:
  - **Multiple Sources of Truth**: Same calculations done in multiple places.
  - **Duplicate Code**: Nearly-identical code in multiple methods.
@@ -50,6 +51,12 @@ Then address and resolve each risk.
 - Optional sweep cleanup: packages/client/tests/testkit.ts fakeReact never
   executes function components; a shared component-rendering helper would
   remove per-spec boilerplate (2a978a3 finding b).
+- Docs drift queued by 5ffd51b: findings §14.4 still lists three
+  now-closed defects in present tense ("5.5% of the spend", "remedy
+  prescribes compaction", "Suppression is silent"); §14.3/§14.4 file:line
+  pointers are pre-split and drifted (§16 carries the current ones);
+  README feature bullet (~line 58) still reads "within the global memory
+  budget" singular. Annotate/fix all three in this sweep.
 - Known open items stay open (not this task): the envelope-markup charge,
   the context-window bound, moving the probes into the repo.
 

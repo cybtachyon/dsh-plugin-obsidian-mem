@@ -116,7 +116,7 @@ computed from every completed cycle including the starved ones,
  - [x] [TASK-011-close-interim-red](docs/PLAN-recall-budget-TASK-011-close-interim-red.md)
  - [x] [TASK-004-repin-core-spec](docs/PLAN-recall-budget-TASK-004-repin-core-spec.md)
  - [x] [TASK-005-sync-readme-knob](docs/PLAN-recall-budget-TASK-005-sync-readme-knob.md)
- - [ ] [TASK-006-sync-test-fixtures](docs/PLAN-recall-budget-TASK-006-sync-test-fixtures.md)
+ - [x] [TASK-006-sync-test-fixtures](docs/PLAN-recall-budget-TASK-006-sync-test-fixtures.md)
  - [x] [TASK-012-reship-faithful-basis](docs/PLAN-recall-budget-TASK-012-reship-faithful-basis.md)
 
 ### Phase 3 — Review and gates

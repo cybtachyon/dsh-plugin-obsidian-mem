@@ -20,9 +20,11 @@ import { VaultGitManager } from '../src/vault-git.ts'
  * "auto-commit stays off" warn and is never init'ed; a failed adoption
  * logs and leaves the vault unmanaged but retryable; commits are
  * serialized per vault in call order; commitAllShared covers exactly the
- * shared registry and skips clean trees; the read accessors answer null
- * for anything unmanaged. One final describe runs the real git binary over
- * a temp fixture (the plan's single integration case).
+ * shared registry and skips clean trees; fetchAllShared (TASK-013) fetches
+ * once per shared vault with a remote, answers settled outcomes for every
+ * refusal and failure, and rides one lane per vault; the read accessors
+ * answer null for anything unmanaged. One final describe runs the real git
+ * binary over a temp fixture (the plan's single integration case).
  */
 
 // ---------------------------------------------------------------------------
@@ -31,6 +33,8 @@ import { VaultGitManager } from '../src/vault-git.ts'
 interface FakeRepoOptions {
   /** Answer the adoption probes as "not a repo yet" and fail `git init`. */
   adoptionFails?: boolean
+  /** Refuse every `git fetch` with a non-zero exit. */
+  fetchFails?: boolean
 }
 
 interface FakeRepo {
@@ -39,6 +43,8 @@ interface FakeRepo {
   commitMessages: (root: string) => string[]
   dirty: (root: string) => void
   clean: (root: string) => void
+  /** Script the vault as having no configured remote. */
+  noRemote: (root: string) => void
 }
 
 const OK = { code: 0, stdout: '', stderr: '' }
@@ -54,6 +60,7 @@ function fakeRepo(options: FakeRepoOptions = {}): FakeRepo {
     initialized: boolean
     hasHead: boolean
     dirtyTree: boolean
+    hasRemote: boolean
     commits: string[]
   }
   const states = new Map<string, RepoState>()
@@ -61,7 +68,7 @@ function fakeRepo(options: FakeRepoOptions = {}): FakeRepo {
   const stateOf = (root: string): RepoState => {
     let state = states.get(root)
     if (state === undefined) {
-      state = { initialized: false, hasHead: false, dirtyTree: true, commits: [] }
+      state = { initialized: false, hasHead: false, dirtyTree: true, hasRemote: true, commits: [] }
       states.set(root, state)
     }
     return state
@@ -95,6 +102,17 @@ function fakeRepo(options: FakeRepoOptions = {}): FakeRepo {
       return { code: 0, stdout: state.dirtyTree ? '?? note.md\n' : '', stderr: '' }
     }
     if (command === 'add') return OK
+    if (command === 'remote') {
+      return state.hasRemote
+        ? { code: 0, stdout: 'git@example.invalid:vault.git\n', stderr: '' }
+        : { code: 2, stdout: '', stderr: "error: No such remote 'origin'\n" }
+    }
+    if (command === 'fetch') {
+      if (options.fetchFails === true) {
+        return { code: 128, stdout: '', stderr: 'fatal: fake fetch failure' }
+      }
+      return OK
+    }
     if (command === 'commit') {
       if (!state.dirtyTree) {
         return { code: 1, stdout: 'nothing to commit, working tree clean', stderr: '' }
@@ -126,6 +144,7 @@ function fakeRepo(options: FakeRepoOptions = {}): FakeRepo {
     commitMessages: (root) => states.get(root)?.commits ?? [],
     dirty: (root) => { stateOf(root).dirtyTree = true },
     clean: (root) => { stateOf(root).dirtyTree = false },
+    noRemote: (root) => { stateOf(root).hasRemote = false },
   }
 }
 
@@ -373,6 +392,77 @@ describe('VaultGitManager with a fake git runner', () => {
 
     h.shared.length = 0
     expect(h.manager.adoptedRoots()).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Pre-Sync fetch pass policy (PLAN-findings-ledger TASK-013).
+
+describe('fetchAllShared policy', () => {
+  it('answers the empty list with the gate off and touches no lane', async () => {
+    const dir = tempDir()
+    const h = harness({ enabled: false, shared: [dir] })
+
+    await expect(h.manager.fetchAllShared()).resolves.toEqual([])
+    expect(h.repo.calls).toEqual([])
+  })
+
+  it('fetches once per shared vault with a remote and answers fetched false for a remote-less vault', async () => {
+    const withRemote = tempDir()
+    const noRemote = tempDir()
+    const h = harness({ shared: [withRemote, noRemote] })
+    await h.manager.ensureSharedVaults()
+    h.repo.noRemote(noRemote)
+    h.repo.calls.length = 0
+
+    const outcomes = await h.manager.fetchAllShared()
+
+    expect(outcomes).toEqual([
+      { vault: withRemote, fetched: true },
+      { vault: noRemote, fetched: false },
+    ])
+    // Exactly one argv fetch, only for the vault whose remote probe answered.
+    expect(h.repo.calls.filter((call) => cmdOf(call.argv) === 'fetch'))
+      .toEqual([{ root: withRemote, argv: ['fetch', 'origin'] }])
+    // The remote-less vault got the `remote get-url` probe and no fetch.
+    expect(rootCalls(h.repo, noRemote)).toEqual(['remote'])
+  })
+
+  it('a throwing fetch answers settled outcomes and the pass rides on, warn-logged', async () => {
+    const a = tempDir()
+    const b = tempDir()
+    const h = harness({ shared: [a, b], repo: { fetchFails: true } })
+    await h.manager.ensureSharedVaults()
+    h.repo.calls.length = 0
+
+    await expect(h.manager.fetchAllShared()).resolves.toEqual([
+      { vault: a, fetched: false },
+      { vault: b, fetched: false },
+    ])
+    expect(h.warnings.filter((line) => line.startsWith('git fetch failed for vault '))).toHaveLength(2)
+    expect(h.errors).toEqual([])
+  })
+
+  it('a vault adoption cannot converge answers fetched false without reaching fetch', async () => {
+    const dir = tempDir()
+    const h = harness({ shared: [dir], repo: { adoptionFails: true } })
+
+    await expect(h.manager.fetchAllShared()).resolves.toEqual([{ vault: dir, fetched: false }])
+    expect(h.repo.calls.some((call) => cmdOf(call.argv) === 'fetch')).toBe(false)
+    expect(h.errors.join('\n')).toContain(`git adoption failed for vault ${dir}`)
+  })
+
+  it('serializes overlapping fetch passes on the vault lane', async () => {
+    const dir = tempDir()
+    const h = harness({ shared: [dir] })
+    await h.manager.ensureSharedVaults()
+    h.repo.calls.length = 0
+
+    await Promise.all([h.manager.fetchAllShared(), h.manager.fetchAllShared()])
+
+    // One probe+fetch pair completes before the next starts: lanes never
+    // interleave one vault's git work.
+    expect(rootCalls(h.repo, dir)).toEqual(['remote', 'fetch', 'remote', 'fetch'])
   })
 })
 

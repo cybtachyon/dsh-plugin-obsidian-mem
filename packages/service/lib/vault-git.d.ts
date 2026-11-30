@@ -29,6 +29,13 @@ export interface VaultGitCommitOutcome {
     /** The new commit's full hash, or null when nothing was recorded. */
     hash: string | null;
 }
+/** One shared vault's outcome inside a {@link VaultGitManager.fetchAllShared} pass. */
+export interface VaultGitFetchOutcome {
+    /** The vault root the fetch ran (or was refused) at. */
+    vault: string;
+    /** True when the vault has a configured remote and `git fetch` completed. */
+    fetched: boolean;
+}
 /** Construction seams for {@link VaultGitManager}; the service supplies all of them. */
 export interface VaultGitManagerOptions {
     /**
@@ -96,6 +103,16 @@ export declare class VaultGitManager {
      * @param message - the commit message shared by the pass.
      */
     commitAllShared(message: string): Promise<VaultGitCommitOutcome[]>;
+    /**
+     * FetchAllShared runs one fetch pass over every shared vault (the dream
+     * launch Pre-Sync seam, PLAN-findings-ledger TASK-013): on each vault's
+     * lane, adoption converges first, then a configured remote earns exactly
+     * one argv-only `MemoryGit.fetch`. A disabled gate answers the empty
+     * list. Never rejects: an unadoptable or remote-less vault and a
+     * throwing fetch answer `fetched: false` and the pass rides on, so the
+     * dream launch can await it without ever being blocked by git.
+     */
+    fetchAllShared(): Promise<VaultGitFetchOutcome[]>;
     /**
      * LogShared answers the newest `count` commits of one managed shared
      * vault (the audit churn input); null when git cannot answer (disabled,

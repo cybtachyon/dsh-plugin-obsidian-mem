@@ -18,9 +18,11 @@
  * fires the optional `onRunSucceeded` dep, the ok-path global-budget
  * rebaseline (PLAN-budget-rebaseline TASK-002).
  *
- * Git (PLAN-git-versioning TASK-006): with config `git.enabled` the shared
- * vaults are git repos owned by the VaultGitManager; the launch text names
- * the adopted roots for the prompt's Step 0 Pre-Sync, the ok path closes
+ * Git (PLAN-git-versioning TASK-006, PLAN-findings-ledger TASK-013): with
+ * config `git.enabled` the shared vaults are git repos owned by the
+ * VaultGitManager; drive() awaits the syncMemory fetch pass before
+ * launching and the launch text names the roots it ran, so the prompt's
+ * Step 0 Pre-Sync needs no shell from the dream agent; the ok path closes
  * with one commitMemory pass over every shared vault, and the Step 4 prompt
  * interpolates `git.churnThresholdPercent` and `git.churnWindowCommits` as
  * the agent's advisory churn guidance (TASK-007: nothing thresholds churn
@@ -59,7 +61,7 @@ import type { VaultMode } from '../../core/lib/index.js'
 import type { ResolvedObsidianMemConfig } from './config.js'
 import type { DreamAgentHandle, DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway } from './dream-gateways.js'
 import { describeError } from './errors.js'
-import type { VaultGitCommitOutcome } from './vault-git.js'
+import type { VaultGitCommitOutcome, VaultGitFetchOutcome } from './vault-git.js'
 import { budgetCycleUsage, budgetProtectedOnly, dayEnd, dreamStatePath, globalBudgetReport, globalFileTargets, readLastDreamAt } from './audit.js'
 import type { AuditedNote, GlobalBudgetReport, VaultInventory } from './audit.js'
 import type { GlobalMemoryIndex, ServiceFs } from './service.js'
@@ -102,18 +104,13 @@ Ground rules:
 
 ## Step 0: Pre-Sync
 
-Synchronize the memory git repository before touching any memory:
-
-1. Run \`git fetch\` in the memory root when a remote is configured. When no
-   remote is configured, check the local state alone.
-2. Merge or pull so the branch catches up with its remote. If the merge
-   reports conflicts, resolve every one of them: read both sides and merge
-   the content. Where the two sides disagree and the right merge is
-   ambiguous, preserve both sides in the file rather than picking one.
-3. Re-check until the branch is fully up to date and no unresolved merge
-   remains.
-4. Begin Step 1 only once the store is fully synced. Never edit a memory
-   while a merge is open.
+The plugin ran \`git fetch\` on each memory git root it manages (the
+launch text names them) before this launch: Pre-Sync is already done.
+You never run git, shell, or file tools for Pre-Sync. Merging and
+pulling are the plugin's and the user's work, never this run's. When a
+repository looks behind, or a merge looks open, proceed to Step 1
+anyway and record the doubt in the diary. Never edit a memory while a
+merge is open.
 
 ## Step 1: Post-Cognition
 
@@ -453,12 +450,15 @@ export interface DreamDeps {
    */
   commitMemory: (message: string) => Promise<VaultGitCommitOutcome[]>
   /**
-   * GitRoots lists the shared vault roots the git layer has adopted; the
-   * launch text names them for the prompt's Step 0 Pre-Sync step only
-   * when the list is non-empty (empty means git is off or nothing is
-   * adopted yet).
+   * SyncMemory runs the Pre-Sync fetch pass over every shared vault at
+   * dream launch (the service wires the VaultGitManager fetchAllShared
+   * seam; a disabled git gate answers the empty list). drive() awaits it
+   * before composing the launch text, which names the per-vault outcomes,
+   * so Step 0 Pre-Sync is a plugin fact the agent reads, never a command
+   * it runs (PLAN-findings-ledger TASK-013). The seam never rejects and
+   * its per-vault failures ride on: git can never block a launch.
    */
-  gitRoots: () => string[]
+  syncMemory: () => Promise<VaultGitFetchOutcome[]>
   /**
    * Fires on the ok path only, right after the lastDreamAt stamp: the
    * service wires it to the session registry's budget reset, so a
@@ -1123,13 +1123,23 @@ export class DreamOrchestrator {
       if (gateway === undefined) {
         throw new DreamBlockedError('the agents service disappeared before the run could launch')
       }
-      // Step 0 Pre-Sync tells the agent to run `git fetch` in the memory
-      // root; the roots line names WHERE (the adopted shared vaults), one
-      // line, only while the git layer actually adopted something.
-      const gitRoots = this.deps.gitRoots()
-      const rootsLine = gitRoots.length === 0
+      // Pre-Sync (PLAN-findings-ledger TASK-013): the plugin fetches the
+      // shared memory git roots here, before the launch text composes, so
+      // the agent never runs git. The manager seam never rejects; the
+      // catch is the belt against a throwing dep (same reasoning as the
+      // commitMemory belt below): no git answer may block or fail a
+      // launch. Empty outcomes (git off) leave the launch text unchanged.
+      let syncOutcomes: VaultGitFetchOutcome[] = []
+      try {
+        syncOutcomes = await this.deps.syncMemory()
+      } catch (error: unknown) {
+        this.deps.log(`dream ${id}: memory git fetch pass failed: ${describeError(error)}`)
+      }
+      const rootsLine = syncOutcomes.length === 0
         ? ''
-        : `Memory git roots (for the Pre-Sync step): ${gitRoots.join(', ')}\n`
+        : `Memory git roots fetched by the plugin before this launch: ${syncOutcomes
+          .map((outcome) => (outcome.fetched ? outcome.vault : `${outcome.vault} (fetch did not complete)`))
+          .join(', ')}\n`
       const launchText = `${plan.prompt}\n---\n\n# Work plan for Step 1 of this run\n\n${plan.plan}\n\nVaults, budgets, and cluster detail above are authoritative; verify each candidate with memory_read before acting.\n${rootsLine}`
       const route = this.launchRoute(model)
       if (route === null) {

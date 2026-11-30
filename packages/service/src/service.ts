@@ -1610,12 +1610,13 @@ export class ObsidianMemService
         // launch precondition).
         agentPresetsGateway: () => this.ctx.get('agentPresets') as DreamAgentPresetsGateway | undefined,
         noteVectors: (targets) => this.fetchNoteVectors(targets),
-        // Dream-end git seam (PLAN-git-versioning TASK-006): the manager's
-        // live gate answers [] when git is disabled, so the ok path calls
-        // unconditionally; adoptedRoots names the Step 0 Pre-Sync roots in
-        // the launch text.
+        // Dream git seams (PLAN-git-versioning TASK-006, PLAN-findings-
+        // ledger TASK-013): the manager's live gate answers [] when git is
+        // disabled, so both call sites fire unconditionally. fetchAllShared
+        // runs the launch-time Pre-Sync fetch whose outcomes the launch
+        // text names; commitAllShared closes the ok path.
+        syncMemory: () => this.vaultGit.fetchAllShared(),
         commitMemory: (message) => this.vaultGit.commitAllShared(message),
-        gitRoots: () => this.vaultGit.adoptedRoots(),
         // Successful compaction rebaselines Budget A's spend window
         // (PLAN-budget-rebaseline TASK-002): the closure reads the wired
         // registry at call time, and no-ops before the events row wires one.

@@ -2748,9 +2748,12 @@ describe('vault git wiring', () => {
     expect(git.calls.some((call) => call.argv.includes('init'))).toBe(false)
   })
 
-  // Dream-commit seam (TASK-006): the dream ok path closes with one
-  // commitAllShared pass, and the launch text names the adopted roots for
-  // the prompt's Step 0 Pre-Sync step.
+  // Dream git seams (TASK-006, PLAN-findings-ledger TASK-013): the dream
+  // launch opens with one fetchAllShared pass whose outcomes the launch
+  // text names, and the ok path closes with one commitAllShared pass.
+  // Both run shapes (plain and model-overridden) reach the manager through
+  // the one service.dream run arm, the chokepoint the ui button route and
+  // the memory_dream run operation share.
 
   /**
    * DreamGitHarness: a service with the launch gateways mounted; gitEnabled
@@ -2801,9 +2804,34 @@ describe('vault git wiring', () => {
     ])
     expect(summary.summary).toContain(`git: ${h.vault}=${'f'.repeat(7)}`)
     expect(launchText(h.agents)).toContain(
-      `Memory git roots (for the Pre-Sync step): ${h.vault}`,
+      `Memory git roots fetched by the plugin before this launch: ${h.vault}`,
     )
+    // Pre-Sync ran through the argv boundary before the launch (TASK-013):
+    // the remote probe, then exactly one fetch for the shared vault.
+    expect(git.calls.filter((call) => call.argv[0] === 'fetch')).toEqual([
+      { root: h.vault, argv: ['fetch', 'origin'] },
+    ])
     expect(h.ctx.errors).toEqual([])
+  })
+
+  it('the Pre-Sync fetch seam reaches the manager for both run shapes', async () => {
+    const git = recordingGit()
+    const h = dreamGitHarness(git, { gitEnabled: true })
+    await h.service.ensureMemoryAccess()
+    // The two shapes the entry paths arrive as: the memory_dream tool
+    // sends {operation:'run'} (or with a model override), the ui
+    // /dream/run route sends {operation:'run', model?} only when set.
+    for (const request of [{ operation: 'run' as const }, { operation: 'run' as const, model: 'some/model' }]) {
+      git.calls.length = 0
+      const result = await h.service.dream(request)
+      if (result.operation !== 'run') {
+        throw new Error('expected the run operation')
+      }
+      expect((await result.done).ok).toBe(true)
+      expect(git.calls.filter((call) => call.argv[0] === 'fetch')).toEqual([
+        { root: h.vault, argv: ['fetch', 'origin'] },
+      ])
+    }
   })
 
   it('a git-disabled dream run reaches no git boundary and omits the roots line', async () => {

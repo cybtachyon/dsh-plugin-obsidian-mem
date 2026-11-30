@@ -106,7 +106,7 @@ refused) and its commit per F entry.
 
 ### Phase E: dream reach
 
- - [ ] [TASK-013-f11-dream-fetch](docs/PLAN-findings-ledger-TASK-013-f11-dream-fetch.md)
+ - [x] [TASK-013-f11-dream-fetch](docs/PLAN-findings-ledger-TASK-013-f11-dream-fetch.md)
  - [ ] [TASK-014-f14-dream-forgetting-ops](docs/PLAN-findings-ledger-TASK-014-f14-dream-forgetting-ops.md)
 
 ### Phase F: vault-side

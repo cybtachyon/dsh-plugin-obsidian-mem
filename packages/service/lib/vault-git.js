@@ -123,6 +123,41 @@ export class VaultGitManager {
         return outcomes;
     }
     /**
+     * FetchAllShared runs one fetch pass over every shared vault (the dream
+     * launch Pre-Sync seam, PLAN-findings-ledger TASK-013): on each vault's
+     * lane, adoption converges first, then a configured remote earns exactly
+     * one argv-only `MemoryGit.fetch`. A disabled gate answers the empty
+     * list. Never rejects: an unadoptable or remote-less vault and a
+     * throwing fetch answer `fetched: false` and the pass rides on, so the
+     * dream launch can await it without ever being blocked by git.
+     */
+    async fetchAllShared() {
+        if (!this.gitEnabled())
+            return [];
+        const outcomes = [];
+        for (const vaultPath of this.sharedVaults()) {
+            const fetched = await this.laneFor(vaultPath)(async () => {
+                const git = await this.ensureAdopted(vaultPath);
+                if (git === null)
+                    return false;
+                try {
+                    if (!(await git.hasRemote()))
+                        return false;
+                    await git.fetch();
+                    return true;
+                }
+                catch (error) {
+                    // Pre-Sync is advisory: a vault the remote cannot be reached on
+                    // rides on, exactly like the readShared failure policy.
+                    this.log.warn(`git fetch failed for vault ${vaultPath}: ${describeError(error)}`);
+                    return false;
+                }
+            });
+            outcomes.push({ vault: vaultPath, fetched });
+        }
+        return outcomes;
+    }
+    /**
      * LogShared answers the newest `count` commits of one managed shared
      * vault (the audit churn input); null when git cannot answer (disabled,
      * not shared, never adopted, or a failed read).

@@ -10,9 +10,10 @@
  * detection from the session log (TASK-003), the load-bearing scoring
  * order (relevancy scored against the PREVIOUS stamp, THEN lastDreamAt
  * written), the ok-path onRunSucceeded dep firing exactly once
- * (PLAN-budget-rebaseline TASK-002), and the ok-path memory git commit
- * seam with its summary fold plus the launch-text git roots block
- * (PLAN-git-versioning TASK-006), and the launch prompt-isolation setup
+ * (PLAN-budget-rebaseline TASK-002), the ok-path memory git commit
+ * seam with its summary fold (PLAN-git-versioning TASK-006), the launch-time
+ * Pre-Sync fetch seam with its launch-text roots block (PLAN-findings-ledger
+ * TASK-013), and the launch prompt-isolation setup
  * handed to create (PLAN-dream-isolation TASK-002), the dream-log
  * operations with their read-before-write guard plus the service.dream()
  * routing (PLAN-dream-log-ops TASK-004), and the delegation preset launch
@@ -226,7 +227,7 @@ interface DepsOptions {
   defaultAgentOptions?: () => { provider?: string; model?: string } | undefined
   vectors?: (targets: readonly DreamVectorTarget[]) => Promise<Map<string, number[]>>
   commitMemory?: (message: string) => Promise<Array<{ vault: string; hash: string | null }>>
-  gitRoots?: () => string[]
+  syncMemory?: () => Promise<Array<{ vault: string; fetched: boolean }>>
   onRunSucceeded?: () => void
   logs?: string[]
 }
@@ -256,7 +257,7 @@ function deps(fixture: DepsOptions): DreamDeps {
     defaultAgentOptions: fixture.defaultAgentOptions ?? (() => ({ provider: 'acme', model: 'm-1' })),
     noteVectors: fixture.vectors ?? (async () => new Map<string, number[]>()),
     commitMemory: fixture.commitMemory ?? (async () => []),
-    gitRoots: fixture.gitRoots ?? (() => []),
+    syncMemory: fixture.syncMemory ?? (async () => []),
     onRunSucceeded: fixture.onRunSucceeded ?? (() => {}),
     log: (message) => {
       ;(fixture.logs ?? []).push(message)
@@ -1314,25 +1315,68 @@ describe('run: memory git commit seam', () => {
   })
 })
 
-// The prompt's Step 0 says "run `git fetch` in the memory root"; the
-// launch text must name that root (TASK-006), as one final line, only
-// when the git layer actually adopted shared vaults.
-describe('run: launch text carries the git roots', () => {
+// Pre-Sync moved into the plugin (PLAN-findings-ledger TASK-013): drive()
+// awaits the syncMemory fetch seam exactly once before agents.create and
+// the launch text names what the plugin fetched; a pass that reports
+// failures, or a dep that throws outright, still launches. The prompt's
+// Step 0 carries no shell for the agent.
+describe('run: launch text carries the Pre-Sync fetch outcomes', () => {
   const launchText = (followup: unknown): string =>
     (followup as { content: Array<{ type: string; text: string }> }).content[0]?.text ?? ''
 
-  it('appends the one-line roots block after the work plan when gitRoots is non-empty', async () => {
+  it('awaits syncMemory exactly once before agents.create and appends the roots block', async () => {
     const recorder = fakeGateway()
-    await new DreamOrchestrator(deps({
+    let syncCalls = 0
+    const orchestrator = new DreamOrchestrator(deps({
       gateway: recorder.gateway,
-      gitRoots: () => ['/vault/one', '/vault/two'],
-    })).startRun().done
+      syncMemory: async () => {
+        // Observed at call time: the launch order is plan, fetch, create.
+        expect(recorder.calls).toEqual([])
+        syncCalls += 1
+        return [{ vault: '/vault/one', fetched: true }, { vault: '/vault/two', fetched: true }]
+      },
+    }))
+    const summary = await orchestrator.startRun().done
+    expect(summary.ok).toBe(true)
+    expect(syncCalls).toBe(1)
     const text = launchText(recorder.followups[0])
     expect(text).toContain('# Work plan for Step 1 of this run')
-    expect(text.endsWith('Memory git roots (for the Pre-Sync step): /vault/one, /vault/two\n')).toBe(true)
+    expect(text.endsWith('Memory git roots fetched by the plugin before this launch: /vault/one, /vault/two\n')).toBe(true)
   })
 
-  it('omits the roots block entirely when gitRoots is empty', async () => {
+  it('marks a vault whose fetch did not complete and still launches honestly', async () => {
+    const recorder = fakeGateway()
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      syncMemory: async () => [
+        { vault: '/vault/one', fetched: true },
+        { vault: '/vault/two', fetched: false },
+      ],
+    }))
+    const summary = await orchestrator.startRun().done
+    expect(summary.ok).toBe(true)
+    expect(launchText(recorder.followups[0]).endsWith(
+      'Memory git roots fetched by the plugin before this launch: /vault/one, /vault/two (fetch did not complete)\n',
+    )).toBe(true)
+  })
+
+  it('launches and logs when the syncMemory dep itself throws (the belt)', async () => {
+    const recorder = fakeGateway()
+    const logs: string[] = []
+    const orchestrator = new DreamOrchestrator(deps({
+      gateway: recorder.gateway,
+      logs,
+      syncMemory: async () => {
+        throw new Error('lanes exploded')
+      },
+    }))
+    const summary = await orchestrator.startRun().done
+    expect(summary.ok).toBe(true)
+    expect(logs.some((entry) => entry.includes('memory git fetch pass failed') && entry.includes('lanes exploded'))).toBe(true)
+    expect(launchText(recorder.followups[0])).not.toContain('Memory git roots')
+  })
+
+  it('omits the roots block entirely when syncMemory answers empty (git off)', async () => {
     const recorder = fakeGateway()
     await new DreamOrchestrator(deps({ gateway: recorder.gateway })).startRun().done
     const text = launchText(recorder.followups[0])

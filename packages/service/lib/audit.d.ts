@@ -59,6 +59,10 @@ export interface AuditedNote {
     meta: NoteMeta | null;
     /** Present in the vault indexer state file. */
     indexed: boolean;
+    /** `[[wikilink]] targets in the body (core wikilinkTargets); [] when the body was never read. */
+    linkTargets: string[];
+    /** Frontmatter `aliases` strings (the Obsidian alias convention); [] when absent or unread. */
+    aliases: string[];
 }
 /** One vault's stat facts. */
 export interface VaultFsFacts {
@@ -97,6 +101,13 @@ export interface VaultInventory {
     /** Bytes under the vault root (dot dirs excluded; the model cache lives outside vaults). */
     usageBytes: number;
     state: VaultStateInfo;
+    /**
+     * Lowercased basenames of every non-dot file the walk saw that is not an
+     * indexed note (attachments, reserved protocol names wherever they sit).
+     * Link resolution counts them as existing targets so embeds of real
+     * media files never surface as misses.
+     */
+    nonNoteFiles: string[];
 }
 /** The live-collection answer the service's injected probe produces. */
 export interface CollectionProbeResult {
@@ -251,6 +262,17 @@ export interface AuditDeps {
      */
     gitHistory: () => AuditGitFacts[] | Promise<AuditGitFacts[]>;
 }
+/**
+ * UNRESOLVED_LINK_ISSUE_THRESHOLD is the per-vault debt line that turns
+ * the one grouped unresolved-link line from INFO into an ISSUE: once a
+ * shared vault carries this many distinct (note, target) misses. A forward
+ * stub (a link to a note not yet written) is legitimate, so the misses are
+ * INFO while a session or two of stubs explain the count; ten misses in
+ * one vault is beyond that, the link graph has drifted from the note set,
+ * and one ISSUE earning a sweep is honest. Deliberately independent of
+ * git.churnThresholdPercent, which gates nothing (TASK-007).
+ */
+export declare const UNRESOLVED_LINK_ISSUE_THRESHOLD = 10;
 /**
  * InventoryVault walks one vault read-only: the root note tree (the vault
  * root IS the note root; size-before-read, read cap, reserved placement,

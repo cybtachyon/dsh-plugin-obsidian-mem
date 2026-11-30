@@ -16,7 +16,7 @@ import {
   VECTOR_DIM_DEFAULT,
 } from '../../core/lib/index.js'
 import type { MemoryGitCommit, NoteMeta } from '../../core/lib/index.js'
-import { inventoryVault, nodeAuditFs, runStoreAudit } from '../src/audit.ts'
+import { inventoryVault, nodeAuditFs, runStoreAudit, UNRESOLVED_LINK_ISSUE_THRESHOLD } from '../src/audit.ts'
 import type { AuditFs, AuditGitFacts, AuditReport, CollectionProbeResult } from '../src/audit.ts'
 import { DEFAULT_BUDGETS, DEFAULT_READINESS_TIMEOUT_MS, resolveServiceConfig, validateObsidianMemConfig } from '../src/config.ts'
 import type { ObsidianMemConfig } from '../src/config.ts'
@@ -583,6 +583,135 @@ describe('runStoreAudit: note bloat classes', () => {
     const malformed = findIssue(report, 'notes.malformed')
     expect(malformed?.severity).toBe('ISSUE')
     expect(malformed?.detail).toContain('bad.md')
+  })
+})
+
+describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
+  // linkedNote: a note whose body carries one `[[target]]` per entry. The
+  // raw record carries un-modelled frontmatter (aliases).
+  function linkedNote(targets: string[], over: Partial<NoteMeta> = {}, raw?: Record<string, unknown>): string {
+    return serializeNoteWithRaw(
+      { meta: meta(over), body: `${targets.map((target) => `[[${target}]]`).join(' and ')}.\n` },
+      raw,
+    )
+  }
+
+  function bodyNote(body: string, over: Partial<NoteMeta> = {}): string {
+    return serializeNoteWithRaw({ meta: meta(over), body })
+  }
+
+  function linkFs(files: Record<string, string>): MemAuditFs {
+    return new MemAuditFs({
+      dirs: ['/v', '/v/.obsidian-mem/metadata'],
+      files: { [`/v/${INTENTS_FILE}`]: renderIntentsFile(), ...files },
+    })
+  }
+
+  function linkIssueIds(report: AuditReport): string[] {
+    return issueIds(report).filter((id) => id.startsWith('links.'))
+  }
+
+  it('stays silent when links resolve by title, filename, or heading anchor', async () => {
+    const fs = linkFs({
+      '/v/alpha.md': noteFixture({ index_title: 'Alpha: one' }),
+      '/v/beta.md': linkedNote(['Alpha: one', 'alpha', 'Alpha: one#Deep']),
+    })
+    const report = await run({ fs, vaults: [vault('/v')] })
+    expect(linkIssueIds(report)).toEqual([])
+    expect(report.ok).toBe(true)
+  })
+
+  it('resolves alias links through the target note\'s frontmatter aliases', async () => {
+    const fs = linkFs({
+      '/v/gamma.md': linkedNote([], { index_title: 'Gamma: aliased' }, { aliases: ['Alfy', 'Gammish'] }),
+      '/v/delta.md': linkedNote(['Alfy', 'Gammish']),
+    })
+    const report = await run({ fs, vaults: [vault('/v')] })
+    expect(linkIssueIds(report)).toEqual([])
+  })
+
+  it('names source note and target in one INFO line per miss, deduped per note', async () => {
+    const fs = linkFs({
+      '/v/alpha.md': linkedNote(['nonexistent-note', 'nonexistent-note']),
+    })
+    const report = await run({ fs, vaults: [vault('/v')] })
+    const miss = findIssue(report, 'links.unresolved')
+    expect(miss?.severity).toBe('INFO')
+    expect(miss?.detail).toContain('has 1 unresolved wikilink target:')
+    expect(miss?.detail).toContain('"nonexistent-note" in "/v/alpha.md"')
+    expect(miss?.remediation).toContain('forward stub')
+    expect(report.ok).toBe(true)
+  })
+
+  it('ignores links owned by archived notes and resolves links TO archived notes', async () => {
+    const fs = linkFs({
+      '/v/gone.md': noteFixture({ index_title: 'Gone: retired', archive: true }),
+      '/v/old.md': linkedNote(['dead-dead-dead'], { index_title: 'Old: retired author', archive: true }),
+      '/v/live.md': linkedNote(['gone', 'Gone: retired']),
+    })
+    const report = await run({ fs, vaults: [vault('/v')] })
+    expect(linkIssueIds(report)).toEqual([])
+  })
+
+  it('reports the debt ISSUE at the threshold and INFO one below it', async () => {
+    const targets = (count: number) => Array.from({ length: count }, (_, i) => `missing-${i + 1}`)
+
+    const at = await run({
+      fs: linkFs({ '/v/alpha.md': linkedNote(targets(UNRESOLVED_LINK_ISSUE_THRESHOLD)) }),
+      vaults: [vault('/v')],
+    })
+    const debt = findIssue(at, 'links.unresolved-debt')
+    expect(debt?.severity).toBe('ISSUE')
+    expect(debt?.detail).toContain(`has ${String(UNRESOLVED_LINK_ISSUE_THRESHOLD)} unresolved wikilink targets:`)
+    expect(debt?.remediation).toContain('link sweep')
+    expect(findIssue(at, 'links.unresolved')).toBeUndefined()
+    expect(at.ok).toBe(false)
+
+    const below = await run({
+      fs: linkFs({ '/v/alpha.md': linkedNote(targets(UNRESOLVED_LINK_ISSUE_THRESHOLD - 1)) }),
+      vaults: [vault('/v')],
+    })
+    expect(findIssue(below, 'links.unresolved')?.severity).toBe('INFO')
+    expect(findIssue(below, 'links.unresolved-debt')).toBeUndefined()
+    expect(below.ok).toBe(true)
+  })
+
+  it('escalates a target matching several notes to the links.ambiguous ISSUE', async () => {
+    // [[Dup]] answers BOTH dup.md's filename (and its stem key) and q.md's
+    // index_title: neither note owns the target alone.
+    const fs = linkFs({
+      '/v/dup.md': noteFixture({ index_title: 'Different Heading' }),
+      '/v/q.md': noteFixture({ index_title: 'Dup' }),
+      '/v/linker.md': linkedNote(['Dup']),
+    })
+    const report = await run({ fs, vaults: [vault('/v')] })
+    const ambiguous = findIssue(report, 'links.ambiguous')
+    expect(ambiguous?.severity).toBe('ISSUE')
+    expect(ambiguous?.detail).toContain('"Dup" -> "/v/dup.md", "/v/q.md"')
+    expect(report.ok).toBe(false)
+  })
+
+  it('resolves embeds of attachment files that are not notes', async () => {
+    const fs = linkFs({
+      '/v/flow.png': 'PNG bytes',
+      '/v/diagram.md': bodyNote('Diagram: ![[flow.png]]\n', { index_title: 'Flow: diagram' }),
+    })
+    const report = await run({ fs, vaults: [vault('/v')] })
+    expect(linkIssueIds(report)).toEqual([])
+  })
+
+  it('skips anchor-only links and the whole check for read-only vaults', async () => {
+    const anchored = await run({
+      fs: linkFs({ '/v/a.md': bodyNote('see [[#Own Section]] below\n', { index_title: 'A: self anchor' }) }),
+      vaults: [vault('/v')],
+    })
+    expect(linkIssueIds(anchored)).toEqual([])
+
+    const readOnly = await run({
+      fs: linkFs({ '/v/a.md': linkedNote(['missing-target'], { index_title: 'A: links out' }) }),
+      vaults: [vault('/v', 'read-only')],
+    })
+    expect(linkIssueIds(readOnly)).toEqual([])
   })
 })
 

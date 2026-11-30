@@ -3,7 +3,8 @@
  * tolerant parsing, stable-order serialization, meta validation split into
  * errors versus warnings, title-to-filename slugs, archive detection, the
  * Why:/How to apply: body discipline warnings, the project-slug scope
- * advisory, and the [[wikilink]] form advisory.
+ * advisory, the [[wikilink]] target extraction, and the [[wikilink]] form
+ * advisory built on it.
  *
  * Pure text transforms over gray-matter; no fs, no env, no @deepseek-ai
  * imports. Notes are files only through their callers.
@@ -114,6 +115,17 @@ export declare function ensureWhyAndHow(body: string): string[];
  * new write.
  */
 export declare function ensureKnownScope(type: string, knownTypes: Iterable<string>): string[];
+/**
+ * wikilinkTargets lists the `[[...]]` wikilink targets in a body in
+ * reading order, one entry per occurrence (duplicates kept). The alias
+ * half of `[[target|alias]]` is dropped; `![[...]]` embeds carry the same
+ * `[[...]]` core and count as links (the pinned decision). Heading and
+ * block anchors (`[[target#section]]`) stay inside the target text;
+ * resolving a target strips them. This is the one home of wikilink
+ * syntax: ensureLinkForm and the store audit's resolution pass both read
+ * through it, so link grammar never lives twice.
+ */
+export declare function wikilinkTargets(body: string): string[];
 /**
  * ensureLinkForm returns one advisory warning naming the count and the
  * first MAX_LINK_TARGETS_NAMED targets when the body contains `[[...]]`

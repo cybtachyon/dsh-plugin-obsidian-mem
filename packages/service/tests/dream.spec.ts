@@ -146,6 +146,8 @@ function note(
     malformed: null,
     meta: meta({ index_title: `${name}: scenario`, ...over.meta }),
     indexed: true,
+    linkTargets: [],
+    aliases: [],
   }
 }
 
@@ -171,6 +173,7 @@ function inventory(vaultPath: string, mode: 'shared' | 'read-only', notes: Audit
     reservedMisplaced: [],
     walkTruncated: false,
     usageBytes: notes.reduce((sum, entry) => sum + entry.sizeBytes, 0),
+    nonNoteFiles: [],
     state: { path: `${vaultPath}/.obsidian-mem/metadata/state.json`, present: true, parseError: null, modelId: 'm', vectorDim: 384, fileCount: notes.length, expectedChunks: notes.length, fileKeys: notes.map((entry) => entry.rel) },
   }
 }

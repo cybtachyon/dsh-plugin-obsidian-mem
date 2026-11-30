@@ -12,6 +12,7 @@ import {
   serializeNoteWithRaw,
   titleToFilename,
   validateMeta,
+  wikilinkTargets,
 } from '../src/note.ts'
 import type { Note, NoteMeta } from '../src/note.ts'
 
@@ -419,6 +420,37 @@ describe('ensureLinkForm', () => {
     const body = 'links [[one]] and [[two]]\n'
 
     expect(ensureLinkForm(body)).toEqual(ensureLinkForm(body))
+  })
+})
+
+describe('wikilinkTargets', () => {
+  it('lists targets in reading order, one entry per occurrence', () => {
+    expect(wikilinkTargets('see [[milvus-lane]] then [[dream-orchestrator]] and [[milvus-lane]] again'))
+      .toEqual(['milvus-lane', 'dream-orchestrator', 'milvus-lane'])
+  })
+
+  it('takes the target, never the alias half', () => {
+    expect(wikilinkTargets('[[milvus-lane|the git lane]]')).toEqual(['milvus-lane'])
+  })
+
+  it('includes embed targets (the pinned decision)', () => {
+    expect(wikilinkTargets('Diagram: ![[flow.png]]')).toEqual(['flow.png'])
+  })
+
+  it('keeps heading and block anchors inside the target text', () => {
+    expect(wikilinkTargets('[[Alpha: one#Section]] and [[Beta#^b12]]')).toEqual([
+      'Alpha: one#Section',
+      'Beta#^b12',
+    ])
+  })
+
+  it('skips prose forms: single brackets, markdown links, empty targets, split spans', () => {
+    expect(wikilinkTargets('a [single], a [text](url), an [[]], and a [[split\nacross]]')).toEqual([])
+  })
+
+  it('returns nothing for a body without links', () => {
+    expect(wikilinkTargets('plain prose\n')).toEqual([])
+    expect(wikilinkTargets('')).toEqual([])
   })
 })
 

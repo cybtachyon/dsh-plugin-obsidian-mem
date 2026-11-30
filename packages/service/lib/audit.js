@@ -20,7 +20,7 @@
  */
 import { accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { AUDIT_DEFAULT_LIMIT, AUDIT_MAX_LIMIT, AUDIT_NOTE_READ_CAP_BYTES, churnByPath, clampInt, dbStateDir, DREAM_STATE_FILE, DREAMS_FILE, defaultVaultPath, globalFilePath, INTENT_HINTS, INTENT_MARKERS, INTENTS_FILE, isIntentMarker, isOverGlobalBudget, isReservedNonIndexed, MANUAL_COMPACTION_APPROVAL, MANUAL_COMPACTION_RECIPE, metadataDir, NOTE_TIMELINE_BYTES, parseNote, PLUGIN_METADATA_REL, SCOPE_GLOBAL, VAULT_MODE_READ_ONLY, VAULT_MODE_SHARED, } from '../../core/lib/index.js';
+import { AUDIT_DEFAULT_LIMIT, AUDIT_MAX_LIMIT, AUDIT_NOTE_READ_CAP_BYTES, churnByPath, clampInt, dbStateDir, DREAM_STATE_FILE, DREAMS_FILE, defaultVaultPath, globalFilePath, INTENT_HINTS, INTENT_MARKERS, INTENTS_FILE, isArchived, isIntentMarker, isOverGlobalBudget, isReservedNonIndexed, MANUAL_COMPACTION_APPROVAL, MANUAL_COMPACTION_RECIPE, metadataDir, NOTE_TIMELINE_BYTES, parseNote, PLUGIN_METADATA_REL, SCOPE_GLOBAL, titleToFilename, VAULT_MODE_READ_ONLY, VAULT_MODE_SHARED, wikilinkTargets, } from '../../core/lib/index.js';
 import { describeError } from './errors.js';
 import { indexStatePath, MAX_FILES_PER_VAULT } from './indexer.js';
 /**
@@ -78,6 +78,17 @@ function isWritable(path) {
 const MAX_WALK_ENTRIES = 10_000;
 /** Lists cap in issue details; the report stays bounded and readable. */
 const DETAIL_LIST_CAP = 20;
+/**
+ * UNRESOLVED_LINK_ISSUE_THRESHOLD is the per-vault debt line that turns
+ * the one grouped unresolved-link line from INFO into an ISSUE: once a
+ * shared vault carries this many distinct (note, target) misses. A forward
+ * stub (a link to a note not yet written) is legitimate, so the misses are
+ * INFO while a session or two of stubs explain the count; ten misses in
+ * one vault is beyond that, the link graph has drifted from the note set,
+ * and one ISSUE earning a sweep is honest. Deliberately independent of
+ * git.churnThresholdPercent, which gates nothing (TASK-007).
+ */
+export const UNRESOLVED_LINK_ISSUE_THRESHOLD = 10;
 // Per-call character caps for store text echoed through quoted(): paths
 // lead every finding, error payloads need the longest room, and labels,
 // model ids, and versions stay short enough to keep one issue on one line.
@@ -147,7 +158,7 @@ export function inventoryVault(vault, fs) {
     const state = readVaultState(vault, fs);
     const walk = rootStat?.directory === true
         ? walkNoteTree(vault, state, fs)
-        : { notes: [], reservedMisplaced: [], walkTruncated: false };
+        : { notes: [], reservedMisplaced: [], nonNoteFiles: [], walkTruncated: false };
     const usage = measureUsage(vault, fs);
     return {
         vault,
@@ -162,14 +173,19 @@ export function inventoryVault(vault, fs) {
         walkTruncated: walk.walkTruncated || usage.truncated,
         usageBytes: usage.bytes,
         state,
+        nonNoteFiles: walk.nonNoteFiles,
     };
 }
 // Note walk: stat-only traversal of the vault root with the skip gates
 // (dot dirs, which covers the plugin-internal sidecar dir, and reserved
-// names). Budget is the per-vault entry cap shared with the indexer.
+// names). Budget is the per-vault entry cap shared with the indexer. The
+// walk also records every non-note file's lowercased basename: those are
+// real link/embed targets (attachments) the note set does not name, so
+// link resolution must know they exist.
 function walkNoteTree(vault, state, fs) {
     const notes = [];
     const reservedMisplaced = [];
+    const nonNoteFiles = [];
     let walkTruncated = false;
     let budget = MAX_FILES_PER_VAULT;
     const stack = [vault.path];
@@ -196,6 +212,7 @@ function walkNoteTree(vault, state, fs) {
                 continue;
             }
             if (!entry.name.endsWith('.md')) {
+                nonNoteFiles.push(entry.name.toLowerCase());
                 continue;
             }
             notes.push(readNote(vault, abs, state, fs));
@@ -204,7 +221,7 @@ function walkNoteTree(vault, state, fs) {
             walkTruncated = true;
         }
     }
-    return { notes, reservedMisplaced, walkTruncated };
+    return { notes, reservedMisplaced, nonNoteFiles, walkTruncated };
 }
 // One note: stat first; past the read cap the file is flagged, never read.
 function readNote(vault, abs, state, fs) {
@@ -219,18 +236,36 @@ function readNote(vault, abs, state, fs) {
         indexed: state.fileKeys.includes(rel),
     };
     if ((stat?.sizeBytes ?? 0) > AUDIT_NOTE_READ_CAP_BYTES) {
-        return { ...base, flaggedNotRead: true, malformed: null, meta: null };
+        return { ...base, flaggedNotRead: true, malformed: null, meta: null, linkTargets: [], aliases: [] };
     }
     const text = fs.readFile(abs);
     if (text === null) {
-        return { ...base, flaggedNotRead: false, malformed: '"present but unreadable"', meta: null };
+        return { ...base, flaggedNotRead: false, malformed: '"present but unreadable"', meta: null, linkTargets: [], aliases: [] };
     }
     try {
-        return { ...base, flaggedNotRead: false, malformed: null, meta: parseNote(text).meta };
+        const note = parseNote(text);
+        return {
+            ...base,
+            flaggedNotRead: false,
+            malformed: null,
+            meta: note.meta,
+            linkTargets: wikilinkTargets(note.body),
+            aliases: noteAliases(note.raw?.['aliases']),
+        };
     }
     catch (error) {
-        return { ...base, flaggedNotRead: false, malformed: quoted(describeError(error)), meta: null };
+        return { ...base, flaggedNotRead: false, malformed: quoted(describeError(error)), meta: null, linkTargets: [], aliases: [] };
     }
+}
+// noteAliases normalizes the frontmatter `aliases` value to a string list.
+// Obsidian accepts a bare scalar or a YAML list; anything else contributes
+// no alias. Trimmed, empties dropped.
+function noteAliases(value) {
+    const list = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+    return list
+        .filter((entry) => typeof entry === 'string')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== '');
 }
 function toRel(vaultPath, abs) {
     const rel = abs.startsWith(vaultPath) ? abs.slice(vaultPath.length) : abs;
@@ -500,6 +535,146 @@ function stalenessKey(note) {
         path: note.path,
     };
 }
+// LinkTargetIndex maps every lowercased resolution key a note file answers
+// with (index_title, vault-relative path, filename, filename stem,
+// frontmatter aliases) to the note paths carrying it. Path and name keys
+// register for EVERY walked note, flagged-not-read and malformed included:
+// the file exists even when its frontmatter was never parsed, so a link to
+// its name never cries wolf; title and alias keys need a successful parse.
+function linkTargetIndex(inventory) {
+    const owners = new Map();
+    const add = (key, path) => {
+        if (key === '') {
+            return;
+        }
+        const bucket = owners.get(key);
+        if (bucket === undefined) {
+            owners.set(key, new Set([path]));
+        }
+        else {
+            bucket.add(path);
+        }
+    };
+    for (const note of inventory.notes) {
+        const base = note.rel.slice(note.rel.lastIndexOf('/') + 1);
+        add(note.rel.toLowerCase(), note.path);
+        add(stripMd(note.rel).toLowerCase(), note.path);
+        add(base.toLowerCase(), note.path);
+        add(stripMd(base).toLowerCase(), note.path);
+        if (note.meta !== null) {
+            add(note.meta.index_title.toLowerCase(), note.path);
+            for (const alias of note.aliases) {
+                add(alias.toLowerCase(), note.path);
+            }
+        }
+    }
+    return owners;
+}
+// ResolveLinkTarget answers the note paths a lowercased target names,
+// through the two spellings this plugin's naming scheme gives a note: the
+// name itself and its titleToFilename slug (the write path's own
+// title-to-file rule, the only resolver the plugin ships).
+function resolveLinkTarget(owners, loweredTarget) {
+    const matched = new Set();
+    for (const key of [loweredTarget, titleToFilename(loweredTarget).toLowerCase()]) {
+        for (const path of owners.get(key) ?? []) {
+            matched.add(path);
+        }
+    }
+    return matched;
+}
+// FileTargetExists checks a lowercased target against the vault's non-note
+// file basenames (full target and basename), so embeds of real attachments
+// resolve.
+function fileTargetExists(files, loweredTarget) {
+    return files.has(loweredTarget) || files.has(loweredTarget.slice(loweredTarget.lastIndexOf('/') + 1));
+}
+function stripMd(name) {
+    return name.toLowerCase().endsWith('.md') ? name.slice(0, -3) : name;
+}
+/**
+ * LinkResolutionSection judges what every wikilink in the shared vaults'
+ * live notes points at (TASK-013: resolution is a memory_audit verdict,
+ * never a write-time check; memory_write checks FORM only). A target
+ * resolves against one vault's own note set through linkTargetIndex and
+ * resolveLinkTarget, or by naming a non-note file in the vault (the pinned
+ * embed decision counts `![[file]]` as a link). Heading and block anchors
+ * (`[[note#section]]`) are stripped before the lookup; an anchor-only
+ * target (`[[#section]]`) points inside the note itself and is skipped.
+ * Misses group into ONE line per vault, naming each `"target" in "source
+ * note"` pair: INFO while under UNRESOLVED_LINK_ISSUE_THRESHOLD, the
+ * `links.unresolved-debt` ISSUE at or over it. A target matching several
+ * notes is the separate per-vault `links.ambiguous` ISSUE: ambiguity is a
+ * defect, a plain miss is a maybe. Archived notes never source findings (a
+ * retired note's links are dead weight by definition) but every note file
+ * answers as a target: retiring keeps the file. Read-only vaults are
+ * skipped; their links are not this plugin's memory to fix.
+ */
+function linkResolutionSection(shared) {
+    const issues = [];
+    for (const inventory of shared) {
+        if (inventory.notes.length === 0) {
+            continue;
+        }
+        const owners = linkTargetIndex(inventory);
+        const files = new Set(inventory.nonNoteFiles);
+        const misses = [];
+        const ambiguous = new Map();
+        const sources = inventory.notes
+            .filter((note) => note.meta !== null && !isArchived(note.meta))
+            .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+        for (const note of sources) {
+            const seen = new Set();
+            for (const target of note.linkTargets) {
+                const filePart = target.split('#')[0]?.trim() ?? '';
+                const key = filePart.toLowerCase();
+                if (filePart === '' || seen.has(key)) {
+                    continue;
+                }
+                seen.add(key);
+                const matched = resolveLinkTarget(owners, key);
+                if (matched.size > 1) {
+                    if (!ambiguous.has(key)) {
+                        ambiguous.set(key, { target: filePart, paths: [...matched].sort() });
+                    }
+                    continue;
+                }
+                if (matched.size === 1 || fileTargetExists(files, key)) {
+                    continue;
+                }
+                misses.push({ source: note.path, target: filePart });
+            }
+        }
+        const vaultLabel = quoted(inventory.vault.path, ECHO_PATH_CAP);
+        if (misses.length > 0) {
+            const named = misses.slice(0, DETAIL_LIST_CAP)
+                .map((miss) => `${quoted(miss.target)} in ${quoted(miss.source, ECHO_PATH_CAP)}`);
+            const rest = misses.length - named.length;
+            const over = misses.length >= UNRESOLVED_LINK_ISSUE_THRESHOLD;
+            issues.push({
+                id: over ? 'links.unresolved-debt' : 'links.unresolved',
+                severity: over ? 'ISSUE' : 'INFO',
+                detail: `shared vault ${vaultLabel} has ${String(misses.length)} unresolved wikilink target${misses.length === 1 ? '' : 's'}: ${named.join(', ')}${rest > 0 ? ` (+${String(rest)} more)` : ''}`,
+                remediation: over
+                    ? 'run a link sweep on this vault: write the missing notes, retarget each link to the note meant, or retire the dead links; memory_dream can plan the pass'
+                    : 'nothing required: a link to a note not yet written is a legitimate forward stub; when you mean an existing note, fix the target spelling or give the note a matching title, filename, or alias',
+            });
+        }
+        if (ambiguous.size > 0) {
+            const named = [...ambiguous.values()]
+                .slice(0, DETAIL_LIST_CAP)
+                .map((entry) => `${quoted(entry.target)} -> ${entry.paths.map((path) => quoted(path, ECHO_PATH_CAP)).join(', ')}`);
+            const rest = ambiguous.size - named.length;
+            issues.push({
+                id: 'links.ambiguous',
+                severity: 'ISSUE',
+                detail: `wikilink targets in shared vault ${vaultLabel} match multiple notes: ${named.join('; ')}${rest > 0 ? ` (+${String(rest)} more)` : ''}`,
+                remediation: 'make exactly one note answer each target: rename a title, filename, or alias, or link the intended note by its vault-relative path',
+            });
+        }
+    }
+    return issues;
+}
 /**
  * RunStoreAudit runs the full doctor pass and assembles the structured
  * report. It never provisions and never writes; the collection probe (when
@@ -640,7 +815,13 @@ export async function runStoreAudit(deps, request = {}) {
     if (malformed.length > 0) {
         issue('notes.malformed', 'ISSUE', `notes that could not be read or whose frontmatter failed to parse: ${pathList(malformed.map((note) => note.path), limit)}`, 'fix the frontmatter (an unclosed quote or fence poisons every key after it); parse errors: ' + malformed.slice(0, MALFORMED_ERROR_ECHO_CAP).map((note) => note.malformed).join(', '));
     }
-    // 6. Model cache: the directory the plugin actually embeds into. The
+    // 6. Wikilink resolution (TASK-013): one grouped line per shared vault's
+    // live notes, INFO while the misses look like forward stubs, an ISSUE
+    // once a vault is over the debt line; ambiguous targets are always the
+    // ISSUE. The bodies were already read in section 5's inventory walk;
+    // this pass only judges the targets core's wikilinkTargets extracted.
+    issues.push(...linkResolutionSection(shared));
+    // 7. Model cache: the directory the plugin actually embeds into. The
     // resolved config is authoritative (resolveServiceConfig never leaves
     // model.cacheDir ''), so a custom cacheDir cannot hide behind the
     // default-dir probe.
@@ -649,7 +830,7 @@ export async function runStoreAudit(deps, request = {}) {
     if (cacheEntries === null || cacheEntries.length === 0) {
         issue('model.uncached', 'INFO', `the embedding model is not cached at ${quoted(cache, ECHO_PATH_CAP)} yet`, 'the first embedding run downloads it (~135 MB); run scripts/prefetch-model.mjs to pre-seed it offline');
     }
-    // 7. Dreaming: last stamp + schedules summary (Q4 audit<->dream link).
+    // 8. Dreaming: last stamp + schedules summary (Q4 audit<->dream link).
     const lastDreamAt = readLastDreamAt(deps.fs, deps.config.milvus.dbPath);
     issue('dream.last', 'INFO', lastDreamAt === null
         ? `no dream has run yet (state file ${quoted(dreamStatePath(deps.config.milvus.dbPath), ECHO_PATH_CAP)})`
@@ -658,7 +839,7 @@ export async function runStoreAudit(deps, request = {}) {
     issue('dreaming.schedules', 'INFO', schedules.length === 0
         ? 'no dreaming schedules are configured (memory_dream runs manually or on an agent-led request)'
         : `dreaming schedules: ${schedules.map((schedule) => quoted(schedule.label === '' ? schedule.id : schedule.label, ECHO_LABEL_CAP)).join(', ')}`, 'manage schedules in the Obsidian Mem settings card Dreaming section');
-    // 8. Global memory budget (TASK-045 tracker echo; instruction on over).
+    // 9. Global memory budget (TASK-045 tracker echo; instruction on over).
     // Budget B (PLAN-budget-split TASK-010): the numbers are the turn-start
     // channel of the current development cycle, report-only.
     const budget = globalBudgetReport(allNotes, deps.vaults, deps.globalIndex);
@@ -668,13 +849,13 @@ export async function runStoreAudit(deps, request = {}) {
     if (budget.overBudget) {
         issue('budget.over', 'ISSUE', `global memory is over budget: ${budgetCycleUsage(budget.usedTokens, budget.budgetTokens)}`, budgetOverRemediation(budget, limit));
     }
-    // 9. Git versioning (TASK-008): the per-shared-vault rollup joined onto
+    // 10. Git versioning (TASK-008): the per-shared-vault rollup joined onto
     // the shared registry plus the per-vault churn maps the rows read from
     // (a read-only vault never appears; a disabled git gate answers no
     // facts, so the rollup and both INFO families stay empty).
     const git = gitVersioningSection(shared, await deps.gitHistory(), deps.config.git.churnWindowCommits);
     issues.push(...git.issues);
-    // 10. Rows: bounded view; rollups above covered the whole store.
+    // 11. Rows: bounded view; rollups above covered the whole store.
     // `checkpoint` keeps `full`'s eligibility and ordering by design.
     const live = allNotes.filter((note) => note.meta?.archive !== true);
     let eligible = allNotes;

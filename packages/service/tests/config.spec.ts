@@ -212,16 +212,20 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     // each pairing: a rejected leaf reports alone at its path and leaves no
     // resolved value behind, so a bogus timeout or percent has nowhere to
     // land; the kept-default mirror rides on the mounted groups below.
-    const rejections: Array<[group: string, leaf: string, given: unknown]> = [
-      ['llm', 'llm.timeoutMs', 1500.5],
-      ['llm', 'llm.timeoutMs', 0],
-      ['git', 'git.churnThresholdPercent', 12.5],
-      ['git', 'git.churnThresholdPercent', 0],
-      ['git', 'git.churnThresholdPercent', 101],
+    // The leaf key and its issue path are separate columns: deriving the key
+    // with leaf.split('.')[1] typed it string | undefined under
+    // noUncheckedIndexedAccess, and that is not a computed property name
+    // (the F1 TS2464).
+    const rejections: Array<[group: string, key: string, issuePath: string, given: unknown]> = [
+      ['llm', 'timeoutMs', 'llm.timeoutMs', 1500.5],
+      ['llm', 'timeoutMs', 'llm.timeoutMs', 0],
+      ['git', 'churnThresholdPercent', 'git.churnThresholdPercent', 12.5],
+      ['git', 'churnThresholdPercent', 'git.churnThresholdPercent', 0],
+      ['git', 'churnThresholdPercent', 'git.churnThresholdPercent', 101],
     ]
-    for (const [group, leaf, given] of rejections) {
-      const failed = validate({ [group]: { [leaf.split('.')[1]]: given } })
-      expect(paths(issuesOf(failed))).toEqual([leaf])
+    for (const [group, key, issuePath, given] of rejections) {
+      const failed = validate({ [group]: { [key]: given } })
+      expect(paths(issuesOf(failed))).toEqual([issuePath])
       expect('value' in failed).toBe(false)
     }
 

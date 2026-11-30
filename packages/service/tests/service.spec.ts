@@ -14,6 +14,7 @@ import {
   INTENTS_FILE,
   RECALL_SPEND_TOKENS,
   VECTOR_DIM_DEFAULT,
+  datedCommitMessage,
   dbDir,
   defaultVaultPath,
   metadataDir,
@@ -2362,9 +2363,13 @@ describe('vault git wiring', () => {
    */
   function auditGitRunner() {
     const git = recordingGit()
+    // The subject rides core's datedCommitMessage composer (the same home
+    // the service write-commit call site uses), so the fixture restates no
+    // convention spelling of its own.
+    const instant = new Date('2026-11-10T00:00:00Z')
     const logRecord = (hash: string, namedPath: string, paths: string[]): string =>
       `\u001e${hash}\u001f2026-11-10T00:00:00+00:00\u001f` +
-      `obsidian-mem: memory_write ${namedPath} 2026-11-10T00:00:00.000Z\n${paths.join('\n')}\n`
+      `${datedCommitMessage(`memory_write ${namedPath}`, instant)}\n${paths.join('\n')}\n`
     const baseRunner = git.gitRunner
     const gitRunner = (root: string): GitRunner => {
       const base = baseRunner(root)

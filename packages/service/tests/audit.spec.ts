@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MODEL_ID,
   DREAM_NEAR_DUPLICATE_THRESHOLD,
+  datedCommitMessage,
   defaultVaultPath,
   GLOBAL_MEMORY_FILE_DEFAULT,
   INTENT_MARKERS,
@@ -231,13 +232,17 @@ function vault(path: string, mode: 'shared' | 'read-only' = 'shared', globalFile
 /**
  * GitCommitFixture: one scripted commit for the injected git reader. The
  * subject names namedPath after the write-commit marker, the shape churn
- * credits; `paths` is the touched set, which churn never counts.
+ * credits; `paths` is the touched set, which churn never counts. The
+ * subject rides core's datedCommitMessage composer, one home for the
+ * convention's spelling shared with the service write-commit call site.
  */
+const FIXTURE_COMMIT_INSTANT = new Date('2026-11-10T00:00:00Z')
+
 function gitCommit(hash: string, namedPath: string, paths: string[] = [namedPath]): MemoryGitCommit {
   return {
     hash,
     date: '2026-11-10T00:00:00+00:00',
-    message: `obsidian-mem: memory_write ${namedPath} 2026-11-10T00:00:00.000Z`,
+    message: datedCommitMessage(`memory_write ${namedPath}`, FIXTURE_COMMIT_INSTANT),
     paths,
   }
 }

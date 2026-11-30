@@ -429,7 +429,9 @@ describe('/obsidian-mem/settings', () => {
     const body = get.json as SettingsAnswer & { defaults: CardEditableConfig }
     expect(body.defaults).toEqual(baseCardDefaults())
     expect(body.defaults.budgets.readSections).not.toBe(body.settings.budgets.readSections)
-    expect(listLeafPaths(body.defaults).sort()).toEqual([...CARD_SETTINGS_KEYS].sort())
+    // The spread widens the interface to an implicit index signature;
+    // listLeafPaths walks a Record<string, unknown>.
+    expect(listLeafPaths({ ...body.defaults }).sort()).toEqual([...CARD_SETTINGS_KEYS].sort())
 
     const post = await send(context, 'POST', '/obsidian-mem/settings', {
       set: { budgets: { searchTopK: 9 } },

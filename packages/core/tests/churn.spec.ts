@@ -4,8 +4,6 @@ import type { MemoryGitCommit } from '../src/memory-git.ts'
 import { COMMIT_MESSAGE_PREFIX, datedCommitMessage, INITIAL_COMMIT_MESSAGE } from '../src/memory-git.ts'
 import {
   churnByPath,
-  churnStressors,
-  churnThresholdFraction,
   commitCreditPaths,
   DEFAULT_CHURN_THRESHOLD_PERCENT,
   DEFAULT_CHURN_WINDOW_COMMITS,
@@ -172,107 +170,17 @@ describe('churnByPath', () => {
   })
 })
 
-describe('churnStressors', () => {
-  it('returns nothing for an empty log', () => {
-    expect(churnStressors([])).toEqual([])
-  })
-
-  it('applies the named defaults', () => {
-    const commits = [
-      ...commitsNaming('hot.md', 30),
-      writeCommit('half.md', { hash: 'half' }),
-      plainCommit(datedCommitMessage('dream', FIXTURE_DATE), ['any.md'], 'dream'),
-      plainCommit(INITIAL_COMMIT_MESSAGE, ['any.md'], 'initial'),
-      ...commitsNaming('filler.md', 11),
-      ...commitsNaming('old.md', 2),
-    ]
-    // Default window 40 clamps the 46-commit log to its newest 40: the
-    // old.md pair sits outside it. One named path per commit means only
-    // hot.md can clear the default 50% bar (30 of 40).
+describe('churn defaults', () => {
+  it('pins the advisory percent default (dream prompt guidance, config seed)', () => {
+    // TASK-007: no core code thresholds against this figure; the dream
+    // Step 4 prompt and the git.* config default are its only consumers.
     expect(DEFAULT_CHURN_THRESHOLD_PERCENT).toBe(50)
-    expect(churnStressors(commits)).toEqual(['hot.md'])
-  })
-
-  it('treats a path at the bar as not a stressor', () => {
-    const commits = [...commitsNaming('half.md', 4), ...commitsNaming('other.md', 4)]
-    // The 8-commit log is the denominator (the default window of 40
-    // covers it) and the bar is 50%: half.md ties at exactly 4 of 8 and
-    // "more than" excludes it.
-    expect(churnStressors(commits)).toEqual([])
-  })
-
-  it('honors an explicit window and fraction threshold', () => {
-    const commits = [
-      writeCommit('a.md', { hash: 'c1' }),
-      writeCommit('a.md', { hash: 'c2' }),
-      writeCommit('a.md', { hash: 'c3' }),
-      writeCommit('b.md', { hash: 'c4' }),
-    ]
-    expect(churnStressors(commits, { windowCommits: 3, threshold: 0.5 })).toEqual(['a.md'])
-  })
-
-  it('defaults the threshold when unnamed and never reads the touched paths', () => {
-    const commits = [
-      writeCommit('dup.md', { hash: 'c1', paths: ['dup.md', 'dup.md'] }),
-      writeCommit('other.md', { hash: 'c2' }),
-    ]
-    // dup.md's subject names it once; its repeated touched path adds
-    // nothing: with window 2 the bar is 1.0 and neither path clears it.
-    expect(churnStressors(commits, { windowCommits: 2 })).toEqual([])
-  })
-
-  it('is exactly churnByPath filtered through the threshold, at its edge', () => {
-    const commits = [
-      writeCommit('hot.md', { hash: 'c1' }),
-      writeCommit('edge.md', { hash: 'c2' }),
-      writeCommit('cold.md', { hash: 'c3' }),
-      writeCommit('cold.md', { hash: 'c4' }),
-    ]
-    // churnStressors must stay a pure filter over the one churn formula,
-    // including a path sitting exactly at the bar (edge.md at 0.25 of 4,
-    // pinned below).
-    for (const windowCommits of [1, 2, 3, 4, 40]) {
-      for (const threshold of [0, 0.25, 0.5, 0.75, 1]) {
-        const expected = [...churnByPath(commits, windowCommits)]
-          .filter(([, fraction]) => fraction > threshold)
-          .map(([churnedPath]) => churnedPath)
-        expect(churnStressors(commits, { windowCommits, threshold })).toEqual(expected)
-      }
-    }
-    // A path at exactly the bar is excluded, and above it included: window 4
-    // has cold.md alone above the bar (0.5); edge.md ties it at 0.25 there.
-    expect(churnStressors(commits, { windowCommits: 4, threshold: 0.25 })).toEqual(['cold.md'])
-    expect(churnStressors(commits, { windowCommits: 4, threshold: 0.5 })).toEqual([])
-  })
-})
-
-describe('churnThresholdFraction', () => {
-  it('divides the whole percent by 100 as the conversion single home', () => {
-    expect(churnThresholdFraction(50)).toBe(0.5)
-    expect(churnThresholdFraction(75)).toBe(0.75)
-    expect(churnThresholdFraction(1)).toBe(0.01)
-    // The constants agree: the unnamed stressor default is this same math.
-    expect(churnThresholdFraction(DEFAULT_CHURN_THRESHOLD_PERCENT)).toBe(0.5)
-  })
-
-  it('carries a config percent to the same answers as the unnamed default', () => {
-    const commits = [...commitsNaming('a.md', 5), ...commitsNaming('b.md', 3)]
-    // Consumers pass the resolved git.churnThresholdPercent percent through
-    // the helper; at the default 50 that must equal the unnamed bar.
-    const viaConfig = churnStressors(commits, {
-      windowCommits: DEFAULT_CHURN_WINDOW_COMMITS,
-      threshold: churnThresholdFraction(DEFAULT_CHURN_THRESHOLD_PERCENT),
-    })
-    expect(viaConfig).toEqual(churnStressors(commits))
-    expect(viaConfig).toEqual(['a.md'])
   })
 })
 
 describe('core barrel', () => {
   it('re-exports the churn math and its defaults from the package root', () => {
     expect(core.churnByPath).toBe(churnByPath)
-    expect(core.churnStressors).toBe(churnStressors)
-    expect(core.churnThresholdFraction).toBe(churnThresholdFraction)
     expect(core.commitCreditPaths).toBe(commitCreditPaths)
     expect(core.DEFAULT_CHURN_WINDOW_COMMITS).toBe(DEFAULT_CHURN_WINDOW_COMMITS)
     expect(core.DEFAULT_CHURN_THRESHOLD_PERCENT).toBe(DEFAULT_CHURN_THRESHOLD_PERCENT)

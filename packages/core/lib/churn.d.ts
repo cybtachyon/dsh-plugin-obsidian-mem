@@ -5,18 +5,20 @@
  * `MemoryGit.log`. A commit credits exactly the path its subject names in
  * the `memory_write <relPath>` convention, never the paths it touched, so
  * whole-tree commits that sweep unrelated read-bump dirt credit only the
- * written note. The audit note rows, the dream Step 4 stressor pass, and
- * every later consumer read these same numbers instead of re-deriving a
- * tally. Callers gather commits through `MemoryGit.log`, resolve the config
- * tunables (`git.churnWindowCommits`, `git.churnThresholdPercent`), and hand
- * this module the plain data; core stays framework-free and never reads
- * config itself.
+ * written note. The audit note rows read these fractions directly and
+ * report them raw: this module thresholds nothing and no consumer gates on
+ * a churn bar. The `DEFAULT_CHURN_*` figures are advisory seeds: they seed
+ * the `git.*` config defaults, and the service dream Step 4 prompt passes
+ * the two resolved figures to the agent as guidance. Callers gather commits
+ * through `MemoryGit.log`, resolve the `git.churnWindowCommits` tunable,
+ * and hand this module the plain data; core stays framework-free and never
+ * reads config itself.
  * @module dsh-plugin-obsidian-mem/core/churn
  */
 import type { MemoryGitCommit } from './memory-git.js';
 /**
  * DEFAULT_CHURN_WINDOW_COMMITS is how many of the most recent commits
- * churnByPath and churnStressors inspect when the caller names no window.
+ * churnByPath inspects when the caller names no window.
  * The figure also seeds the config default `git.churnWindowCommits`
  * (TASK-003); consumers read the resolved config and pass it in. TASK-006
  * raised it 8 -> 40: with subject-based credit the denominator counts every
@@ -24,33 +26,15 @@ import type { MemoryGitCommit } from './memory-git.js';
  */
 export declare const DEFAULT_CHURN_WINDOW_COMMITS = 40;
 /**
- * DEFAULT_CHURN_THRESHOLD_PERCENT is the stressor bar in whole percent: a
- * path churns in more than this share of the window to qualify. It stays in
- * percent form because the dream prompt spells the figure
- * `{{CHURN_THRESHOLD_PERCENT}}%` and the config knob is
- * `git.churnThresholdPercent` (TASK-003); churnStressors thresholds against
- * a fraction, produced by {@link churnThresholdFraction}. The percent is
- * also the config default only, never a live consumer value.
+ * DEFAULT_CHURN_THRESHOLD_PERCENT seeds the config default
+ * `git.churnThresholdPercent` (TASK-003) and nothing else. The figure is
+ * advisory guidance: the service dream Step 4 prompt interpolates it as
+ * `{{CHURN_THRESHOLD_PERCENT}}%` to steer the agent's stressor pass, and
+ * the audit reports raw churn fractions with no threshold gate. No code
+ * thresholds churn against it (TASK-007 deleted the never-called
+ * `churnStressors` filter that used to).
  */
 export declare const DEFAULT_CHURN_THRESHOLD_PERCENT = 50;
-/**
- * ChurnThresholdFraction converts a whole percent (the config
- * `git.churnThresholdPercent` shape) into the fraction churnStressors
- * thresholds against: the percent-to-fraction conversion's single home, so
- * no consumer divides by 100 on its own.
- * @param percent - the threshold in whole percent.
- */
-export declare function churnThresholdFraction(percent: number): number;
-/** The steering churnStressors accepts; defaults are the named constants. */
-export interface ChurnStressorOptions {
-    /** How many of the most recent commits to inspect. */
-    windowCommits?: number;
-    /**
-     * A path must churn in strictly more than this share of the window. A
-     * fraction: pass `churnThresholdFraction(git.churnThresholdPercent)`.
-     */
-    threshold?: number;
-}
 /**
  * CommitCreditPaths returns the vault-root-relative paths one commit credits
  * churn for: `[relPath]` when its subject follows the write-commit
@@ -73,21 +57,11 @@ export declare function commitCreditPaths(commit: MemoryGitCommit): string[];
  * young store measures against its history and an empty log yields an empty
  * map; dream and initial-commit subjects hold window slots while crediting
  * no path. Entries keep first-appearance order while scanning the window,
- * newest commit first. This is the repo's single churn formula:
- * churnStressors filters this map through a threshold and the audit rows
- * read the fractions directly, so neither re-derives a tally.
+ * newest commit first. This is the repo's single churn formula: the audit
+ * rows read the fractions directly and report them raw, so no consumer
+ * re-derives a tally or thresholds one.
  * @param commits - newest-first commits; each subject line carries the credit.
  * @param windowCommits - how many of the most recent commits to inspect.
  */
 export declare function churnByPath(commits: readonly MemoryGitCommit[], windowCommits?: number): Map<string, number>;
-/**
- * ChurnStressors lists the paths that churn (see churnByPath) in strictly
- * more than threshold of the most recent windowCommits commits; a path
- * sitting exactly at the bar is not a stressor. Filtering churnByPath keeps
- * one churn formula for the whole repo. Results keep churnByPath's
- * first-appearance order, newest commit first.
- * @param commits - newest-first commits with the paths each touched.
- * @param options - window size and fraction threshold overrides.
- */
-export declare function churnStressors(commits: readonly MemoryGitCommit[], { windowCommits, threshold, }?: ChurnStressorOptions): string[];
 //# sourceMappingURL=churn.d.ts.map

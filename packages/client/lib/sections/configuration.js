@@ -173,7 +173,7 @@ export const CONFIG_FIELDS = [
         group: 'Git',
         label: 'Churn threshold percent',
         kind: 'number',
-        tooltip: 'A note edited in over this share of the last churn window commits is a dream Step 4 stressor',
+        tooltip: 'The figure the dream Step 4 prompt passes to the dream agent as stressor guidance; nothing flags notes at this bar, the audit reports raw churn shares',
         placeholder: '50',
     },
     {
@@ -181,7 +181,7 @@ export const CONFIG_FIELDS = [
         group: 'Git',
         label: 'Churn window commits',
         kind: 'number',
-        tooltip: 'How many of the most recent commits the churn window inspects for dream Step 4 stressors',
+        tooltip: 'How many of the most recent commits the churn share is measured over, in the audit churn rows and the dream Step 4 prompt alike',
         placeholder: '40',
     },
 ];

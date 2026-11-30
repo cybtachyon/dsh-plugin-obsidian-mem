@@ -135,7 +135,7 @@ same key in the profile row; "Reset all to profile settings" clears them.
 | `budgets.searchTopK` | `6` | Result count `memory_search` returns when the call omits `limit`. |
 | `budgets.thinkShotsPerTurn` | `3` | Most keyword-extraction shots one turn may spend. |
 | `git.enabled` | `true` | Card checkbox "Use Git to version shared vaults": shared vaults are git repositories and the plugin commits them (see Git versioning below). |
-| `git.churnThresholdPercent` | `50` | Churn bar in whole percent: a note touched in more than this share of the recent commit window is a `memory_dream` stressor (see Git versioning below). |
+| `git.churnThresholdPercent` | `50` | Advisory churn bar in whole percent: the figure the `memory_dream` Step 4 prompt passes to the dream agent as stressor guidance. Nothing flags notes at this bar; `memory_audit` reports raw churn shares (see Git versioning below). |
 | `git.churnWindowCommits` | `40` | How many of the most recent commits the churn share is measured over (see Git versioning below). |
 
 Everything except `milvus.dbPath` applies to the running process on
@@ -171,10 +171,11 @@ A managed `.gitignore` at the vault root keeps the plugin's
 the history; `.git` itself never enters it.
 
 Churn is read from git history: a note's churn is the share of the last
-`git.churnWindowCommits` (default 40) commits that touched it, and a note
-touched in over `git.churnThresholdPercent` (default 50)% of them is a
-stressor under the dream agent's Step 4 rule. `memory_audit` reports the
-per-note churn and a per-shared-vault git rollup.
+`git.churnWindowCommits` (default 40) commits whose subject names the note.
+`memory_audit` reports these raw shares and a per-shared-vault git rollup;
+nothing thresholds them. The dream agent's Step 4 prompt carries
+`git.churnThresholdPercent` (default 50)% as advisory guidance for spotting
+stressor notes on its own.
 
 A remote is optional and stays plain git you manage yourself
 (`git remote add origin …` inside the vault); the plugin never creates

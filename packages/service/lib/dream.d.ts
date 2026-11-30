@@ -21,8 +21,10 @@
  * Git (PLAN-git-versioning TASK-006): with config `git.enabled` the shared
  * vaults are git repos owned by the VaultGitManager; the launch text names
  * the adopted roots for the prompt's Step 0 Pre-Sync, the ok path closes
- * with one commitMemory pass over every shared vault, and the Step 4
- * churn stressors read git history at the `git.churnWindowCommits` window.
+ * with one commitMemory pass over every shared vault, and the Step 4 prompt
+ * interpolates `git.churnThresholdPercent` and `git.churnWindowCommits` as
+ * the agent's advisory churn guidance (TASK-007: nothing thresholds churn
+ * for the agent; the audit reports raw churn shares).
  * The dream agent moves memory through memory_read/memory_write (service
  * applyWrite); the only files this engine writes are plugin-owned: the
  * editable prompt seed, the state stamp, the relevancy sidecar, and the

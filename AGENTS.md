@@ -44,9 +44,11 @@
     vault-root `.gitignore`, the `obsidian-mem:` commit-message
     convention, and the status/log/remote calls
   - The one churn formula `churn.ts`: `churnByPath` maps a path to the
-    share of the most recent commits that touched it and
-    `churnStressors` filters that map through a threshold; the
-    `DEFAULT_CHURN_*` constants seed the `git.*` config defaults only
+    share of the most recent commits whose subject names it, and the audit
+    rows report those fractions raw (TASK-007 deleted the never-called
+    `churnStressors` filter; nothing thresholds churn); the
+    `DEFAULT_CHURN_*` constants seed the `git.*` config defaults only (the
+    percent additionally steers the dream Step 4 prompt as advisory copy)
 - **service** is the `ctx.obsidianMem` Cordis service:
   - `ensureMemoryAccess()`: the idempotent lazy-provisioning seam. The first
     tool call or lifecycle hook that touches memory provisions the default

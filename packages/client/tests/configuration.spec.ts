@@ -228,8 +228,9 @@ describe('whitelist and field table', () => {
     )
   })
 
-  // The Git pane copy is requirement-locked (TASK-011): the checkbox
-  // wording and the dream Step 4 stressor rule the tunables explain.
+  // The Git pane copy is requirement-locked (TASK-011, reworded by
+  // TASK-007): the checkbox wording and the advisory churn figures the
+  // dream Step 4 prompt carries; no tooltip claims an enforced gate.
   it('names the Git rows with the requirement copy', () => {
     const row = (path: string): unknown => CONFIG_FIELDS.find((field) => field.path === path)
     expect(row('git.enabled')).toMatchObject({
@@ -242,13 +243,13 @@ describe('whitelist and field table', () => {
       group: 'Git',
       kind: 'number',
       label: 'Churn threshold percent',
-      tooltip: 'A note edited in over this share of the last churn window commits is a dream Step 4 stressor',
+      tooltip: 'The figure the dream Step 4 prompt passes to the dream agent as stressor guidance; nothing flags notes at this bar, the audit reports raw churn shares',
     })
     expect(row('git.churnWindowCommits')).toMatchObject({
       group: 'Git',
       kind: 'number',
       label: 'Churn window commits',
-      tooltip: 'How many of the most recent commits the churn window inspects for dream Step 4 stressors',
+      tooltip: 'How many of the most recent commits the churn share is measured over, in the audit churn rows and the dream Step 4 prompt alike',
     })
   })
 

@@ -100,7 +100,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
  - [x] [TASK-018-diary-marks](docs/PLAN-honest-signals-TASK-018-diary-marks.md)
 
 ### Phase G: decisions and semantics
- - [ ] [TASK-019-dream-reach-decision](docs/PLAN-honest-signals-TASK-019-dream-reach-decision.md)
+ - [x] [TASK-019-dream-reach-decision](docs/PLAN-honest-signals-TASK-019-dream-reach-decision.md)
  - [ ] [TASK-020-read-bump-dirt](docs/PLAN-honest-signals-TASK-020-read-bump-dirt.md)
  - [ ] [TASK-021-agents-md-drift](docs/PLAN-honest-signals-TASK-021-agents-md-drift.md)
  - [ ] [TASK-022-refactor-phase-g](docs/PLAN-honest-signals-TASK-022-refactor-phase-g.md)

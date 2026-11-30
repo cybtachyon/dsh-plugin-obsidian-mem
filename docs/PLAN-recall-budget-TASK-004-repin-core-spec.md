@@ -1,24 +1,28 @@
-# TASK-004 — Repin the core constant spec
+# TASK-004 — Prove the core constant pin bites
 
 Parent: [PLAN-recall-budget](../PLAN-recall-budget.md)
 
-Depends on: TASK-003.
+Depends on: TASK-003, which already moved the pinned digit to keep the suite
+green. This task proves that digit is a real witness rather than a mirror of the
+constant, and records where it came from.
 
 ## Work
 
-1. Update the pin in `packages/core/tests/constants.spec.ts`
-   (`expect(GLOBAL_MEMORY_TOKENS).toBe(1500)`) to the new integer.
-2. Keep the literal, not an import of the constant: the pin is the independent
-   second voice that catches an accidental constant edit. Add a one-line
-   comment pointing at the sizing findings doc.
-3. Prove the pin bites: temporarily edit the constant in
+1. Prove the pin bites: temporarily change the constant in
    `packages/core/src/constants.ts`, run `pnpm test packages/core`, confirm the
-   failure, restore the byte-identical source, re-run green.
+   spec fails with the assertion naming the two numbers, restore the
+   byte-identical source, re-run green. Vitest does not typecheck, so this is a
+   runtime proof, not a build one.
+2. Add the provenance comment above the pin: the literal is the independent
+   second voice that catches an accidental constant edit (importing the constant
+   here would make the pin a tautology), and it was sized by
+   `docs/research/recall-budget-sizing-findings.md`.
 
 ## Definition of Done
 
-- `pnpm test packages/core` exits 0.
-- The bite proof (the exact assertion failure line) is quoted in the commit
+- `pnpm test packages/core` exits 0 at the end of the task.
+- The bite proof (the exact assertion failure text) is quoted in the commit
   message.
-- `git diff` is empty for `packages/core/src/constants.ts` at the end of the
-  task (only the spec and the plan changed).
+- `git diff` shows no change to `packages/core/src/constants.ts` (only the spec
+  and the plan file change), and `packages/core/lib` is untouched, so no build
+  gate applies beyond confirming the tree is clean.

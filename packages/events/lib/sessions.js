@@ -155,7 +155,8 @@ export class SessionRegistry {
                 firstUserTextThisTurn: '',
                 memoryToolUsedThisTurn: false,
                 thinkShots: 0,
-                turnRecallTokensUsed: 0,
+                recallSpendTokensUsed: 0,
+                turnStartTokensUsed: 0,
                 readInjections: 0,
                 lastReadInjectionAt: 0,
                 coveredDirs: new Set(),
@@ -333,36 +334,81 @@ export class SessionRegistry {
         this.touch(record);
         return true;
     }
-    /** AddRecallTokens accumulates injected tokens for TASK-045's global budget. */
+    /**
+     * AddRecallTokens charges Budget A's live counter for one injection
+     * (TASK-045's spend accounting; knob budgets.recallSpendTokens). The
+     * turn-start channel uses {@link SessionRegistry.addTurnStartTokens}
+     * instead so its spend lands on both meters.
+     */
     addRecallTokens(sessionId, tokens) {
         const record = this.ensure(sessionId);
-        record.turnRecallTokensUsed += Math.max(0, Math.trunc(tokens));
+        record.recallSpendTokensUsed += Math.max(0, Math.trunc(tokens));
         this.touch(record);
     }
-    /** RecallTokensUsed answers what turn-start recall injected this session. */
-    recallTokensUsed(sessionId) {
-        return this.ensure(sessionId).turnRecallTokensUsed;
+    /**
+     * AddTurnStartTokens charges BOTH counters with one call: turn-start
+     * spend is a subset of Budget A spend, so one entry point keeps the two
+     * counters from ever drifting apart (PLAN-budget-split TASK-005).
+     */
+    addTurnStartTokens(sessionId, tokens) {
+        const record = this.ensure(sessionId);
+        const spend = Math.max(0, Math.trunc(tokens));
+        record.recallSpendTokensUsed += spend;
+        record.turnStartTokensUsed += spend;
+        this.touch(record);
     }
-    /** TotalRecallTokensUsed sums every session (the SessionRegistryView slice). */
+    /** RecallTokensUsed answers what every recall path has charged this session. */
+    recallTokensUsed(sessionId) {
+        return this.ensure(sessionId).recallSpendTokensUsed;
+    }
+    /** TotalRecallTokensUsed sums every session's Budget A counter (the view slice). */
     totalRecallTokensUsed() {
         this.ensureLoaded();
         let total = 0;
         for (const record of this.sessions.values()) {
-            total += record.turnRecallTokensUsed;
+            total += record.recallSpendTokensUsed;
         }
         return total;
     }
     /**
-     * ResetRecallUsage zeroes turnRecallTokensUsed on every live record: a
-     * successful dream compaction rebaselines the global budget, so the
-     * counter means "tokens injected since the last successful compaction or
-     * process start". Touches nothing else (dedupe ledger, throttle state,
-     * per-turn counters); the counters are live-only and never persisted, so
-     * the reset alone triggers no ledger write.
+     * TurnStartTokensUsedTotal sums every live session's turn-start counter:
+     * Budget B's meter over the current development cycle (the
+     * SessionRegistryView slice fixed by PLAN-budget-split TASK-004).
+     */
+    turnStartTokensUsedTotal() {
+        this.ensureLoaded();
+        let total = 0;
+        for (const record of this.sessions.values()) {
+            total += record.turnStartTokensUsed;
+        }
+        return total;
+    }
+    /**
+     * ResetRecallUsage zeroes recallSpendTokensUsed (Budget A) on every live
+     * record: a successful dream compaction rebaselines the spend budget, so
+     * the counter means "tokens injected since the last successful compaction
+     * or process start". It leaves the Budget B turn-start counters, which
+     * {@link SessionRegistry.resetTurnStartCycle} owns. Touches nothing else
+     * (dedupe ledger, throttle state, per-turn counters); the counters are
+     * live-only and never persisted, so the reset alone triggers no ledger
+     * write.
      */
     resetRecallUsage() {
         for (const record of this.sessions.values()) {
-            record.turnRecallTokensUsed = 0;
+            record.recallSpendTokensUsed = 0;
+        }
+    }
+    /**
+     * ResetTurnStartCycle zeroes turnStartTokensUsed (Budget B) on every live
+     * record: a new depth-0 root session opens the next development cycle
+     * (PLAN-budget-split Q-CYCLE). The events `agent/created` handler calls
+     * it (TASK-006); it is deliberately not on the SessionRegistryView, so
+     * the service never triggers it. Live-only counters, so the reset alone
+     * triggers no ledger write.
+     */
+    resetTurnStartCycle() {
+        for (const record of this.sessions.values()) {
+            record.turnStartTokensUsed = 0;
         }
     }
     /**

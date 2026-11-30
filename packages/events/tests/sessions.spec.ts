@@ -15,9 +15,9 @@ import {
  * SessionRegistry specs (TASK-040): the once-per-session injection rule
  * (including restart persistence and changed-note re-eligibility), subagent
  * separation, the Think budget reset on a new turn, the Read-intercept
- * throttle/cap/dir-coverage state, the recall token accounting, the
- * post-compaction recall rebaseline (TASK-001), and the LRU/TTL-bounded
- * atomic ledger.
+ * throttle/cap/dir-coverage state, the two-budget recall token accounting
+ * (PLAN-budget-split), the post-compaction recall rebaseline (TASK-001),
+ * and the LRU/TTL-bounded atomic ledger.
  */
 
 const cleanups: Array<() => void> = []
@@ -390,7 +390,7 @@ describe('read-intercept throttle state (TASK-042 input)', () => {
   })
 })
 
-describe('recall token accounting (TASK-045 input)', () => {
+describe('recall token accounting (TASK-045 input; PLAN-budget-split TASK-005)', () => {
   it('tracks per-session use and sums across sessions', () => {
     const { file } = tempFile()
     const registry = makeRegistry(file)
@@ -400,6 +400,67 @@ describe('recall token accounting (TASK-045 input)', () => {
     expect(registry.recallTokensUsed('s1')).toBe(100)
     expect(registry.recallTokensUsed('s2')).toBe(50)
     expect(registry.totalRecallTokensUsed()).toBe(150)
+  })
+
+  it('turn-start spend grows both totals; other recall spend grows Budget A only', () => {
+    const { file } = tempFile()
+    const registry = makeRegistry(file)
+    registry.addTurnStartTokens('s1', 100)
+    // One call charges both counters with the same amount.
+    expect(registry.totalRecallTokensUsed()).toBe(100)
+    expect(registry.turnStartTokensUsedTotal()).toBe(100)
+    registry.addRecallTokens('s1', 50)
+    expect(registry.totalRecallTokensUsed()).toBe(150)
+    expect(registry.turnStartTokensUsedTotal()).toBe(100)
+    // Negative and fractional input clamps like addRecallTokens.
+    registry.addTurnStartTokens('s1', -10)
+    registry.addTurnStartTokens('s2', 7.9)
+    expect(registry.recallTokensUsed('s1')).toBe(150)
+    expect(registry.turnStartTokensUsedTotal()).toBe(107)
+  })
+
+  it('drops both totals when a session is disposed (live records only)', () => {
+    const { file } = tempFile()
+    const registry = makeRegistry(file)
+    registry.addTurnStartTokens('s1', 100)
+    registry.addRecallTokens('s2', 40)
+    registry.disposeSession('s1')
+    expect(registry.totalRecallTokensUsed()).toBe(40)
+    expect(registry.turnStartTokensUsedTotal()).toBe(0)
+  })
+})
+
+describe('turn-start cycle reset (PLAN-budget-split TASK-005)', () => {
+  it('resetTurnStartCycle clears only Budget B', () => {
+    const { file } = tempFile()
+    const registry = makeRegistry(file)
+    registry.addTurnStartTokens('s1', 100)
+    registry.addRecallTokens('s2', 50)
+    registry.resetTurnStartCycle()
+    expect(registry.turnStartTokensUsedTotal()).toBe(0)
+    expect(registry.totalRecallTokensUsed()).toBe(150)
+    expect(registry.recallTokensUsed('s1')).toBe(100)
+  })
+
+  it('resetRecallUsage clears only Budget A', () => {
+    const { file } = tempFile()
+    const registry = makeRegistry(file)
+    registry.addTurnStartTokens('s1', 100)
+    registry.addRecallTokens('s2', 50)
+    registry.resetRecallUsage()
+    expect(registry.totalRecallTokensUsed()).toBe(0)
+    expect(registry.turnStartTokensUsedTotal()).toBe(100)
+  })
+
+  it('new cycle counters and resets trigger no persist call', () => {
+    const { file } = tempFile()
+    const fs = countingFs()
+    const registry = new SessionRegistry({ file, thinkShotsPerTurn: 3, debounceMs: 0, fs })
+    registry.markInjected('s1', 'note')
+    const baseline = fs.writes
+    registry.addTurnStartTokens('s1', 120)
+    registry.resetTurnStartCycle()
+    expect(fs.writes).toBe(baseline)
   })
 })
 

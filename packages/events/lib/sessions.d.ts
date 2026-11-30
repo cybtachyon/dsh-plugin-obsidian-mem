@@ -90,11 +90,24 @@ export interface SessionRecord {
     /** Think-intercept injections used in the current turn (TASK-043 consumes). */
     thinkShots: number;
     /**
-     * Approx tokens the turn-start recall has injected this session since
-     * {@link SessionRegistry.resetRecallUsage} last zeroed it (TASK-045):
-     * "tokens injected since the last successful compaction or process start".
+     * Approx tokens every recall path (turn-start, the Read and Think
+     * intercepts, pinned GLOBAL.md) has charged this session: Budget A's
+     * spend counter (PLAN-budget-split), zeroed on every live record by
+     * {@link SessionRegistry.resetRecallUsage} when a dream succeeds, so it
+     * means "tokens injected since the last successful compaction or process
+     * start" (TASK-045). Live-only: never persisted, hydrates 0.
      */
-    turnRecallTokensUsed: number;
+    recallSpendTokensUsed: number;
+    /**
+     * Approx tokens the turn-start channel has injected this session within
+     * the current development cycle (a depth-0 root plus its subagents):
+     * Budget B's spend counter (PLAN-budget-split), zeroed by
+     * {@link SessionRegistry.resetTurnStartCycle} when a new root session
+     * registers. Live-only like
+     * {@link SessionRecord.recallSpendTokensUsed}: never persisted, 0 on
+     * hydration.
+     */
+    turnStartTokensUsed: number;
     /** Read-intercept injections this session (cap enforcement). */
     readInjections: number;
     /** Epoch ms of the last Read-intercept injection (throttle input). */
@@ -118,7 +131,7 @@ export interface SessionRecord {
      * TASK-003): set once by `ensure` when the launch site or the
      * `agent/created` handler claims it, and read by `isDreamLineage()` so
      * every recall flow can suppress itself. Live-only like
-     * {@link SessionRecord.turnRecallTokensUsed}: never persisted (a dream
+     * {@link SessionRecord.recallSpendTokensUsed}: never persisted (a dream
      * run dies with its process), hydrates false.
      */
     dreamLineage: boolean;
@@ -269,21 +282,49 @@ export declare class SessionRegistry implements SessionRegistryView {
     setThinkShotsPerTurn(shots: number): void;
     /** ConsumeThinkShot spends one Think shot; false when the turn's cap is spent. */
     consumeThinkShot(sessionId: string): boolean;
-    /** AddRecallTokens accumulates injected tokens for TASK-045's global budget. */
+    /**
+     * AddRecallTokens charges Budget A's live counter for one injection
+     * (TASK-045's spend accounting; knob budgets.recallSpendTokens). The
+     * turn-start channel uses {@link SessionRegistry.addTurnStartTokens}
+     * instead so its spend lands on both meters.
+     */
     addRecallTokens(sessionId: string, tokens: number): void;
-    /** RecallTokensUsed answers what turn-start recall injected this session. */
+    /**
+     * AddTurnStartTokens charges BOTH counters with one call: turn-start
+     * spend is a subset of Budget A spend, so one entry point keeps the two
+     * counters from ever drifting apart (PLAN-budget-split TASK-005).
+     */
+    addTurnStartTokens(sessionId: string, tokens: number): void;
+    /** RecallTokensUsed answers what every recall path has charged this session. */
     recallTokensUsed(sessionId: string): number;
-    /** TotalRecallTokensUsed sums every session (the SessionRegistryView slice). */
+    /** TotalRecallTokensUsed sums every session's Budget A counter (the view slice). */
     totalRecallTokensUsed(): number;
     /**
-     * ResetRecallUsage zeroes turnRecallTokensUsed on every live record: a
-     * successful dream compaction rebaselines the global budget, so the
-     * counter means "tokens injected since the last successful compaction or
-     * process start". Touches nothing else (dedupe ledger, throttle state,
-     * per-turn counters); the counters are live-only and never persisted, so
-     * the reset alone triggers no ledger write.
+     * TurnStartTokensUsedTotal sums every live session's turn-start counter:
+     * Budget B's meter over the current development cycle (the
+     * SessionRegistryView slice fixed by PLAN-budget-split TASK-004).
+     */
+    turnStartTokensUsedTotal(): number;
+    /**
+     * ResetRecallUsage zeroes recallSpendTokensUsed (Budget A) on every live
+     * record: a successful dream compaction rebaselines the spend budget, so
+     * the counter means "tokens injected since the last successful compaction
+     * or process start". It leaves the Budget B turn-start counters, which
+     * {@link SessionRegistry.resetTurnStartCycle} owns. Touches nothing else
+     * (dedupe ledger, throttle state, per-turn counters); the counters are
+     * live-only and never persisted, so the reset alone triggers no ledger
+     * write.
      */
     resetRecallUsage(): void;
+    /**
+     * ResetTurnStartCycle zeroes turnStartTokensUsed (Budget B) on every live
+     * record: a new depth-0 root session opens the next development cycle
+     * (PLAN-budget-split Q-CYCLE). The events `agent/created` handler calls
+     * it (TASK-006); it is deliberately not on the SessionRegistryView, so
+     * the service never triggers it. Live-only counters, so the reset alone
+     * triggers no ledger write.
+     */
+    resetTurnStartCycle(): void;
     /**
      * HoldProvisionNotice retains the one-time default-vault notice a recall
      * flow fetched but did not yet deliver, so no injection skip can lose it.

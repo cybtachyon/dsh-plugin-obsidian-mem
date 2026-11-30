@@ -96,7 +96,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
  - [ ] [TASK-016-note-default-split](docs/PLAN-honest-signals-TASK-016-note-default-split.md)
 
 ### Phase F: vault session
- - [ ] [TASK-017-vault-retag-zh](docs/PLAN-honest-signals-TASK-017-vault-retag-zh.md)
+ - [x] [TASK-017-vault-retag-zh](docs/PLAN-honest-signals-TASK-017-vault-retag-zh.md)
  - [ ] [TASK-018-diary-marks](docs/PLAN-honest-signals-TASK-018-diary-marks.md)
 
 ### Phase G: decisions and semantics

@@ -651,10 +651,7 @@ function validateLlm(
     return fallback
   }
   collectUnknown(given, ['llm'], Object.keys(DEFAULT_LLM_GROUP), unknownKeys)
-  const enabled = given.enabled === undefined ? fallback.enabled : given.enabled
-  if (typeof enabled !== 'boolean') {
-    issues.push({ message: 'llm.enabled must be a boolean', path: ['llm', 'enabled'] })
-  }
+  const enabled = booleanOr(given.enabled, fallback.enabled, ['llm', 'enabled'], issues)
   let timeoutMs = fallback.timeoutMs
   if (given.timeoutMs !== undefined) {
     const parsed = positiveInteger(given.timeoutMs)
@@ -668,7 +665,7 @@ function validateLlm(
     }
   }
   return {
-    enabled: typeof enabled === 'boolean' ? enabled : fallback.enabled,
+    enabled,
     baseUrl: stringOr(given.baseUrl, fallback.baseUrl, ['llm', 'baseUrl'], issues),
     model: stringOr(given.model, fallback.model, ['llm', 'model'], issues),
     apiKeyEnv: stringOr(given.apiKeyEnv, fallback.apiKeyEnv, ['llm', 'apiKeyEnv'], issues),
@@ -697,10 +694,7 @@ function validateGit(
     return fallback
   }
   collectUnknown(given, ['git'], ['enabled', 'churnThresholdPercent', 'churnWindowCommits'], unknownKeys)
-  const enabled = given.enabled === undefined ? fallback.enabled : given.enabled
-  if (typeof enabled !== 'boolean') {
-    issues.push({ message: 'git.enabled must be a boolean', path: ['git', 'enabled'] })
-  }
+  const enabled = booleanOr(given.enabled, fallback.enabled, ['git', 'enabled'], issues)
   let churnThresholdPercent = fallback.churnThresholdPercent
   if (given.churnThresholdPercent !== undefined) {
     const parsed = positiveInteger(given.churnThresholdPercent)
@@ -731,7 +725,7 @@ function validateGit(
     }
   }
   return {
-    enabled: typeof enabled === 'boolean' ? enabled : fallback.enabled,
+    enabled,
     churnThresholdPercent,
     churnWindowCommits,
   }
@@ -844,6 +838,24 @@ function positiveNumber(value: unknown): number | null {
  */
 function positiveInteger(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+}
+
+/**
+ * BooleanOr returns the given value when it is a boolean, else the fallback.
+ * A present non-boolean reports one issue at the dot-path derived from the
+ * path segments themselves, and the fallback stands. The two group gates
+ * (llm.enabled, git.enabled) share this rule.
+ */
+function booleanOr(
+  given: unknown,
+  fallback: boolean,
+  path: (string | number)[],
+  issues: Issue[],
+): boolean {
+  if (given === undefined) return fallback
+  if (typeof given === 'boolean') return given
+  issues.push({ message: `${String(path[0])}.${String(path[1])} must be a boolean`, path })
+  return fallback
 }
 
 /**

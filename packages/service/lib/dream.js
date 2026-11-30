@@ -222,6 +222,53 @@ export function dreamPromptIsolationSetup() {
         }
     };
 }
+/**
+ * DREAM_AGENT_PRESET_ID is the identity of the minimal delegation preset
+ * this plugin declares for dream sessions (PLAN-dream-delegation Q1:
+ * a dedicated preset rather than the deployment default, whose bash, fs,
+ * todo, and workflow rows are against the prompt's "work only through the
+ * memory tools" rule). Its appearance in the GUI preset roster is
+ * accepted; the orchestrator registers and mounts it (TASK-003,
+ * TASK-004).
+ */
+export const DREAM_AGENT_PRESET_ID = 'obsidian-mem-dream';
+// Presets sort ascending by order (unnumbered presets read as Infinity),
+// and the shipped Web roster uses 1 through 4; this number parks the
+// dreaming preset behind every shipped row without hiding it.
+const DREAM_AGENT_PRESET_ORDER = 100;
+/**
+ * DreamAgentPresetDefinition returns the declaration of the dreaming
+ * preset (the row strings live only here). Why a preset at all: the
+ * dsh-web-app bundle patch disables the dsh-base root delegation rows, so
+ * a dream session launched without a preset never sees `subagent` or
+ * `send_message` and cannot carry out the prompt's Step 2 Cognitive
+ * Abstraction; presets are the host's per-agent tool composition seam
+ * (presets are also what GUI sessions bind). Children spawned by the dream
+ * agent inherit the parent's mounted preset revision, so a Step 2
+ * reasoning child lands with this same delegation-only face and zero file
+ * or shell tools, which keeps the prompt's "must not result in any real
+ * change to the file system" rule structural rather than hoped for. The
+ * three rows are the Q2 answer: control (registers `send_message` and
+ * `interrupt_agent`, one inseparable package), its list-agents subpath
+ * (registers `list_agents`), and the spawn provider of the subagent tool
+ * package as `subagent`. No `modelSelectionSettings` on the last row: it
+ * would require the host `subagentModelSelection` service, not wanted for
+ * dream runs. The package names are strings the HOST plugin loader
+ * resolves from the profile tree; this file never imports them.
+ */
+export function dreamAgentPresetDefinition() {
+    return {
+        id: DREAM_AGENT_PRESET_ID,
+        name: 'Obsidian Mem: dreaming',
+        description: 'Delegation-only preset for Obsidian Mem dreaming agents: the subagent, send_message, interrupt_agent, and list_agents tools, and nothing else.',
+        order: DREAM_AGENT_PRESET_ORDER,
+        plugins: [
+            { id: 'tool-subagent-control', name: '@deepseek-ai/dsh-tool-subagent-control' },
+            { id: 'tool-subagent-list-agents', name: '@deepseek-ai/dsh-tool-subagent-control/list-agents' },
+            { id: 'tool-subagent', name: '@deepseek-ai/dsh-tool-subagent', config: { provider: 'spawn', toolName: 'subagent' } },
+        ],
+    };
+}
 // Candidate reason codes: these strings are model-facing (the plan's
 // candidate reasons and work lines) and every ranking and plan-shaping
 // decision reads them from here (single home for the values).

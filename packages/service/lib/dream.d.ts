@@ -32,7 +32,7 @@
  */
 import type { VaultMode } from '../../core/lib/index.js';
 import type { ResolvedObsidianMemConfig } from './config.js';
-import type { DreamAgentPromptScope, DreamAgentsGateway } from './dream-gateways.js';
+import type { DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway } from './dream-gateways.js';
 import type { VaultGitCommitOutcome } from './vault-git.js';
 import type { GlobalBudgetReport, VaultInventory } from './audit.js';
 import type { GlobalMemoryIndex, ServiceFs } from './service.js';
@@ -174,6 +174,37 @@ export interface DreamAgentRoute {
  * setup, where a throw would fail the launch itself.
  */
 export declare function dreamPromptIsolationSetup(): (agentCtx: DreamAgentPromptScope) => void;
+/**
+ * DREAM_AGENT_PRESET_ID is the identity of the minimal delegation preset
+ * this plugin declares for dream sessions (PLAN-dream-delegation Q1:
+ * a dedicated preset rather than the deployment default, whose bash, fs,
+ * todo, and workflow rows are against the prompt's "work only through the
+ * memory tools" rule). Its appearance in the GUI preset roster is
+ * accepted; the orchestrator registers and mounts it (TASK-003,
+ * TASK-004).
+ */
+export declare const DREAM_AGENT_PRESET_ID = "obsidian-mem-dream";
+/**
+ * DreamAgentPresetDefinition returns the declaration of the dreaming
+ * preset (the row strings live only here). Why a preset at all: the
+ * dsh-web-app bundle patch disables the dsh-base root delegation rows, so
+ * a dream session launched without a preset never sees `subagent` or
+ * `send_message` and cannot carry out the prompt's Step 2 Cognitive
+ * Abstraction; presets are the host's per-agent tool composition seam
+ * (presets are also what GUI sessions bind). Children spawned by the dream
+ * agent inherit the parent's mounted preset revision, so a Step 2
+ * reasoning child lands with this same delegation-only face and zero file
+ * or shell tools, which keeps the prompt's "must not result in any real
+ * change to the file system" rule structural rather than hoped for. The
+ * three rows are the Q2 answer: control (registers `send_message` and
+ * `interrupt_agent`, one inseparable package), its list-agents subpath
+ * (registers `list_agents`), and the spawn provider of the subagent tool
+ * package as `subagent`. No `modelSelectionSettings` on the last row: it
+ * would require the host `subagentModelSelection` service, not wanted for
+ * dream runs. The package names are strings the HOST plugin loader
+ * resolves from the profile tree; this file never imports them.
+ */
+export declare function dreamAgentPresetDefinition(): DreamAgentPresetDefinition;
 /** A note the plan needs stored vectors for, keyed by absolute path. */
 export interface DreamVectorTarget {
     path: string;
@@ -192,6 +223,16 @@ export interface DreamDeps {
     };
     /** Reflection gateway: undefined until an agents service mounts. */
     agentsGateway: () => DreamAgentsGateway | undefined;
+    /**
+     * Reflection gateway to the host `agentPresets` registry
+     * (`ctx.get('agentPresets')`); undefined when the host offers no preset
+     * service. Optional and not consumed yet: TASK-003 registers the preset
+     * through it lazily and TASK-004 mounts it in the launch `setup`. An
+     * absent gateway degrades to a preset-free launch exactly as today (Q3:
+     * delegation is an upgrade, never a launch precondition), and the
+     * optional seam keeps every current call site compiling.
+     */
+    agentPresetsGateway?: () => DreamAgentPresetsGateway | undefined;
     /**
      * Host default provider/model route for spawned agents; undefined when
      * the host offers no default-model service. It is the only provider

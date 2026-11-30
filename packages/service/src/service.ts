@@ -185,13 +185,6 @@ export interface ObsidianMemReadResult {
   truncated: boolean
 }
 
-/** Input for {@link ObsidianMemService.write}/{@link ObsidianMemService.applyWrite}. */
-export interface ObsidianMemWriteRequest {
-  path: string
-  meta: NoteMeta
-  body: string
-}
-
 /** Result of {@link ObsidianMemService.applyWrite}. */
 export interface ObsidianMemWriteResult {
   path: string
@@ -990,30 +983,18 @@ export class ObsidianMemService
   }
 
   /**
-   * Write orchestrates a note write end to end: meta validation (core
-   * validateMeta errors throw), then applyWrite. The path-scoping,
-   * staleness, and read-only guard conversation live in the memory_write
-   * tool (TASK-033); this stays the single note-write primitive chain.
-   */
-  async write(request: ObsidianMemWriteRequest): Promise<ObsidianMemWriteResult> {
-    const { errors } = validateMeta(request.meta)
-    if (errors.length > 0) {
-      throw new Error(`obsidian-mem write rejected: ${errors.join('; ')}`)
-    }
-    return await this.applyWrite(request.path, request.meta, request.body)
-  }
-
-  /**
-   * ApplyWrite merges the parsed frontmatter of an existing file back in
-   * before serializing (TASK-025 carry-over #1: serializeNote renders the
-   * modelled keys only, so keywords/trigger_extensions and every other
-   * un-modelled author key would otherwise be silently dropped on
-   * rewrite), writes atomically, and updates the read registry. The
-   * returned value confirms the note file landed on disk; it carries no
-   * promise about the slow bookkeeping. The reindex and the
-   * one git commit per successful write (Q3: no debounce) settle
-   * asynchronously on two INDEPENDENT tracked follow-up chains, so a slow
-   * embed never delays a commit; vault-internal order stays owned by
+   * ApplyWrite is the single note-write primitive: it rejects invalid meta
+   * first (core validateMeta errors throw before any provisioning or disk
+   * touch, PLAN-findings-ledger TASK-005), merges the parsed frontmatter of
+   * an existing file back in before serializing (TASK-025 carry-over #1:
+   * serializeNote renders the modelled keys only, so
+   * keywords/trigger_extensions and every other un-modelled author key would
+   * otherwise be silently dropped on rewrite), writes atomically, and
+   * updates the read registry. The returned value confirms the note file
+   * landed on disk; it carries no promise about the slow bookkeeping. The
+   * reindex and the one git commit per successful write (Q3: no debounce)
+   * settle asynchronously on two INDEPENDENT tracked follow-up chains, so a
+   * slow embed never delays a commit; vault-internal order stays owned by
    * VaultIndexer.enqueueOp and the VaultGitManager per-vault lane, and
    * commitAllShared (the dream end seam) enqueues onto the git lane behind
    * pending per-write commits. Read-only vaults refuse. A follow-up failure
@@ -1023,13 +1004,19 @@ export class ObsidianMemService
    * index-stack boot never lands inside the write's latency envelope. The
    * success value carries the seam's advisory fold ({@link
    * writeAdvisoryWarnings}) on `warnings`, so every caller shares the
-   * discipline guards without owning any predicate (TASK-012).
+   * discipline guards without owning any predicate (TASK-012). The
+   * path-scoping, staleness, and read-only guard conversation lives in the
+   * memory_write tool (TASK-033).
    */
   async applyWrite(
     path: string,
     meta: NoteMeta,
     body: string,
   ): Promise<ObsidianMemWriteResult> {
+    const { errors } = validateMeta(meta)
+    if (errors.length > 0) {
+      throw new Error(`obsidian-mem write rejected: ${errors.join('; ')}`)
+    }
     await this.ensureWriteAccess()
     const target = expandHomePath(path, this.homedir())
     const classified = classifyPath(this.listVaults(), target)

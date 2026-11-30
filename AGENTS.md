@@ -67,8 +67,8 @@
   - `VaultGitManager` (`vault-git.ts`): one `MemoryGit` per registered
     SHARED vault behind the live `git.enabled` gate and a serial queue
     per vault; it adopts shared vaults on `main` and schedules one
-    whole-tree commit per successful `applyWrite` (its callers are the
-    `memory_write` tool and the service's own `write()` wrapper; card
+    whole-tree commit per successful `applyWrite` (its only caller is
+    the `memory_write` tool; card
     settings writes are not vault git events), riding the write's
     async follow-up chain after the note is confirmed, one per
     shared-vault `memory_read` stat bump (subject `read_stats

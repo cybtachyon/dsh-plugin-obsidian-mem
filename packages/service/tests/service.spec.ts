@@ -1182,18 +1182,19 @@ old body
       .rejects.toThrow(/outside the indexed note tree/)
     await expect(h.service.applyWrite('/shared/.INTENTS.md', meta, 'b'))
       .rejects.toThrow(/reserved non-indexed/)
-    await expect(h.service.write({
-      path: '/shared/x.md', meta: { ...meta, index_description: '' }, body: 'b',
-    })).rejects.toThrow(/index_description/)
+    await expect(h.service.applyWrite('/shared/x.md', { ...meta, index_description: '' }, 'b'))
+      .rejects.toThrow(/index_description/)
   })
 
-  it('write() runs the same path as applyWrite', async () => {
+  it('applyWrite rejects invalid meta with the pinned throw shape', async () => {
     const h = harness()
     await h.service.ensureMemoryAccess()
-    const result = await h.service.write({
-      path: join(DEFAULT_VAULT, 'w.md'), meta, body: 'b\n',
-    })
-    expect(result.created).toBe(true)
+    await expect(h.service.applyWrite(
+      join(DEFAULT_VAULT, 'w.md'),
+      { ...meta, index_description: '' },
+      'b\n',
+    )).rejects.toThrow(/^obsidian-mem write rejected: .*index_description/)
+    expect(h.fs.has(join(DEFAULT_VAULT, 'w.md'))).toBe(false)
   })
 })
 
@@ -1262,17 +1263,17 @@ describe('applyWrite warnings channel', () => {
   /** A body carrying the discipline lines, so scope/link pins stay alone. */
   const CLEAN_BODY = 'Decided.\n\nWhy: the seam owns the advisories.\nHow to apply: read the result.\n'
 
-  it('write() carries the three advisory families in the pinned order', async () => {
+  it('applyWrite carries the three advisory families in the pinned order', async () => {
     const h = harness({ auditFs: emptyAuditFs })
     await h.service.ensureMemoryAccess()
-    const result = await h.service.write({
-      path: join(DEFAULT_VAULT, 'advice.md'),
-      meta: testMeta({
+    const result = await h.service.applyWrite(
+      join(DEFAULT_VAULT, 'advice.md'),
+      testMeta({
         type: 'brand-new-project',
         index_description: 'Topic: scenario restated at length inside the description',
       }),
-      body: 'Loose prose with one [[link-target]] mention.\n',
-    })
+      'Loose prose with one [[link-target]] mention.\n',
+    )
     // Validation, why/how, type-scope, link-form: the order the tool's
     // warnings channel has always rendered, now pinned where the fold lives.
     expect(result.warnings).toEqual([
@@ -2436,9 +2437,9 @@ describe('vault git wiring', () => {
 
   it('one successful write lands exactly one commit with the pinned message shape', async () => {
     const { git, h } = await writeReadyGitHarness()
-    const result = await h.service.write({
-      path: join(h.vault, 'topic.md'), meta: testMeta(), body: 'the fact, stated plainly\n',
-    })
+    const result = await h.service.applyWrite(
+      join(h.vault, 'topic.md'), testMeta(), 'the fact, stated plainly\n',
+    )
     await h.service.flushWriteFollowUps()
 
     expect(result.created).toBe(true)
@@ -2457,10 +2458,9 @@ describe('vault git wiring', () => {
     await h.service.ensureMemoryAccess()
 
     git.markDirty()
-    const request = {
-      path: join(h.vault, 'again.md'), meta: testMeta(), body: 'same bytes\n',
-    }
-    const first = await h.service.write(request)
+    const first = await h.service.applyWrite(
+      join(h.vault, 'again.md'), testMeta(), 'same bytes\n',
+    )
     await h.service.flushWriteFollowUps()
     expect(first.created).toBe(true)
     expect(commitMessages(git)).toHaveLength(1)
@@ -2468,7 +2468,9 @@ describe('vault git wiring', () => {
     // The recorded commit cleaned the fake tree, which is what an
     // identical rewrite looks like to git: commitVault answers null and
     // the write still returns.
-    const second = await h.service.write(request)
+    const second = await h.service.applyWrite(
+      join(h.vault, 'again.md'), testMeta(), 'same bytes\n',
+    )
     await h.service.flushWriteFollowUps()
     expect(second.created).toBe(false)
     expect(commitMessages(git)).toHaveLength(1)
@@ -2485,9 +2487,7 @@ describe('vault git wiring', () => {
     })
     await h.service.ensureMemoryAccess()
 
-    const result = await h.service.write({
-      path: join(vault, 'off.md'), meta: testMeta(), body: 'b\n',
-    })
+    const result = await h.service.applyWrite(join(vault, 'off.md'), testMeta(), 'b\n')
     await h.service.flushWriteFollowUps()
 
     expect(result.created).toBe(true)
@@ -2496,9 +2496,7 @@ describe('vault git wiring', () => {
 
   it('a failing commit still returns the written result; the manager logs it', async () => {
     const { h } = await writeReadyGitHarness({ commitFails: true })
-    const result = await h.service.write({
-      path: join(h.vault, 'kept.md'), meta: testMeta(), body: 'b\n',
-    })
+    const result = await h.service.applyWrite(join(h.vault, 'kept.md'), testMeta(), 'b\n')
     await h.service.flushWriteFollowUps()
 
     expect(result.created).toBe(true)
@@ -2508,9 +2506,9 @@ describe('vault git wiring', () => {
 
   it('an archive write commits like any other write', async () => {
     const { git, h } = await writeReadyGitHarness()
-    await h.service.write({
-      path: join(h.vault, 'retired.md'), meta: testMeta({ archive: true }), body: 'b\n',
-    })
+    await h.service.applyWrite(
+      join(h.vault, 'retired.md'), testMeta({ archive: true }), 'b\n',
+    )
     await h.service.flushWriteFollowUps()
 
     expect(parseNote(h.fs.content(join(h.vault, 'retired.md')) ?? '').meta.archive).toBe(true)

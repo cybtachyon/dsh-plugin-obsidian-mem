@@ -48,7 +48,6 @@ export type {
   ObsidianMemHooks,
   ObsidianMemReadResult,
   ObsidianMemStatus,
-  ObsidianMemWriteRequest,
   ObsidianMemWriteResult,
   ReadRegistryEntry,
   RouteService,

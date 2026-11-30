@@ -284,7 +284,8 @@ export async function executeWrite(service: MemoryService, args: unknown): Promi
   }
 
   // Guard 6: frontmatter contract. Errors refuse; discipline nudges ride
-  // along on the success value.
+  // along on the success value. applyWrite additionally hard-throws on
+  // validateMeta errors; this guard stays the invalid_meta value channel.
   const today = formatLocalDate(new Date())
   const meta: NoteMeta = {
     index_title: indexTitle,

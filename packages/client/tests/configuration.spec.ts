@@ -14,17 +14,14 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  DEFAULT_CHURN_THRESHOLD_PERCENT,
-  DEFAULT_CHURN_WINDOW_COMMITS,
-  DEFAULT_MODEL_ID,
-  dbDir,
-  modelCacheDir,
-} from '../../core/lib/index.js'
-import type { CardEditableConfig, CardSettingsView } from '../../service/lib/index.js'
+import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS } from '../../core/lib/index.js'
+import type {
+  CardEditableConfig,
+  CardSettingsGetView,
+} from '../../service/lib/index.js'
 import { CARD_SETTINGS_KEYS, DEFAULT_BUDGETS, DEFAULT_LLM_TIMEOUT_MS } from '../../service/lib/index.js'
 import { BUDGET_CYCLE_RESET } from '../../service/lib/audit.js'
-import type { CardSettingsPayload } from '../src/api.ts'
+import type { CardSettingsGetPayload } from '../src/api.ts'
 import { setPrimitivesModule } from '../src/primitives.tsx'
 import { setReactModule } from '../src/react.ts'
 import {
@@ -155,18 +152,39 @@ const SETTINGS: CardEditableConfig = {
   model: { id: 'Xenova/multilingual-e5-small', cacheDir: '/home/test/.dsh/obsidian-mem-db/models' },
   milvus: { dbPath: '/home/test/.dsh/obsidian-mem-db' },
   // The card renders whatever the host resolved, so the fixture carries the
-  // shipped defaults; the pane's own placeholder copy is pinned against
-  // DEFAULT_BUDGETS by the field-table spec below.
+  // shipped defaults. Placeholder copy is the separate slice below (never
+  // the settings echo), and the shipped digit truth lives host-side: core
+  // constants.spec.ts and churn.spec.ts plus service settings.spec.ts.
   budgets: { ...DEFAULT_BUDGETS },
   llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
   git: { enabled: true, churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT, churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS },
 }
 
-function view(overrides: Partial<CardSettingsView> = {}): CardSettingsPayload {
-  return { settings: SETTINGS, overrides: {}, restartPending: [], ...overrides }
+// DEFAULTS_ANSWER is deliberately NOT the shipped digits (TASK-015): the
+// derivation specs assert these values reach the placeholders, which proves
+// the card renders from the payload and never from a baked digit.
+const DEFAULTS_ANSWER: CardEditableConfig = {
+  vectorDim: 128,
+  model: { id: 'answer/embedder', cacheDir: '/answer/models' },
+  milvus: { dbPath: '/answer/db' },
+  budgets: {
+    turnStartRecallTokens: 1100,
+    globalMemoryTokens: 2200,
+    recallSpendTokens: 33000,
+    readSections: 5,
+    readSectionTokens: 250,
+    searchTopK: 9,
+    thinkShotsPerTurn: 1,
+  },
+  llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: 4500 },
+  git: { enabled: false, churnThresholdPercent: 7, churnWindowCommits: 13 },
 }
 
-function ok(overrides: Partial<CardSettingsView> = {}): Answer {
+function view(overrides: Partial<CardSettingsGetView> = {}): CardSettingsGetPayload {
+  return { settings: SETTINGS, overrides: {}, restartPending: [], defaults: DEFAULTS_ANSWER, ...overrides }
+}
+
+function ok(overrides: Partial<CardSettingsGetView> = {}): Answer {
   return { status: 200, body: view(overrides) }
 }
 
@@ -182,24 +200,25 @@ describe('whitelist and field table', () => {
       .toEqual([...CARD_SETTINGS_KEYS].sort())
   })
 
-  // The table's placeholder defaults are display copy; these pins are what
-  // keep the copies from drifting away from the host's real defaults.
-  it('mirrors the service and core defaults in the placeholder copy', () => {
+  // TASK-015 demoted the shipped-digit placeholder pins: a default-backed
+  // row carries no placeholder literal anymore (its placeholder renders
+  // from the GET payload's defaults slice, asserted in the derived
+  // placeholders spec below), and the digit truth lives host-side in core
+  // constants.spec.ts / churn.spec.ts and service settings.spec.ts. What
+  // stays pinned here is the surviving example copy, and the promise that
+  // no knob row quietly regains a hand-copied digit.
+  it('keeps placeholder literals only on the example rows', () => {
+    const EXAMPLE_ROWS = ['llm.baseUrl', 'llm.model', 'llm.apiKeyEnv']
     const placeholder = (path: string): string | undefined =>
       CONFIG_FIELDS.find((field) => field.path === path)?.placeholder
-    expect(placeholder('budgets.turnStartRecallTokens')).toBe(String(DEFAULT_BUDGETS.turnStartRecallTokens))
-    expect(placeholder('budgets.globalMemoryTokens')).toBe(String(DEFAULT_BUDGETS.globalMemoryTokens))
-    expect(placeholder('budgets.recallSpendTokens')).toBe(String(DEFAULT_BUDGETS.recallSpendTokens))
-    expect(placeholder('budgets.readSections')).toBe(String(DEFAULT_BUDGETS.readSections))
-    expect(placeholder('budgets.readSectionTokens')).toBe(String(DEFAULT_BUDGETS.readSectionTokens))
-    expect(placeholder('budgets.searchTopK')).toBe(String(DEFAULT_BUDGETS.searchTopK))
-    expect(placeholder('budgets.thinkShotsPerTurn')).toBe(String(DEFAULT_BUDGETS.thinkShotsPerTurn))
-    expect(placeholder('model.id')).toBe(DEFAULT_MODEL_ID)
-    expect(placeholder('model.cacheDir')).toBe(modelCacheDir('~'))
-    expect(placeholder('milvus.dbPath')).toBe(dbDir('~'))
-    expect(placeholder('git.churnThresholdPercent')).toBe(String(DEFAULT_CHURN_THRESHOLD_PERCENT))
-    expect(placeholder('git.churnWindowCommits')).toBe(String(DEFAULT_CHURN_WINDOW_COMMITS))
-    expect(placeholder('llm.timeoutMs')).toBe(String(DEFAULT_LLM_TIMEOUT_MS))
+    expect(placeholder('llm.baseUrl')).toBe('https://api.example.com/v1')
+    expect(placeholder('llm.model')).toBe('gpt-4o-mini')
+    expect(placeholder('llm.apiKeyEnv')).toBe('OPENAI_API_KEY')
+    for (const field of CONFIG_FIELDS) {
+      if (!EXAMPLE_ROWS.includes(field.path)) {
+        expect(field.placeholder, field.path).toBeUndefined()
+      }
+    }
   })
 
   // The budget knob rows name their own windows (TASK-012): the B knob
@@ -257,6 +276,36 @@ describe('whitelist and field table', () => {
     for (const path of ['vectorDim', 'llm.enabled', 'git.enabled']) {
       expect(CONFIG_FIELDS.find((field) => field.path === path)?.placeholder).toBeUndefined()
     }
+  })
+})
+
+// TASK-015: every default-backed row's placeholder comes from the GET
+// payload's `defaults` slice. The fixture values are not the shipped
+// digits, so each expectation below only holds if rendering follows the
+// payload; the example rows keep their literals beside them.
+describe('derived placeholders (TASK-015)', () => {
+  it('renders the payload defaults slice into the knob rows, not baked digits', async () => {
+    const { render } = await mount({ get: ok() })
+    const placeholders = descendants(render())
+      .filter((element) => element.type === 'input')
+      .map((element) => element.props['placeholder'])
+    expect(placeholders).toEqual(expect.arrayContaining([
+      '1100', '2200', '33000', '5', '250', '9', '1', '4500', '7', '13',
+      'answer/embedder', '/answer/models', '/answer/db',
+    ]))
+    // The example rows render their own copy, and an empty shipped default
+    // (the '' llm endpoint leaves) never lands as a blank placeholder.
+    expect(placeholders).toContain('https://api.example.com/v1')
+    expect(placeholders).toContain('gpt-4o-mini')
+    expect(placeholders).toContain('OPENAI_API_KEY')
+    expect(placeholders).not.toContain('')
+    // Row-level witnesses through the titles the controls carry.
+    const root = render()
+    expect(inputByTitle(root, TOP_K_TITLE).props['placeholder']).toBe('9')
+    expect(inputByTitle(root, READ_SECTIONS_TITLE).props['placeholder']).toBe('5')
+    expect(inputByTitle(root, MODEL_ID_TITLE).props['placeholder']).toBe('answer/embedder')
+    expect(inputByTitle(root, CACHE_DIR_TITLE).props['placeholder']).toBe('/answer/models')
+    expect(inputByTitle(root, BASE_URL_TITLE).props['placeholder']).toBe('https://api.example.com/v1')
   })
 })
 

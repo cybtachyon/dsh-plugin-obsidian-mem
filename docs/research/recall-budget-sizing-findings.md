@@ -15,10 +15,13 @@ process, so the unit measured here is one development cycle: a `delegationDepth`
 
 §1 through §10 record the measurement. §11 records the TASK-002 decision the
 measurement carries: the answered questionnaire, the arithmetic line, and the
-one new default, 41,100 tokens. §12 records the TASK-010 reproduction: the
-spliced-embedded charging policy and its measured size, the sizing families
-side by side, the reproducible figures for the two rejected units, and the
-corrected projection-cache join coverage.
+41,100 that section computed from the durable-only charge. §12 records the
+TASK-010 reproduction: the spliced-embedded charging policy and its measured
+size, the sizing families side by side, the reproducible figures for the two
+rejected units, and the corrected projection-cache join coverage. §13 records the
+value that shipped, 39,300, and why §12's recommendation to keep 41,100 was
+overruled. The closing section reviews the shipped change against the design
+intent of the budget and lists the follow-up steps in priority order.
 
 ## 1. Sources, script, and reproduction
 
@@ -575,3 +578,167 @@ doc comment, the bare pinned literal in
 placeholder in `packages/client/src/sections/configuration.tsx`, the README
 knob row, and their re-emitted `lib` artifacts plus `dsh/client.js`. Test
 fixtures read `DEFAULT_BUDGETS` after TASK-006, so none carried the digit.
+
+## 14. Intent review (TASK-009)
+
+Reviews the shipped change against what the budget was built to do. The plan
+owner wrote this section; every figure is either from §1 through §13, quoted
+from code, or produced by the two probes named at its point of use.
+
+### 14.1 The mechanism as shipped
+
+- The gate is one strictly-over comparison, `isOverGlobalBudget`
+  (`packages/core/src/budget.ts:22`), and it is read for enforcement in exactly
+  one place: `packages/events/src/turnStart.ts:158`. Two other readers,
+  `packages/service/src/service.ts:1245` and `packages/service/src/audit.ts:716`,
+  only report.
+- The governed quantity is `SessionRegistry.totalRecallTokensUsed()`
+  (`packages/events/src/sessions.ts:511`), the sum of live per-session
+  `turnRecallTokensUsed` counters. They are zeroed by a successful
+  `memory_dream` run (`packages/service/src/service.ts` `onRunSucceeded`) or a
+  host restart, and they are never persisted.
+- Charges land in four places: `turnStart.ts:159` and `:193`,
+  `packages/events/src/readIntercept.ts:215`, and
+  `packages/events/src/thinkIntercept.ts:344`. Only the turn-start path consults
+  the gate before spending.
+- Over budget, `handlePreStep` returns after the provision notice: no pinned
+  global file, no search recall, no guidance line (`turnStart.ts:152-161`). The
+  suppression is silent, no log line and no counter, and since TASK-010 removed
+  the turn-end steer nothing tells the agent inside the session.
+- The gate is a ceiling on a sum over process uptime. The knob's own history
+  shows the confusion: its comment and the README row both described a
+  per-session allowance until this plan corrected them.
+
+Two jobs were therefore load-bearing. Job one: bound how much live context the
+plugin's recall may occupy. Job two: act as a memory-pressure signal, because
+every over-budget surface composes a compaction remedy
+(`packages/core/src/budget.ts:26-49`) that reads as "your memory store has grown
+past its budget, compact it".
+
+### 14.2 What 39,300 changes
+
+| quantity | against 1,500 | against 39,300 |
+| --- | --- | --- |
+| 262,144-token context window | 0.57% | 15.0% |
+| `RECALL_TURN_START_TOKENS` cap 1,200 per package | 1.25 packages | 32.75 packages |
+| measured turn-start notice, mean 337 tokens (43,135 over 128) | 4.5 notices | 116 notices |
+| §12 union mean per cycle 31,476.50 | 4.8% of one cycle | 1.25 cycles |
+| §3 median cycle 31,778, p90 60,227, max 86,506 | 2 of 21 cycles inside | 16 of 22 cycles inside |
+| §12 per-tree mean context occupancy 837,234 | 0.18% | 4.7% |
+
+So job one now works for a median cycle: 16 of 22 measured cycles finish inside
+the ceiling instead of 2 of 21, and the two cycles that received zero injections
+across 22 turns and 85 user messages were starved by the ceiling, not by empty
+search results. Job two is not fixed by a bigger number, because it was never a
+store-size signal: the counter measures what was injected, and the only reset it
+has is a dream run or a restart. Manual compaction, the remedy every surface
+prescribes, cannot reclaim a token of the live counter.
+
+What the raised number does not change: the 90.1% of measured spend on the
+Think-stream (64.3%) and Read-tool (25.8%) intercepts still never consults the
+gate (§6); over-budget is still all-or-nothing suppression; the window is still
+process uptime while the sizing unit is one development cycle; and suppression is
+still uninstrumented, which is why this plan had to reconstruct usage from 987
+session logs.
+
+### 14.3 Steps that would realize the original intent
+
+Ordered by intent restored per unit of churn. Each names the file, the change,
+and what an observer would see.
+
+1. **Put the gate where the spend is.** Files: `readIntercept.ts:215`,
+   `thinkIntercept.ts:344`. Change: consult
+   `isOverGlobalBudget(registry.totalRecallTokensUsed(), budget)` before
+   injecting, as `turnStart.ts:158` does. Effect: the ceiling governs 90.1% of
+   measured recall spend instead of 5.5%, and raising the knob becomes visible in
+   total injected volume rather than only in turn-start packages. Partially
+   covered today: `budgets.thinkShotsPerTurn` (3) and `budgets.readSections` (2)
+   cap per-turn and per-call counts, not cumulative tokens.
+2. **Make the window's unit match the sizing unit.** Files:
+   `packages/events/src/sessions.ts` (the counters and `noteTurn`),
+   `packages/service/src/service.ts` (`onRunSucceeded` reset),
+   `turnStart.ts:158`. Change, either branch: reset the summed counter when a new
+   depth-0 root registers, so the ceiling is one cycle's allowance as measured;
+   or keep the process window and size the default as expected cycles per uptime,
+   with the divisor stated in the comment. Effect: the ceiling stops being
+   exhausted by whichever sessions happen to share a host uptime, and the two
+   starved cycles above stop being a lottery. This also covers the lineage-fairness
+   defect, where one early session consumes the window for every later one.
+3. **Degrade instead of switching off.** File: `turnStart.ts:152-161`. Change:
+   when over budget, inject what still fits, reusing the cap-fit already in
+   `injectPinnedGlobalMemory` (`turnStart.ts:245-268`), instead of returning.
+   Effect: a long session keeps its pinned global file and the guidance line,
+   measured at a 422-token mean per pinned injection and a 44-token mean per
+   guidance line (§6), rather than losing all memory at once.
+4. **Make the remedy name the reset.** Files: `packages/core/src/budget.ts:26-49`
+   fragments, the `budget.over` line in `packages/service/src/audit.ts`, the card
+   hint in `packages/client/src/sections/indexStatus.tsx:96-113`. Change: state
+   that the counter refills on a successful `memory_dream` run or a restart, and
+   that manual compaction lowers future injections rather than freeing the live
+   number. Effect: the audit stops routing users to compact `GLOBAL.md` to
+   reclaim budget. Existing knob, unused: `dreaming.schedules`, which the audit
+   itself reports unconfigured, is the recurring refill switch.
+5. **Charge memory content, not the envelope.** Files: `injectNotice` in
+   `packages/events/src/toolkit.ts`, `wrapRecalled` and `approxTokens` in
+   `packages/core/src/constants.ts`. Measured: `wrapper_overhead.py` (beside
+   `measure.py`) reports 25,451 of 306,023 charged tokens, 8.3%, over the store's
+   408 depth-0 roots is the `<recalled_memory source="...">` fence and the note
+   path rather than note text. Change: charge the unwrapped body
+   (`unwrapRecalled` already exists). Effect: the ceiling stops paying for
+   markup, and 39,300 buys about 9% more memory.
+6. **Bound the knob to the live context window.** Files: the budgets validation
+   loop in `packages/service/src/config.ts:401-415`, which accepts any positive
+   number, and the row in `packages/client/src/sections/configuration.tsx`.
+   Change: accept a fraction of the session's context window, or clamp and warn
+   past a share of it; the `contextPressure` projection already reports
+   `contextWindow`. Effect: 15.0% stops being a coincidence of one model's
+   window, and an operator cannot type 4,000,000 into a 262,144-token session.
+7. **Show the ratio without an audit pass.** Files: `globalMemoryIndex` in
+   `packages/service/src/service.ts:1238-1250`, `BudgetMeter` in
+   `packages/client/src/sections/indexStatus.tsx`. Change: read the live registry
+   counters for the meter instead of the audit report's echo. Effect: over-budget
+   becomes visible between audits; today the card prints "Run an audit below to
+   measure injected-token usage".
+8. **Instrument the ceiling so the next sizing is a read, not an excavation.**
+   Files: `turnStart.ts` (count suppressions), `packages/events/src/sessions.ts`
+   (expose the per-path split), the audit budget report. Change: record gate hits
+   and per-path spend, turn-start versus Think versus Read. Effect: the numbers in
+   §6 come from a report. This plan produced them by scanning 987 logs twice, and
+   the first pass produced figures that did not reproduce.
+9. **Keep the sizing probes with the plan that used them.** Files:
+   `~/.dsh/experiments/recall-budget-sizing/measure.py` and
+   `wrapper_overhead.py`. Change: move them under `docs/research/` or `scripts/`.
+   Effect: a future default is re-derived by one command; today the provenance of
+   a shipped constant lives outside the repository.
+
+### 14.4 Open defects and drift found on the way
+
+Recorded here, not fixed here. The first three are design defects the raised
+default does not touch; the rest were corrected in this plan's commits and are
+listed with their commit.
+
+- Enforcement covers 5.5% of the spend it is a ceiling on; see step 1.
+- The over-budget remedy prescribes compaction, which cannot reset the counter;
+  see step 4.
+- Suppression is silent, no log and no counter, so a session can run 22 turns
+  with no memory and nothing reports it; see step 8.
+- 8.3% of the charge is envelope markup, not memory; see step 5.
+- The budgets validation loop accepts any positive number
+  (`packages/service/src/config.ts:401-415`), so the knob has no upper bound.
+- Corrected in this plan: the "across one session" wording in the constant
+  comment, the README row, and the card tooltip (be6a6be, 72251a6, caf9e1b);
+  five test fixtures restating the default, plus two more restating other knobs'
+  defaults (a837d99, 464e46a); the plan Objective's claim that the projection
+  cache covers about 60% of logs, which a prefix-tolerant join disproved at
+  987 of 987 (6bad766).
+- Not corrected, out of this plan's knob set: there is no committed tests-tier
+  type-check gate, so a fixture shape error surfaces only at runtime;
+  `.gitignore` does not cover `packages/*/tsconfig.testscheck.tsbuildinfo`, the
+  recipe AGENTS.md names; and `packages/client/tests/configuration.spec.ts`
+  `SETTINGS` restates non-budget shipped defaults under a comment claiming it
+  carries them.
+- Operator action still pending: the running host loaded a pre-plan bundle, so
+  its live gate still enforces 1,500 (its own `memory_audit` reported "17286 of
+  1500 tokens used" during this plan). A host restart or a bundle toggle off and
+  on is what makes 39,300 live; a page refresh does not, because the host half
+  loads at startup.

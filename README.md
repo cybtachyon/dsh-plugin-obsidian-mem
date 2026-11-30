@@ -126,7 +126,7 @@ same key in the profile row; "Reset all to profile settings" clears them.
 | `milvus.dbPath` | `$HOME/.dsh/obsidian-mem-db` | Milvus-Lite data directory; a change applies on the next host restart and rebuilds the search index at the new location. |
 | `llm.enabled` / `llm.baseUrl` / `llm.model` / `llm.apiKeyEnv` | off | Optional OpenAI-compatible endpoint that augments the heuristic wake-keyword extraction. `llm.apiKeyEnv` names the environment variable holding the API key; the key value itself is never stored or logged. |
 | `budgets.turnStartRecallTokens` | `1200` | Token budget one turn-start recall injection may spend. |
-| `budgets.globalMemoryTokens` | `1500` | Token ceiling for all recall injected across one session, counting the global memory file. |
+| `budgets.globalMemoryTokens` | `41100` | Token ceiling for all recall injected across every live session until a successful `memory_dream` run or a host restart zeroes the counters. |
 | `budgets.readSections` | `2` | Most sections a Read-tool recall may inject. |
 | `budgets.readSectionTokens` | `350` | Token budget each injected Read-tool section may spend. |
 | `budgets.searchTopK` | `6` | Result count `memory_search` returns when the call omits `limit`. |

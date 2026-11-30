@@ -14,7 +14,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS } from '../../core/lib/index.js'
+import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, DEFAULT_MODEL_ID, VECTOR_DIM_DEFAULT, dbDir, modelCacheDir } from '../../core/lib/index.js'
 import type {
   CardEditableConfig,
   CardSettingsGetView,
@@ -147,14 +147,20 @@ function setInput(element: Element, value: string): void {
   (element.props['onChange'] as (event: unknown) => void)({ target: { value } })
 }
 
+// FAKE_HOME is the pretend home the fixture's resolved layout paths are
+// joined against; no spec asserts the literal string.
+const FAKE_HOME = '/home/test'
+
 const SETTINGS: CardEditableConfig = {
-  vectorDim: 384,
-  model: { id: 'Xenova/multilingual-e5-small', cacheDir: '/home/test/.dsh/obsidian-mem-db/models' },
-  milvus: { dbPath: '/home/test/.dsh/obsidian-mem-db' },
   // The card renders whatever the host resolved, so the fixture carries the
-  // shipped defaults. Placeholder copy is the separate slice below (never
-  // the settings echo), and the shipped digit truth lives host-side: core
-  // constants.spec.ts and churn.spec.ts plus service settings.spec.ts.
+  // shipped defaults, derived from the same constants the host resolves:
+  // a default move follows this fixture instead of stranding it. Placeholder
+  // copy is the separate slice below (never the settings echo), and the
+  // digit truth stays host-side: core constants.spec.ts and churn.spec.ts
+  // plus service settings.spec.ts.
+  vectorDim: VECTOR_DIM_DEFAULT,
+  model: { id: DEFAULT_MODEL_ID, cacheDir: modelCacheDir(FAKE_HOME) },
+  milvus: { dbPath: dbDir(FAKE_HOME) },
   budgets: { ...DEFAULT_BUDGETS },
   llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
   git: { enabled: true, churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT, churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS },
@@ -374,7 +380,7 @@ describe('seeded rendering', () => {
     })
     const root = render()
     expect(inputByTitle(root, MODEL_ID_TITLE).props['value']).toBe('custom/embedder')
-    expect(selectByLabel(root, 'Vector width').props['value']).toBe('384')
+    expect(selectByLabel(root, 'Vector width').props['value']).toBe(String(SETTINGS.vectorDim))
     expect(spanTexts(root)).toContain('custom')
     expect(divTexts(root)).toContain('Retrieval')
     expect(divTexts(root)).toContain(

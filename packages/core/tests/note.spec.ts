@@ -350,8 +350,9 @@ describe('ensureKnownScope', () => {
     // The named scopes are legal everywhere; they are not spelling options.
     expect(warnings[0]).not.toContain('"global"')
     // Slugs list sorted, so the copy is deterministic.
-    expect(warnings[0].indexOf('"dsh-plugin-obsidian-mem"'))
-      .toBeLessThan(warnings[0].indexOf('"guestwise"'))
+    const warning = warnings[0] ?? ''
+    expect(warning.indexOf('"dsh-plugin-obsidian-mem"'))
+      .toBeLessThan(warning.indexOf('"guestwise"'))
   })
 
   it('names the rule when the vault carries no project slug yet', () => {

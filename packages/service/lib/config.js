@@ -249,20 +249,25 @@ function validateConfig(value) {
             // Stricter than the budgets loop's truncation: a timeout is a wall
             // clock budget, so 0.5 ms (a truncated 0 would abort every call) and
             // any fractional value report instead of silently rounding.
-            const timeoutMs = value.llm.timeoutMs;
-            const timeoutOk = typeof timeoutMs === 'number' && Number.isInteger(timeoutMs) && timeoutMs >= 1;
-            if (timeoutMs !== undefined && !timeoutOk) {
-                issues.push({
-                    message: 'llm.timeoutMs must be a positive integer number of ms',
-                    path: ['llm', 'timeoutMs'],
-                });
+            let timeoutMs = resolved.llm.timeoutMs;
+            if (value.llm.timeoutMs !== undefined) {
+                const parsed = positiveInteger(value.llm.timeoutMs);
+                if (parsed === null) {
+                    issues.push({
+                        message: 'llm.timeoutMs must be a positive integer number of ms',
+                        path: ['llm', 'timeoutMs'],
+                    });
+                }
+                else {
+                    timeoutMs = parsed;
+                }
             }
             resolved.llm = {
                 enabled: typeof enabled === 'boolean' ? enabled : false,
                 baseUrl: stringOr(value.llm.baseUrl, '', 'llm.baseUrl', ['llm', 'baseUrl'], issues),
                 model: stringOr(value.llm.model, '', 'llm.model', ['llm', 'model'], issues),
                 apiKeyEnv: stringOr(value.llm.apiKeyEnv, '', 'llm.apiKeyEnv', ['llm', 'apiKeyEnv'], issues),
-                timeoutMs: timeoutOk ? timeoutMs : resolved.llm.timeoutMs,
+                timeoutMs,
             };
         }
     }
@@ -429,16 +434,20 @@ function validateGit(given, fallback, unknownKeys, issues) {
     if (typeof enabled !== 'boolean') {
         issues.push({ message: 'git.enabled must be a boolean', path: ['git', 'enabled'] });
     }
-    const churnThresholdPercent = given.churnThresholdPercent;
-    const percentOk = typeof churnThresholdPercent === 'number'
-        && Number.isInteger(churnThresholdPercent)
-        && churnThresholdPercent > 0
-        && churnThresholdPercent <= 100;
-    if (churnThresholdPercent !== undefined && !percentOk) {
-        issues.push({
-            message: 'git.churnThresholdPercent must be an integer in (0, 100]',
-            path: ['git', 'churnThresholdPercent'],
-        });
+    let churnThresholdPercent = fallback.churnThresholdPercent;
+    if (given.churnThresholdPercent !== undefined) {
+        const parsed = positiveInteger(given.churnThresholdPercent);
+        // The whole-percent bound is this knob's own; the integer-and-positive
+        // half is the rule llm.timeoutMs shares.
+        if (parsed === null || parsed > 100) {
+            issues.push({
+                message: 'git.churnThresholdPercent must be an integer in (0, 100]',
+                path: ['git', 'churnThresholdPercent'],
+            });
+        }
+        else {
+            churnThresholdPercent = parsed;
+        }
     }
     let churnWindowCommits = fallback.churnWindowCommits;
     if (given.churnWindowCommits !== undefined) {
@@ -456,9 +465,7 @@ function validateGit(given, fallback, unknownKeys, issues) {
     }
     return {
         enabled: typeof enabled === 'boolean' ? enabled : fallback.enabled,
-        churnThresholdPercent: percentOk
-            ? churnThresholdPercent
-            : fallback.churnThresholdPercent,
+        churnThresholdPercent,
         churnWindowCommits,
     };
 }
@@ -545,6 +552,14 @@ export function isRecord(value) {
 }
 function positiveNumber(value) {
     return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+/**
+ * PositiveInteger returns the value when it is a whole number above 0, else
+ * null. The two whole-number knobs share this one rule (git's churn percent
+ * and llm's timeout); their own bounds ride on top of it.
+ */
+function positiveInteger(value) {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
 }
 function stringOr(given, fallback, _name, path, issues) {
     if (given === undefined)

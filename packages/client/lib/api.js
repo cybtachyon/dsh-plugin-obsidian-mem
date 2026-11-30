@@ -140,7 +140,7 @@ export function probeSearch(query, topK) {
     const path = `${PATH_SEARCH}?q=${encodeURIComponent(query)}&topK=${String(bounded)}`;
     return request('GET', path);
 }
-/** FetchCardSettings reads the Configuration pane view (persisted values, the card's overrides, restart-pending paths). */
+/** FetchCardSettings reads the Configuration pane view (persisted values, the card's overrides, restart-pending paths, and the shipped defaults slice behind the placeholders). */
 export function fetchCardSettings() {
     return request('GET', PATH_SETTINGS);
 }

@@ -21,7 +21,7 @@ import type { VaultMode } from '../../core/lib/index.js'
 import type { AuditReport, AuditView } from '../../service/lib/audit.js'
 import type { DreamPlan } from '../../service/lib/dream.js'
 import type { MemorySearchResult } from '../../service/lib/search.js'
-import type { CardEditablePartial, CardSettingsView, ObsidianMemStatus, VaultEntry } from '../../service/lib/index.js'
+import type { CardEditablePartial, CardSettingsGetView, CardSettingsView, ObsidianMemStatus, VaultEntry } from '../../service/lib/index.js'
 import {
   PATH_AUDIT,
   PATH_DREAM_PLAN,
@@ -131,11 +131,19 @@ export interface SearchPayload {
 }
 
 /**
- * CardSettingsPayload answers GET /obsidian-mem/settings, and the POST /
- * DELETE answers re-carry it: a successful apply's answer IS the fresh view,
- * so no follow-up GET is needed.
+ * CardSettingsPayload answers the POST / DELETE /obsidian-mem/settings
+ * answers: a successful apply's answer IS the fresh view, so no follow-up
+ * GET is needed. GET answers the wider {@link CardSettingsGetPayload}.
  */
 export type CardSettingsPayload = CardSettingsView
+
+/**
+ * CardSettingsGetPayload answers GET /obsidian-mem/settings: the view plus
+ * the host's shipped `defaults` slice, the single source for the
+ * Configuration pane's placeholder copy (TASK-015; the digits stay out of
+ * this bundle).
+ */
+export type CardSettingsGetPayload = CardSettingsGetView
 
 /** CardEditablePatch is an apply's `set`: whitelisted leaves in nested shape; a present leaf overrides, an absent key falls back to the profile row. */
 export type CardEditablePatch = CardEditablePartial
@@ -249,9 +257,9 @@ export function probeSearch(query: string, topK: number): Promise<SearchPayload>
   return request<SearchPayload>('GET', path)
 }
 
-/** FetchCardSettings reads the Configuration pane view (persisted values, the card's overrides, restart-pending paths). */
-export function fetchCardSettings(): Promise<CardSettingsPayload> {
-  return request<CardSettingsPayload>('GET', PATH_SETTINGS)
+/** FetchCardSettings reads the Configuration pane view (persisted values, the card's overrides, restart-pending paths, and the shipped defaults slice behind the placeholders). */
+export function fetchCardSettings(): Promise<CardSettingsGetPayload> {
+  return request<CardSettingsGetPayload>('GET', PATH_SETTINGS)
 }
 
 /**

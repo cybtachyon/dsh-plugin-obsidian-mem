@@ -20,7 +20,7 @@ import type { VaultMode } from '../../core/lib/index.js';
 import type { AuditReport, AuditView } from '../../service/lib/audit.js';
 import type { DreamPlan } from '../../service/lib/dream.js';
 import type { MemorySearchResult } from '../../service/lib/search.js';
-import type { CardEditablePartial, CardSettingsView, ObsidianMemStatus, VaultEntry } from '../../service/lib/index.js';
+import type { CardEditablePartial, CardSettingsGetView, CardSettingsView, ObsidianMemStatus, VaultEntry } from '../../service/lib/index.js';
 /**
  * ERROR_CODES mirrors the ROUTE_ERROR_CODES entries the card branches on
  * (a subset; tests/api.spec.ts asserts every value exists in the ui
@@ -90,11 +90,18 @@ export interface SearchPayload {
     topK: number;
 }
 /**
- * CardSettingsPayload answers GET /obsidian-mem/settings, and the POST /
- * DELETE answers re-carry it: a successful apply's answer IS the fresh view,
- * so no follow-up GET is needed.
+ * CardSettingsPayload answers the POST / DELETE /obsidian-mem/settings
+ * answers: a successful apply's answer IS the fresh view, so no follow-up
+ * GET is needed. GET answers the wider {@link CardSettingsGetPayload}.
  */
 export type CardSettingsPayload = CardSettingsView;
+/**
+ * CardSettingsGetPayload answers GET /obsidian-mem/settings: the view plus
+ * the host's shipped `defaults` slice, the single source for the
+ * Configuration pane's placeholder copy (TASK-015; the digits stay out of
+ * this bundle).
+ */
+export type CardSettingsGetPayload = CardSettingsGetView;
 /** CardEditablePatch is an apply's `set`: whitelisted leaves in nested shape; a present leaf overrides, an absent key falls back to the profile row. */
 export type CardEditablePatch = CardEditablePartial;
 /** ScheduleUpsertRequest is the POST /obsidian-mem/dreaming/schedules body: exactly one of expression / everySeconds. */
@@ -148,8 +155,8 @@ export declare function deleteSchedule(id: string): Promise<{
 }>;
 /** ProbeSearch runs the card's hybrid-search test with topK clamped to 1..10 (the route's own ceiling). */
 export declare function probeSearch(query: string, topK: number): Promise<SearchPayload>;
-/** FetchCardSettings reads the Configuration pane view (persisted values, the card's overrides, restart-pending paths). */
-export declare function fetchCardSettings(): Promise<CardSettingsPayload>;
+/** FetchCardSettings reads the Configuration pane view (persisted values, the card's overrides, restart-pending paths, and the shipped defaults slice behind the placeholders). */
+export declare function fetchCardSettings(): Promise<CardSettingsGetPayload>;
 /**
  * UpdateCardSettings applies one patch (set leaves override; unset dot-paths
  * drop back to the profile row) and resolves to the fresh view. `unset`

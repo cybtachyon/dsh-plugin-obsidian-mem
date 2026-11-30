@@ -13,6 +13,9 @@
  * override. A successful apply or reset re-seeds from the fresh view the
  * route already answers and toasts. The card never sees a profile-row value
  * an override masks, so per-field revert to the row IS the unset channel.
+ * Placeholder copy for a knob with a shipped default renders from the GET
+ * payload's `defaults` slice (TASK-015), so no default digit is baked into
+ * this bundle; only example copy for empty-default knobs is a literal.
  * @module dsh-plugin-obsidian-mem/client/sections/configuration
  */
 import type { ReactNode } from 'react';
@@ -28,9 +31,11 @@ export interface ConfigFieldSpec {
     kind: ConfigFieldKind;
     /** The one-line hover tooltip. */
     tooltip: string;
-    /** The placeholder shown while the draft is blank: the host default when
-     * one exists (configuration.spec.ts pins those copies against the service
-     * and core constants), an example for knobs whose default is empty. */
+    /** Example copy shown while the draft is blank, for knobs whose shipped
+     * default is empty (the Keyword LLM endpoint rows). A knob with a real
+     * shipped default carries no placeholder here: the row renders the
+     * default from the GET payload's `defaults` slice (TASK-015), so the
+     * digits never enter this bundle. */
     placeholder?: string;
     /** A quiet hint line rendered under the field row. */
     hint?: string;

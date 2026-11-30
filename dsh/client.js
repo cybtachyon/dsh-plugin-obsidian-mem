@@ -638,56 +638,49 @@ var CONFIG_FIELDS = [
     group: "Retrieval",
     label: "Search top K",
     kind: "number",
-    tooltip: "Result count memory_search returns when the caller omits limit",
-    placeholder: "6"
+    tooltip: "Result count memory_search returns when the caller omits limit"
   },
   {
     path: "budgets.turnStartRecallTokens",
     group: "Recall budgets",
     label: "Turn-start tokens",
     kind: "number",
-    tooltip: "Token budget one turn-start recall injection may spend",
-    placeholder: "1200"
+    tooltip: "Token budget one turn-start recall injection may spend"
   },
   {
     path: "budgets.globalMemoryTokens",
     group: "Recall budgets",
     label: "Turn-start memory tokens",
     kind: "number",
-    tooltip: "Token budget for the memory a turn start injects in one development cycle (pinned global files, recall package, guidance line); over budget it recommends compaction and never suppresses; a new root session starts a fresh cycle and a host restart clears the counter",
-    placeholder: "2860"
+    tooltip: "Token budget for the memory a turn start injects in one development cycle (pinned global files, recall package, guidance line); over budget it recommends compaction and never suppresses; a new root session starts a fresh cycle and a host restart clears the counter"
   },
   {
     path: "budgets.recallSpendTokens",
     group: "Recall budgets",
     label: "Recall spend tokens",
     kind: "number",
-    tooltip: "Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters",
-    placeholder: "40000"
+    tooltip: "Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters"
   },
   {
     path: "budgets.readSections",
     group: "Recall budgets",
     label: "Read sections",
     kind: "number",
-    tooltip: "Most sections a Read-tool recall may inject",
-    placeholder: "2"
+    tooltip: "Most sections a Read-tool recall may inject"
   },
   {
     path: "budgets.readSectionTokens",
     group: "Recall budgets",
     label: "Read section tokens",
     kind: "number",
-    tooltip: "Token budget each injected Read-tool section may spend",
-    placeholder: "350"
+    tooltip: "Token budget each injected Read-tool section may spend"
   },
   {
     path: "budgets.thinkShotsPerTurn",
     group: "Recall budgets",
     label: "Think shots per turn",
     kind: "number",
-    tooltip: "Most keyword-extraction shots one turn may spend",
-    placeholder: "3"
+    tooltip: "Most keyword-extraction shots one turn may spend"
   },
   {
     path: "model.id",
@@ -695,7 +688,6 @@ var CONFIG_FIELDS = [
     label: "Model id",
     kind: "text",
     tooltip: "ONNX model id used to embed every note",
-    placeholder: "Xenova/multilingual-e5-small",
     hint: "Changing the model re-embeds every note."
   },
   {
@@ -704,7 +696,6 @@ var CONFIG_FIELDS = [
     label: "Model cache dir",
     kind: "text",
     tooltip: "Directory transformers.js reads and downloads the model in",
-    placeholder: "~/.dsh/obsidian-mem-db/models",
     hint: "The model is downloaded here on first use."
   },
   {
@@ -712,8 +703,7 @@ var CONFIG_FIELDS = [
     group: "Database",
     label: "Database path",
     kind: "text",
-    tooltip: "Milvus-Lite data directory; the running server picks it up on the next host restart",
-    placeholder: "~/.dsh/obsidian-mem-db"
+    tooltip: "Milvus-Lite data directory; the running server picks it up on the next host restart"
   },
   {
     path: "llm.enabled",
@@ -755,7 +745,6 @@ var CONFIG_FIELDS = [
     label: "Request timeout ms",
     kind: "number",
     tooltip: "Wall clock budget one keyword-extraction chat request gets before it is aborted",
-    placeholder: "45000",
     gatedBy: "llm.enabled"
   },
   {
@@ -770,16 +759,14 @@ var CONFIG_FIELDS = [
     group: "Git",
     label: "Churn threshold percent",
     kind: "number",
-    tooltip: "The figure the dream Step 4 prompt passes to the dream agent as stressor guidance; nothing flags notes at this bar, the audit reports raw churn shares",
-    placeholder: "50"
+    tooltip: "The figure the dream Step 4 prompt passes to the dream agent as stressor guidance; nothing flags notes at this bar, the audit reports raw churn shares"
   },
   {
     path: "git.churnWindowCommits",
     group: "Git",
     label: "Churn window commits",
     kind: "number",
-    tooltip: "How many of the most recent commits the churn share is measured over, in the audit churn rows and the dream Step 4 prompt alike",
-    placeholder: "40"
+    tooltip: "How many of the most recent commits the churn share is measured over, in the audit churn rows and the dream Step 4 prompt alike"
   }
 ];
 var VECTOR_DIM_OPTIONS = [
@@ -805,6 +792,13 @@ function pickFieldPath(source, path) {
 function formatFieldSeed(value) {
   if (typeof value === "boolean") return value ? "on" : "off";
   return String(value ?? "");
+}
+function fieldPlaceholder(spec, defaults) {
+  if (spec.placeholder !== void 0) return spec.placeholder;
+  if (defaults === null || spec.kind === "dim" || spec.kind === "toggle") return void 0;
+  const value = pickFieldPath(defaults, spec.path);
+  if (typeof value === "number") return String(value);
+  return typeof value === "string" && value !== "" ? value : void 0;
 }
 function seedDrafts(settings) {
   const drafts = {};
@@ -863,6 +857,7 @@ function fieldDrafts(view, drafts) {
 }
 function ConfigurationSection() {
   const [view, setView] = react.useState(null);
+  const [defaults, setDefaults] = react.useState(null);
   const [drafts, setDrafts] = react.useState(null);
   const [loadError, setLoadError] = react.useState(null);
   const [error, setError] = react.useState(null);
@@ -875,6 +870,7 @@ function ConfigurationSection() {
       (payload) => {
         if (!cancelled) {
           setView(payload);
+          setDefaults(payload.defaults);
           setDrafts(seedDrafts(payload.settings));
           setLoadError(null);
         }
@@ -944,7 +940,7 @@ function ConfigurationSection() {
     }) : renderInput({
       value: draft,
       type: spec.kind === "number" ? "number" : "text",
-      placeholder: spec.placeholder,
+      placeholder: fieldPlaceholder(spec, defaults),
       title: spec.tooltip,
       disabled,
       onChange: (text) => setField(spec.path, text)

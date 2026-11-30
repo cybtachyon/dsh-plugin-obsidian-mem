@@ -13,6 +13,9 @@
  * override. A successful apply or reset re-seeds from the fresh view the
  * route already answers and toasts. The card never sees a profile-row value
  * an override masks, so per-field revert to the row IS the unset channel.
+ * Placeholder copy for a knob with a shipped default renders from the GET
+ * payload's `defaults` slice (TASK-015), so no default digit is baked into
+ * this bundle; only example copy for empty-default knobs is a literal.
  * @module dsh-plugin-obsidian-mem/client/sections/configuration
  */
 
@@ -59,9 +62,11 @@ export interface ConfigFieldSpec {
   kind: ConfigFieldKind
   /** The one-line hover tooltip. */
   tooltip: string
-  /** The placeholder shown while the draft is blank: the host default when
-   * one exists (configuration.spec.ts pins those copies against the service
-   * and core constants), an example for knobs whose default is empty. */
+  /** Example copy shown while the draft is blank, for knobs whose shipped
+   * default is empty (the Keyword LLM endpoint rows). A knob with a real
+   * shipped default carries no placeholder here: the row renders the
+   * default from the GET payload's `defaults` slice (TASK-015), so the
+   * digits never enter this bundle. */
   placeholder?: string
   /** A quiet hint line rendered under the field row. */
   hint?: string
@@ -71,9 +76,10 @@ export interface ConfigFieldSpec {
 }
 
 // The field table drives seed, dirty diff, rows, and the patch in one pass;
-// the group order and copy follow the TASK-008 layout. Placeholder defaults
-// are display copy only (core constants and the config schema stay
-// authoritative); configuration.spec.ts pins them so the copies cannot drift.
+// the group order and copy follow the TASK-008 layout. Rows whose shipped
+// default is non-empty carry no placeholder: the default renders from the
+// GET payload's `defaults` slice (TASK-015). The literals below are example
+// copy for empty-default knobs only; configuration.spec.ts pins them.
 export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
   {
     path: 'vectorDim',
@@ -89,7 +95,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Search top K',
     kind: 'number',
     tooltip: 'Result count memory_search returns when the caller omits limit',
-    placeholder: '6',
   },
   {
     path: 'budgets.turnStartRecallTokens',
@@ -97,7 +102,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Turn-start tokens',
     kind: 'number',
     tooltip: 'Token budget one turn-start recall injection may spend',
-    placeholder: '1200',
   },
   {
     path: 'budgets.globalMemoryTokens',
@@ -107,7 +111,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     tooltip: 'Token budget for the memory a turn start injects in one development cycle '
       + '(pinned global files, recall package, guidance line); over budget it recommends '
       + 'compaction and never suppresses; a new root session starts a fresh cycle and a host restart clears the counter',
-    placeholder: '2860',
   },
   {
     path: 'budgets.recallSpendTokens',
@@ -115,7 +118,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Recall spend tokens',
     kind: 'number',
     tooltip: 'Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters',
-    placeholder: '40000',
   },
   {
     path: 'budgets.readSections',
@@ -123,7 +125,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Read sections',
     kind: 'number',
     tooltip: 'Most sections a Read-tool recall may inject',
-    placeholder: '2',
   },
   {
     path: 'budgets.readSectionTokens',
@@ -131,7 +132,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Read section tokens',
     kind: 'number',
     tooltip: 'Token budget each injected Read-tool section may spend',
-    placeholder: '350',
   },
   {
     path: 'budgets.thinkShotsPerTurn',
@@ -139,7 +139,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Think shots per turn',
     kind: 'number',
     tooltip: 'Most keyword-extraction shots one turn may spend',
-    placeholder: '3',
   },
   {
     path: 'model.id',
@@ -147,7 +146,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Model id',
     kind: 'text',
     tooltip: 'ONNX model id used to embed every note',
-    placeholder: 'Xenova/multilingual-e5-small',
     hint: 'Changing the model re-embeds every note.',
   },
   {
@@ -156,7 +154,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Model cache dir',
     kind: 'text',
     tooltip: 'Directory transformers.js reads and downloads the model in',
-    placeholder: '~/.dsh/obsidian-mem-db/models',
     hint: 'The model is downloaded here on first use.',
   },
   {
@@ -165,7 +162,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Database path',
     kind: 'text',
     tooltip: 'Milvus-Lite data directory; the running server picks it up on the next host restart',
-    placeholder: '~/.dsh/obsidian-mem-db',
   },
   {
     path: 'llm.enabled',
@@ -207,7 +203,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Request timeout ms',
     kind: 'number',
     tooltip: 'Wall clock budget one keyword-extraction chat request gets before it is aborted',
-    placeholder: '45000',
     gatedBy: 'llm.enabled',
   },
   {
@@ -223,7 +218,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Churn threshold percent',
     kind: 'number',
     tooltip: 'The figure the dream Step 4 prompt passes to the dream agent as stressor guidance; nothing flags notes at this bar, the audit reports raw churn shares',
-    placeholder: '50',
   },
   {
     path: 'git.churnWindowCommits',
@@ -231,7 +225,6 @@ export const CONFIG_FIELDS: readonly ConfigFieldSpec[] = [
     label: 'Churn window commits',
     kind: 'number',
     tooltip: 'How many of the most recent commits the churn share is measured over, in the audit churn rows and the dream Step 4 prompt alike',
-    placeholder: '40',
   },
 ]
 
@@ -270,6 +263,22 @@ function pickFieldPath(source: unknown, path: string): unknown {
 function formatFieldSeed(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'on' : 'off'
   return String(value ?? '')
+}
+
+// FieldPlaceholder resolves one row's placeholder: the spec's own example
+// copy when it carries one (an empty-default knob), else the shipped default
+// read off the GET payload's defaults slice (TASK-015), so the digits live
+// host-side only. Segmented controls take no placeholder, and a '' leaf (an
+// empty shipped default) is not placeholder material.
+function fieldPlaceholder(
+  spec: ConfigFieldSpec,
+  defaults: CardEditableConfig | null,
+): string | undefined {
+  if (spec.placeholder !== undefined) return spec.placeholder
+  if (defaults === null || spec.kind === 'dim' || spec.kind === 'toggle') return undefined
+  const value = pickFieldPath(defaults, spec.path)
+  if (typeof value === 'number') return String(value)
+  return typeof value === 'string' && value !== '' ? value : undefined
 }
 
 function seedDrafts(settings: CardEditableConfig): Record<string, string> {
@@ -366,6 +375,9 @@ function fieldDrafts(
 
 export function ConfigurationSection(): ReactNode {
   const [view, setView] = react.useState<CardSettingsPayload | null>(null)
+  // The shipped defaults ride only the GET answer (TASK-015); a POST/DELETE
+  // re-seed keeps them, since shipped defaults never move with an override.
+  const [defaults, setDefaults] = react.useState<CardEditableConfig | null>(null)
   const [drafts, setDrafts] = react.useState<Record<string, string> | null>(null)
   const [loadError, setLoadError] = react.useState<string | null>(null)
   const [error, setError] = react.useState<string | null>(null)
@@ -379,6 +391,7 @@ export function ConfigurationSection(): ReactNode {
       (payload) => {
         if (!cancelled) {
           setView(payload)
+          setDefaults(payload.defaults)
           setDrafts(seedDrafts(payload.settings))
           setLoadError(null)
         }
@@ -472,7 +485,7 @@ export function ConfigurationSection(): ReactNode {
       : renderInput({
         value: draft,
         type: spec.kind === 'number' ? 'number' : 'text',
-        placeholder: spec.placeholder,
+        placeholder: fieldPlaceholder(spec, defaults),
         title: spec.tooltip,
         disabled,
         onChange: (text) => setField(spec.path, text),

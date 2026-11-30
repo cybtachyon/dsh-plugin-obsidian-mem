@@ -1573,19 +1573,11 @@ export class ObsidianMemService extends Service {
             // SDK `MilvusClient` cast to the IndexWriter slice; see the search()
             // casts for why the structural cast is needed.
             writer: this.client,
-            // apiKeyEnv passes through even as '': the refiner reads '' as
-            // "inert" and an omitted name as "no auth, fire anyway".
-            ...(this.config.llm.enabled
-                ? {
-                    llm: {
-                        enabled: true,
-                        baseUrl: this.config.llm.baseUrl,
-                        model: this.config.llm.model,
-                        apiKeyEnv: this.config.llm.apiKeyEnv,
-                        timeoutMs: this.config.llm.timeoutMs,
-                    },
-                }
-                : {}),
+            // The whole resolved `llm` group is the refiner's config, so a new llm
+            // leaf reaches the pass without a stop here. apiKeyEnv rides even as
+            // '': the refiner reads '' as "inert" and an omitted name as "no auth,
+            // fire anyway".
+            ...(this.config.llm.enabled ? { llm: { ...this.config.llm } } : {}),
             log: (message) => { this.log.debug(`[indexer] ${message}`); },
         };
         if (this.indexerFactory !== null) {

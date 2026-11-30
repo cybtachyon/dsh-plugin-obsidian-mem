@@ -117,10 +117,37 @@ export interface DreamAgentPresetsGateway {
   mount(agentCtx: DreamAgentPromptScope, id: string): Promise<unknown>
 }
 
+/**
+ * DreamLaunchUserMessage is the local structural mirror of the launch
+ * payload the host `Agent.followup` takes and persists verbatim as the
+ * session's durable `user/message` record: the `@deepseek-ai/dsh-agent`
+ * runtime-types declares `followup(message: UserMessage)`, and the
+ * `@deepseek-ai/dsh-llm` `UserMessage`/`MessageBase` carries exactly `id`
+ * + `role` + `content` + a producer-declared `source`. The `source`
+ * declares the plugin notice form the recall injections already send
+ * (packages/events/src/host.ts `InjectedMessageSource`;
+ * PLAN-dream-transcript-fix decision 2 renders the dream launch as a
+ * plugin notice). Identity is mandatory, not decoration: the cold-load
+ * validator throws "lacks an identified message" for a `user/message`
+ * event without a non-empty `id` and `role`, and that one record fails
+ * validation for the WHOLE stored session (the 13 corrupt shipped
+ * dream transcripts all died on the unidentified launch prompt).
+ */
+export interface DreamLaunchUserMessage {
+  readonly id: string
+  readonly role: 'user'
+  readonly content: readonly { readonly type: 'text'; readonly text: string }[]
+  readonly source: {
+    readonly kind: 'plugin:obsidian-mem'
+    readonly form: 'notice'
+    readonly summary: string
+  }
+}
+
 /** The host agent handle `agents.create` resolves; a live object mirror. */
 export interface DreamAgentHandle {
   agent: {
-    followup(message: unknown): unknown
+    followup(message: DreamLaunchUserMessage): unknown
     whenIdle(): Promise<void>
     /**
      * Structural slice of the live agent's `readonly session: Session`

@@ -504,6 +504,11 @@ const NO_AGENT_MODEL_ROUTE = 'no provider/model can be resolved for the dream ag
 // full 40-char hash adds nothing a `git log` at the vault cannot print.
 const SUMMARY_HASH_ABBREV = 7
 
+// The harness bound on one notice summary. packages/events states the same
+// bound for its own recall injections; the packages share no source
+// dependency, so this package declares its own copy.
+const DREAM_NOTICE_SUMMARY_MAX_CHARS = 120
+
 /**
  * GitSummaryFold renders the ok-path summary's `; git:` clause
  * (PLAN-git-versioning TASK-006): one `<vault>=<abbrev>` pair per outcome,
@@ -1156,7 +1161,21 @@ export class DreamOrchestrator {
         setup: this.dreamLaunchSetup(presetReady),
       })
       try {
-        handle.agent.followup({ content: [{ type: 'text', text: launchText }], source: { kind: 'user' } })
+        // Identity (id + role) rides the payload because the host persists
+        // the followup verbatim as the durable user/message record and the
+        // cold load validates it (PLAN-dream-transcript-fix); the notice
+        // source labels the launch as a plugin notice in the GUI.
+        const noticeSummary = `dream ${id}: ${String(plan.candidates.length)} candidates, ${String(plan.stats.notes)} notes`
+        handle.agent.followup({
+          id: randomUUID(),
+          role: 'user',
+          content: [{ type: 'text', text: launchText }],
+          source: {
+            kind: 'plugin:obsidian-mem',
+            form: 'notice',
+            summary: noticeSummary.slice(0, DREAM_NOTICE_SUMMARY_MAX_CHARS),
+          },
+        })
         await handle.agent.whenIdle()
         // Inside the try, before the seed/stamp/post-pass: a failed turn
         // throws through the existing catch so nothing is recorded as

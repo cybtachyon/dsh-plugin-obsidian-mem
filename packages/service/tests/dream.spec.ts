@@ -599,8 +599,11 @@ describe('run: single flight and the launch sequence', () => {
     expect(handle.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/i)
     expect(recorder.created).toEqual([createdEntry({ sessionId: `dream-${handle.id}`, provider: 'acme', model: 'm-1', cwd: DB })])
     expect(recorder.calls).toEqual(['create', 'followup', 'whenIdle', 'dispose'])
-    const message = recorder.followups[0] as { content: Array<{ type: string; text: string }>; source: { kind: string } }
-    expect(message.source).toEqual({ kind: 'user' })
+    const message = recorder.followups[0] as { content: Array<{ type: string; text: string }>; source: { kind: string, form: string } }
+    // Full identity pin (id, role, bounded summary) lands in
+    // PLAN-dream-transcript-fix TASK-003; this keeps the source-form change
+    // covered meanwhile.
+    expect(message.source).toMatchObject({ kind: 'plugin:obsidian-mem', form: 'notice' })
     expect(message.content[0]?.text).toContain('# Work plan for Step 1 of this run')
     expect(message.content[0]?.text).toContain('dreaming protocol')
 

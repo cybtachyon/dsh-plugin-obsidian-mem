@@ -230,7 +230,7 @@ export type CardEditablePartial = {
  * (client configuration.spec.ts) instead of drifting as a second literal. */
 export declare const DEFAULT_BUDGETS: {
     readonly turnStartRecallTokens: 1200;
-    readonly globalMemoryTokens: 1500;
+    readonly globalMemoryTokens: 41100;
     readonly readSections: 2;
     readonly readSectionTokens: 350;
     readonly searchTopK: 6;

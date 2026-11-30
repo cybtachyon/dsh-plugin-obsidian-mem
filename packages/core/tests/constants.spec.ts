@@ -210,7 +210,7 @@ describe('budget defaults', () => {
     expect(RECALL_TURN_START_TOKENS).toBe(1200)
     expect(RECALL_READ_SECTION_TOKENS).toBe(350)
     expect(RECALL_READ_MAX_SECTIONS).toBe(2)
-    expect(GLOBAL_MEMORY_TOKENS).toBe(1500)
+    expect(GLOBAL_MEMORY_TOKENS).toBe(41_100)
     expect(SEARCH_DEFAULT_TOP_K).toBe(6)
     expect(SEARCH_MAX_RESULTS).toBe(20)
     expect(CHUNK_MAX_TOKENS).toBe(500)

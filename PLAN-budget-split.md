@@ -49,6 +49,10 @@ each commit. Additional rules specific to this plan:
   literal in `packages/client/src/sections/configuration.tsx` (pinned in
   `configuration.spec.ts` against `DEFAULT_BUDGETS`) and re-emits
   `dsh/client.js` (precedent: 51a1fd0, ae51d07).
+- Any `CARD_SETTINGS_KEYS` addition force-lands a `CONFIG_FIELDS` row in
+  `packages/client/src/sections/configuration.tsx` (paths pinned equal to
+  the whitelist), the ui `testkit.ts` status/cardSettings fakes, and the
+  `dsh/client.js` emit (precedent: 1127d7b).
 - Sibling sessions may share this checkout and git index. Stage with explicit
   paths, commit with `git commit -- <explicit paths>`, and verify
   `git status --porcelain` shows only this task's paths staged before

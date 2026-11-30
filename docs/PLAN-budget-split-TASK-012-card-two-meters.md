@@ -13,7 +13,9 @@ Two card rows and two live meters; both readable without an audit pass.
 
 ## Change spec
 
-1. `configuration.tsx` field table:
+1. `configuration.tsx` field table (the `budgets.recallSpendTokens` row and
+   its placeholder pin landed in TASK-003, 1127d7b; relabel its tooltip if
+   it drifts from the final wording below):
    - Keep the `budgets.globalMemoryTokens` row; relabel to the turn-start
      budget; tooltip: the memory a turn start injects in one development
      cycle (pinned global files, recall package, guidance line); over budget

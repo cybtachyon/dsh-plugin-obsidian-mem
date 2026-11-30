@@ -122,7 +122,7 @@ computed from every completed cycle including the starved ones,
 ### Phase 3 — Review and gates
 
  - [x] [TASK-007-refactor-risk-review](docs/PLAN-recall-budget-TASK-007-refactor-risk-review.md)
- - [ ] [TASK-008-full-gate-sweep](docs/PLAN-recall-budget-TASK-008-full-gate-sweep.md)
+ - [x] [TASK-008-full-gate-sweep](docs/PLAN-recall-budget-TASK-008-full-gate-sweep.md)
 
 ### Phase 4 — Design-intent review
 

@@ -25,8 +25,10 @@ import {
  * Turn-start recall specs (TASK-041): waterfall discipline (the handler
  * always answers the next decision, including error paths), once-per-
  * session firing with a single manifest scan, the wrapped/defanged
- * injection order (notice, recall bodies, guidance), budget trimming, the
- * once-per-session source filter, and the TASK-045 token accounting.
+ * injection order (notice, recall bodies, guidance), the Budget A
+ * trim-to-fit gate (PLAN-budget-split TASK-007; Budget B never suppresses),
+ * the once-per-session source filter, and the split token accounting
+ * (channel to both counters, provision notice to Budget A only).
  */
 
 const DEFAULT_NOTICE = 'Obsidian Mem: using the default memory vault at /home/test/.dsh/obsidian-mem'
@@ -58,6 +60,8 @@ interface HarnessOptions {
   searchError?: Error
   turnStartRecallTokens?: number
   globalMemoryTokens?: number
+  /** Budget A's spend cap, the TASK-007 gate knob. */
+  recallSpendTokens?: number
   /** null answers no provisioning notice on the first ensure call. */
   notice?: string | null
   /** The shared vaults' global memory files the seam answers (TASK-014). */
@@ -82,6 +86,9 @@ function turnStartHarness(options: HarnessOptions = {}) {
       ...(options.globalMemoryTokens === undefined
         ? {}
         : { globalMemoryTokens: options.globalMemoryTokens }),
+      ...(options.recallSpendTokens === undefined
+        ? {}
+        : { recallSpendTokens: options.recallSpendTokens }),
     },
   })
   const ctx = fakeEventsCtx(memory)
@@ -390,93 +397,169 @@ describe('guidanceLine', () => {
   })
 })
 
-// TASK-045 + TASK-002 (PLAN-budget-reminder Q-SUPPRESSION: suppression kept):
-// while the summed recall injections (registry.totalRecallTokensUsed, the
-// same number the service echoes through globalMemoryIndex) sit past
-// budgets.globalMemoryTokens, turn-start recall is fully suppressed: no
-// recall, no pinned global file, no guidance, and no budget notice either
-// (the over-budget remedy rides the audit, card, and dream surfaces since
-// TASK-010 removed the turn-end steer). The flip is strictly-over: usage
-// exactly at the cap still gets fresh recall.
-describe('global memory budget switch', () => {
-  it('injects nothing but the absence of a budget notice when over budget', async () => {
-    const { agent, memory, preStep, registry, scans } = turnStartHarness({
+// PLAN-budget-split TASK-007 (acceptance checks 1 and 2): Budget A
+// (`budgets.recallSpendTokens`) gates this flow with trim-to-fit. The
+// headroom (knob minus `registry.totalRecallTokensUsed`) is spent by the
+// pinned character-slice clamp, then the whole-block search trim, then the
+// guidance line, which is dropped first and never at the cost of memory
+// (Q-TRIM). No fixture silences the channel: a spent headroom trims to
+// zero while the flow still runs its fetches. Budget B
+// (`budgets.globalMemoryTokens`) appears nowhere in the gate; fixtures
+// leave it at the shipped default unless one pins it deliberately over.
+describe('Budget A trim-to-fit gate', () => {
+  it('raising recallSpendTokens visibly changes the injected volume (acceptance check 1)', async () => {
+    // The only difference between the two runs is the Budget A knob: the
+    // small cap fits one recall block, the generous one fits both plus
+    // the guidance line.
+    const low = turnStartHarness({
       searchResults: [factA, factB],
-      globalMemoryTokens: 100,
+      recallSpendTokens: 60,
       notice: null,
     })
-    // A prior session already spent the global budget.
-    registry.addRecallTokens('agent-0', 101)
+    low.registry.addRecallTokens('agent-0', 30)
+    await low.preStep(1, 1)
+    await settled()
+    const high = turnStartHarness({
+      searchResults: [factA, factB],
+      recallSpendTokens: 6_000,
+      notice: null,
+    })
+    high.registry.addRecallTokens('agent-0', 30)
+    await high.preStep(1, 1)
+    await settled()
+    const lowTexts = low.agent.injected.map((message) => message.content[0]!.text)
+    const highTexts = high.agent.injected.map((message) => message.content[0]!.text)
+    expect(lowTexts).toHaveLength(1)
+    expect(highTexts).toHaveLength(3)
+    expect(lowTexts.join('').length).toBeLessThan(highTexts.join('').length)
+    expect(highTexts[2]).toContain('memory_search')
+  })
+
+  it('trims the search page to the headroom: what fits lands, the rest is dropped whole', async () => {
+    // Headroom 30 fits factA (24 tokens); factB (21) and the guidance
+    // line are dropped whole, never half.
+    const { agent, memory, registry, preStep } = turnStartHarness({
+      searchResults: [factA, factB],
+      recallSpendTokens: 60,
+      notice: null,
+    })
+    registry.addRecallTokens('agent-0', 30)
     await preStep(1, 1)
     await settled()
-    expect(memory.searchRequests).toHaveLength(0)
-    expect(scans).toHaveLength(0) // the manifest scan never runs either
-    // The compaction pointer is gone (TASK-002): an over-budget flow with
-    // no pending provision notice injects nothing at all, so the old
-    // pointer snapshot is replaced by the absence of any budget wording.
+    const recalled = recalledBlocks(agent)
+    expect(recalled).toHaveLength(1)
+    expect(recalled[0]).toContain('deploy.md')
+    // The channel still ran: the search happened, the trim is what dropped.
+    expect(memory.searchRequests).toHaveLength(1)
     const texts = agent.injected.map((message) => message.content[0]!.text)
-    expect(texts).toHaveLength(0)
-    expect(texts.filter((text) => text.includes('budget'))).toHaveLength(0)
-    expect(recalledBlocks(agent)).toHaveLength(0)
-    // The suppressed flow injects nothing, so it accounts nothing: the
-    // total is still exactly what the prior session spent.
-    expect(registry.totalRecallTokensUsed()).toBe(101)
+    expect(texts.filter((text) => text.includes('memory_search'))).toHaveLength(0)
+    // The landed subtotal is charged whole to both counters.
+    expect(registry.turnStartTokensUsedTotal()).toBe(24)
+    expect(registry.recallTokensUsed('agent-1')).toBe(24)
   })
 
-  it('flips exactly at the cap: usage == budget still gets fresh recall', async () => {
-    const at = turnStartHarness({ searchResults: [factA], globalMemoryTokens: 100, notice: null })
-    at.registry.addRecallTokens('agent-0', 100)
-    await at.preStep(1, 1)
+  it('drops the guidance line before memory when the headroom no longer covers it (Q-TRIM)', async () => {
+    // Headroom 60 fits the full search page (45 tokens); the guidance
+    // line (over 25) is the piece that goes.
+    const { agent, registry, preStep } = turnStartHarness({
+      searchResults: [factA, factB],
+      recallSpendTokens: 100,
+      notice: null,
+    })
+    registry.addRecallTokens('agent-0', 40)
+    await preStep(1, 1)
     await settled()
-    expect(recalledBlocks(at.agent)).toHaveLength(1)
-
-    const over = turnStartHarness({ searchResults: [factA], globalMemoryTokens: 100, notice: null })
-    over.registry.addRecallTokens('agent-0', 101)
-    await over.preStep(1, 1)
-    await settled()
-    expect(recalledBlocks(over.agent)).toHaveLength(0)
-    // cap + 1 flips the whole flow to suppression: zero injections.
-    expect(over.agent.injected).toHaveLength(0)
+    expect(recalledBlocks(agent)).toHaveLength(2)
+    const texts = agent.injected.map((message) => message.content[0]!.text)
+    expect(texts.filter((text) => text.includes('memory_search'))).toHaveLength(0)
   })
 
-  it('the one-time notice is still delivered while over budget, alone', async () => {
+  it('a spent Budget A still runs every fetch and injects no memory', async () => {
+    const { agent, memory, preStep, registry, scans } = turnStartHarness({
+      searchResults: [factA],
+      globalSources: [globalAnchor],
+      recallSpendTokens: 100,
+      notice: null,
+    })
+    // Usage exactly at the cap leaves zero headroom; one past it stays
+    // zero. Either way the flow runs to its charging step untrimmed by
+    // any suppression switch: only trim-to-fit lands nothing here.
+    registry.addRecallTokens('agent-0', 100)
+    await preStep(1, 1)
+    await settled()
+    expect(memory.globalMemorySourcesCalls).toBe(1)
+    expect(memory.searchRequests).toHaveLength(1)
+    expect(scans.length).toBeGreaterThan(0)
+    expect(agent.injected).toHaveLength(0)
+    // Nothing landed, so nothing was charged: the total is the prior spend.
+    expect(registry.totalRecallTokensUsed()).toBe(100)
+    expect(registry.turnStartTokensUsedTotal()).toBe(0)
+  })
+
+  it('the one-time notice is still delivered while Budget A is spent, alone', async () => {
     const { agent, preStep, registry } = turnStartHarness({
       searchResults: [factA],
-      globalMemoryTokens: 10,
+      recallSpendTokens: 10,
     })
     registry.addRecallTokens('agent-0', 11)
     await preStep(1, 1)
     await settled()
     const texts = agent.injected.map((message) => message.content[0]!.text)
-    // TASK-046 carry-over: the budget skip must not swallow the pending
+    // TASK-046 carry-over: the trim must not swallow the pending
     // provision notice; it is the only injection the flow makes.
     expect(texts).toEqual([DEFAULT_NOTICE])
-    expect(texts.filter((text) => text.includes('budget'))).toHaveLength(0)
-    // The delivered notice's tokens still reach the global accounting.
-    expect(registry.totalRecallTokensUsed()).toBeGreaterThan(11)
+    // The notice is not channel memory: it charges Budget A only.
+    const noticeTokens = Math.ceil(DEFAULT_NOTICE.length / 4)
+    expect(registry.recallTokensUsed('agent-1')).toBe(noticeTokens)
+    expect(registry.turnStartTokensUsedTotal()).toBe(0)
+    expect(registry.totalRecallTokensUsed()).toBe(11 + noticeTokens)
   })
 
-  it('an over-budget session fetches no recall and injects nothing', async () => {
-    const { agent, memory, preStep, registry } = turnStartHarness({
+  it('Budget B far over never removes memory (acceptance check 2)', async () => {
+    const { agent, registry, preStep } = turnStartHarness({
       searchResults: [factA],
       globalSources: [globalAnchor],
-      globalMemoryTokens: 100,
+      globalMemoryTokens: 10,
       notice: null,
     })
-    registry.addRecallTokens('agent-0', 101)
+    // A prior session of this cycle already ran the B meter 500 tokens
+    // past its 10-token knob; Budget A (40,000) keeps ample headroom.
+    registry.addTurnStartTokens('agent-0', 500)
+    await preStep(1, 1, ['Do we have a deploy note?'])
+    await settled()
+    // The full package still injects: pinned file, search recall, guidance.
+    const recalled = recalledBlocks(agent)
+    expect(recalled).toHaveLength(2)
+    expect(recalled[0]).toContain('/home/test/vault/GLOBAL.md')
+    expect(recalled[1]).toContain('deploy.md')
+    const texts = agent.injected.map((message) => message.content[0]!.text)
+    expect(texts[2]).toContain('memory_search')
+    // The B meter kept rising anyway: it reports, it never subtracts.
+    expect(registry.turnStartTokensUsedTotal()).toBeGreaterThan(10)
+  })
+
+  it('charges the channel to both counters and the notice to Budget A only', async () => {
+    const { agent, registry, preStep } = turnStartHarness({
+      searchResults: [factA],
+      globalSources: [globalAnchor],
+    })
     await preStep(1, 1)
     await settled()
-    // The suppression gate returns before the pinned global files are
-    // fetched and before the search recall.
-    expect(memory.globalMemorySourcesCalls).toBe(0)
-    expect(memory.searchRequests).toHaveLength(0)
-    expect(agent.injected).toHaveLength(0)
+    const texts = agent.injected.map((message) => message.content[0]!.text)
+    const injectedTokens = texts.reduce((total, text) => total + Math.ceil(text.length / 4), 0)
+    const noticeTokens = Math.ceil(DEFAULT_NOTICE.length / 4)
+    // Budget A carries everything this flow injected, notice included.
+    expect(registry.recallTokensUsed('agent-1')).toBe(injectedTokens)
+    expect(registry.totalRecallTokensUsed()).toBe(injectedTokens)
+    // Budget B carries only the channel subtotal: pinned + recall + guidance.
+    expect(registry.turnStartTokensUsedTotal()).toBe(injectedTokens - noticeTokens)
   })
 })
 
 // TASK-014: each shared vault's globalFile is pinned into the session after
-// the budget gate and before the search recall, capped at the remaining
-// global budget and marked injected so the session's search recall skips it.
+// the provision notice and before the search recall, clamped to the flow's
+// Budget A headroom and marked injected so the session's search recall
+// skips it.
 const globalAnchor: GlobalMemorySource = {
   vaultPath: '/home/test/vault',
   path: '/home/test/vault/GLOBAL.md',
@@ -532,16 +615,16 @@ describe('pinned global memory injection', () => {
     expect(registry.shouldInject('agent-2', key)).toBe(true)
   })
 
-  it('clamps a global file to the remaining global budget', async () => {
+  it('clamps a global file to the remaining Budget A headroom', async () => {
     const wide = { ...globalAnchor, content: 'X'.repeat(200) }
     const { agent, registry, preStep } = turnStartHarness({
       searchResults: [],
       globalSources: [wide],
-      globalMemoryTokens: 50,
+      recallSpendTokens: 50,
       notice: null,
     })
-    // 40 of the 50-token global budget is already used: 10 tokens * 4 chars
-    // cut the 200-character file.
+    // 40 of the 50-token Budget A headroom is already used: 10 tokens *
+    // 4 chars cut the 200-character file.
     registry.addRecallTokens('agent-0', 40)
     await preStep(1, 1)
     await settled()
@@ -551,22 +634,24 @@ describe('pinned global memory injection', () => {
     expect(body).toBe('X'.repeat(40))
   })
 
-  it('skips pinned files when the global budget has nothing left, keeping search recall', async () => {
+  it('injects no pinned file and no search recall when the headroom is spent', async () => {
     const { agent, memory, preStep, registry } = turnStartHarness({
       searchResults: [factA],
       globalSources: [globalAnchor],
-      globalMemoryTokens: 100,
+      recallSpendTokens: 100,
       notice: null,
     })
-    // Usage exactly at the cap still gets fresh search recall (the strictly-
-    // over gate), but the remaining budget is zero and the pin is skipped.
+    // Usage exactly at the cap leaves zero headroom: the pin is skipped,
+    // and the search page trims to nothing (the TASK-045 strictly-over
+    // flip that once kept search recall alive here is gone; trim-to-fit
+    // leaves nothing to keep).
     registry.addRecallTokens('agent-0', 100)
     await preStep(1, 1)
     await settled()
-    const recalled = recalledBlocks(agent)
-    expect(recalled).toHaveLength(1)
-    expect(recalled[0]).toContain('deploy.md')
+    expect(recalledBlocks(agent)).toHaveLength(0)
+    // Both fetches still ran: the gate trims, it never switches off.
     expect(memory.globalMemorySourcesCalls).toBe(1)
+    expect(memory.searchRequests).toHaveLength(1)
   })
 
   it('accounts the pinned injections into the session and global usage', async () => {

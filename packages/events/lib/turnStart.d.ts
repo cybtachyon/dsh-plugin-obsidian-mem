@@ -11,20 +11,23 @@
  * cold-starting index would stall the loop).
  *
  * The flow: ensureMemoryAccess (the one-time default-vault notice is
- * injected first), TASK-045's budget switch (an over-budget session is
- * suppressed: nothing below runs and the flow returns early; the
- * over-budget remedy lives in the audit, card, and dream surfaces),
+ * injected first), the Budget A headroom (PLAN-budget-split TASK-007:
+ * `budgets.recallSpendTokens` minus `registry.totalRecallTokensUsed`),
  * TASK-014's pinned injection of each shared vault's global memory file
- * within the remaining global budget, one workspace manifest scan at the
- * agent's session cwd, search over the first user text alone (the
+ * clamped to that headroom, one workspace manifest scan at the agent's
+ * session cwd, search over the first user text alone (the
  * manifest text feeds only the guidance line; the TASK-015 A/B measured
- * its contamination of both search routes), budget trimming to
- * `budgets.turnStartRecallTokens`, the
- * once-per-session source filter, `core.wrapRecalled` envelopes (defang
- * included), the memory_search guidance line naming the discovered
- * extensions/languages/frameworks, the token accounting TASK-045 consumes,
- * and the once-per-session mark that keeps a pinned global file out of the
- * search recall below.
+ * its contamination of both search routes), whole-block fit trim against
+ * `budgets.turnStartRecallTokens` and the headroom the pinned step left,
+ * the once-per-session source filter, `core.wrapRecalled` envelopes (defang
+ * included), the memory_search guidance line (dropped whole before any
+ * memory when it no longer fits the headroom), the split token charging
+ * (the channel subtotal through `addTurnStartTokens`, the provision notice
+ * through `addRecallTokens`), and the once-per-session mark that keeps a
+ * pinned global file out of the search recall below. Budget B
+ * (`budgets.globalMemoryTokens`) appears nowhere here: firing it never
+ * removes memory, it only raises the compaction recommendation on the
+ * audit, card, and dream surfaces.
  * @module dsh-plugin-obsidian-mem/events/turnStart
  */
 import type { ManifestFs, WorkspaceManifest } from '../../core/lib/index.js';

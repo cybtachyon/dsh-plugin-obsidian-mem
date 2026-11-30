@@ -11,24 +11,27 @@
  * cold-starting index would stall the loop).
  *
  * The flow: ensureMemoryAccess (the one-time default-vault notice is
- * injected first), TASK-045's budget switch (an over-budget session is
- * suppressed: nothing below runs and the flow returns early; the
- * over-budget remedy lives in the audit, card, and dream surfaces),
+ * injected first), the Budget A headroom (PLAN-budget-split TASK-007:
+ * `budgets.recallSpendTokens` minus `registry.totalRecallTokensUsed`),
  * TASK-014's pinned injection of each shared vault's global memory file
- * within the remaining global budget, one workspace manifest scan at the
- * agent's session cwd, search over the first user text alone (the
+ * clamped to that headroom, one workspace manifest scan at the agent's
+ * session cwd, search over the first user text alone (the
  * manifest text feeds only the guidance line; the TASK-015 A/B measured
- * its contamination of both search routes), budget trimming to
- * `budgets.turnStartRecallTokens`, the
- * once-per-session source filter, `core.wrapRecalled` envelopes (defang
- * included), the memory_search guidance line naming the discovered
- * extensions/languages/frameworks, the token accounting TASK-045 consumes,
- * and the once-per-session mark that keeps a pinned global file out of the
- * search recall below.
+ * its contamination of both search routes), whole-block fit trim against
+ * `budgets.turnStartRecallTokens` and the headroom the pinned step left,
+ * the once-per-session source filter, `core.wrapRecalled` envelopes (defang
+ * included), the memory_search guidance line (dropped whole before any
+ * memory when it no longer fits the headroom), the split token charging
+ * (the channel subtotal through `addTurnStartTokens`, the provision notice
+ * through `addRecallTokens`), and the once-per-session mark that keeps a
+ * pinned global file out of the search recall below. Budget B
+ * (`budgets.globalMemoryTokens`) appears nowhere here: firing it never
+ * removes memory, it only raises the compaction recommendation on the
+ * audit, card, and dream surfaces.
  * @module dsh-plugin-obsidian-mem/events/turnStart
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { approxCharsForTokens, approxTokens, isOverGlobalBudget, scanManifest, wrapRecalled } from '../../core/lib/index.js';
+import { approxCharsForTokens, approxTokens, scanManifest, wrapRecalled } from '../../core/lib/index.js';
 import { describeError } from '../../service/lib/errors.js';
 import { firstUserText } from './host.js';
 import { sourceKeyFor } from './sessions.js';
@@ -102,59 +105,69 @@ function claimTurnStart(deps, payload) {
 async function runTurnStartRecall(deps, sessionId, messages) {
     const { memory, registry } = deps;
     const newId = messageIdFactory(deps);
-    let injectedTokens = 0;
     // Step 0: lazy provisioning; the trigger call answers the one-time
     // default-vault notice, which reads first, exactly once. The notice sits
     // in the registry's pending slot until a flow injects it (TASK-046
     // carry-over: a skip here must not swallow it).
     retainProvisionNotice(registry, await memory.ensureMemoryAccess());
-    injectedTokens += deliverProvisionNotice(deps.agent, newId, registry);
-    // TASK-045: the global memory budget. While the summed recall injections
-    // since the last successful dream or host restart sit past
-    // `budgets.globalMemoryTokens`, fresh recall is suppressed; no reminder
-    // steers here (TASK-010 removed the turn-end steer), and the audit's
-    // budget.over line still names the remedy with the same numbers.
-    const budgetTokens = memory.config.budgets.globalMemoryTokens;
-    if (isOverGlobalBudget(registry.totalRecallTokensUsed(), budgetTokens)) {
-        registry.addRecallTokens(sessionId, injectedTokens);
-        return;
-    }
+    const noticeTokens = deliverProvisionNotice(deps.agent, newId, registry);
+    // Budget A headroom (PLAN-budget-split TASK-007): what this flow may
+    // still inject, shared by the pinned, search, and guidance steps. There
+    // is no over-budget early return any more (the TASK-045 gate this
+    // replaces): every step trims to what still fits and the flow always
+    // runs to its charging step, so the over-limit consequence is a smaller
+    // package, never a switched-off channel. The notice's own tokens are not
+    // in the sum yet (this flow charges at the end), so they do not eat into
+    // the headroom, as before the split.
+    const spendHeadroom = memory.config.budgets.recallSpendTokens - registry.totalRecallTokensUsed();
     // TASK-014: pinned session-start injection of each shared vault's global
-    // memory file, inside the remaining global budget.
-    injectedTokens += injectPinnedGlobalMemory(deps, sessionId, newId, budgetTokens);
+    // memory file, clamped to the Budget A headroom (its existing
+    // character-slice cap, unchanged per Q-TRIM).
+    const pinnedTokens = injectPinnedGlobalMemory(deps, sessionId, newId, spendHeadroom);
+    let channelTokens = pinnedTokens;
     // Step 1: one manifest scan for the session, at the agent's workspace.
     const cwd = sessionWorkspaceCwd(deps.agent);
     const manifest = cwd === null
         ? null
         : scanManifestSafe(cwd, deps.manifestFs ?? nodeManifestFs, deps.logger);
-    // Steps 2-3: search the first user text alone, budget-fit trim. The
-    // manifest text stays out of the query: the TASK-015 A/B
+    // Steps 2-3: search the first user text alone, budget-fit trim against
+    // the turn-start recall budget and the headroom the pinned step left.
+    // The manifest text stays out of the query: the TASK-015 A/B
     // (docs/PLAN-milvus-tuning-TASK-015-manifest-text-ab.md) measured its
     // token soup pulling generic-process notes into the dual-route band
     // and displacing in-domain rows (P@6 0.417 vs 0.267). The manifest
     // still feeds the guidance line below, unchanged.
-    const kept = await budgetedRecallSources(deps, sessionId, firstUserText(messages));
+    const kept = await budgetedRecallSources(deps, sessionId, firstUserText(messages), Math.min(memory.config.budgets.turnStartRecallTokens, spendHeadroom - pinnedTokens));
     // Recall bodies first, so the guidance line reads last.
     for (const item of kept) {
-        injectedTokens += injectNotice(deps.agent, newId(), 'obsidian-mem: turn-start recall', [item.block]);
+        channelTokens += injectNotice(deps.agent, newId(), 'obsidian-mem: turn-start recall', [item.block]);
         markSourceInjected(registry, sessionId, item);
     }
     if (manifest !== null) {
         const guidance = guidanceLine(manifest);
-        if (guidance !== '') {
-            injectedTokens += injectNotice(deps.agent, newId(), 'obsidian-mem: memory_search guidance', [guidance]);
+        // Q-TRIM: the guidance line is the first thing dropped when the
+        // headroom runs out; it is never taken at the cost of memory.
+        if (guidance !== '' && approxTokens(guidance) <= spendHeadroom - channelTokens) {
+            channelTokens += injectNotice(deps.agent, newId(), 'obsidian-mem: memory_search guidance', [guidance]);
         }
     }
-    // TASK-045's global budget counts every token this flow injected.
-    registry.addRecallTokens(sessionId, injectedTokens);
+    // The turn-start channel (pinned + recall + guidance) charges both
+    // meters through one call; the provision notice is not memory, so it
+    // charges Budget A only. When nothing fits these same calls charge
+    // exactly what landed, which is then nothing.
+    registry.addTurnStartTokens(sessionId, channelTokens);
+    if (noticeTokens > 0) {
+        registry.addRecallTokens(sessionId, noticeTokens);
+    }
 }
 // BudgetedRecallSources answers the search-recall blocks to inject:
 // search the query at the turn-start searchTopK, drop sources this
-// session already injected, then keep blocks while they fit the
-// turnStartRecallTokens budget. A failed search is logged and answers
-// empty; an empty query (a session opening on non-text) searches
-// nothing.
-async function budgetedRecallSources(deps, sessionId, query) {
+// session already injected, then keep the top-ranked prefix while whole
+// blocks fit the `fitTokens` budget the caller computed (Q-TRIM: a block
+// that does not fit is dropped whole, never half). A failed search is
+// logged and answers empty; an empty query (a session opening on
+// non-text) searches nothing.
+async function budgetedRecallSources(deps, sessionId, query, fitTokens) {
     if (query === '') {
         return [];
     }
@@ -170,7 +183,7 @@ async function budgetedRecallSources(deps, sessionId, query) {
     let used = 0;
     for (const item of collectFreshSources(deps.registry, sessionId, results)) {
         const cost = approxTokens(item.block);
-        if (used + cost > deps.memory.config.budgets.turnStartRecallTokens) {
+        if (used + cost > fitTokens) {
             break;
         }
         used += cost;
@@ -180,25 +193,24 @@ async function budgetedRecallSources(deps, sessionId, query) {
 }
 /**
  * InjectPinnedGlobalMemory injects each shared vault's global memory file
- * (TASK-014) clamped to the remaining global budget, marks every injected
+ * (TASK-014) clamped to the flow's Budget A headroom, marks every injected
  * source, and answers the injected token total for the flow's accounting.
- * The sources are read even when nothing is left in the budget (the
- * strictly-over gate returned earlier; consulting the service is side-
- * effect free, and the at-cap session still consults it). The cap is
- * loop-invariant because this flow's own usage reaches the registry only
- * through the flow-total below, so every pinned file is clamped to the same
- * remaining budget. The source mark is fingerprint-less on purpose: that is
+ * When the headroom has nothing to give (<= 0) the pin injects nothing and
+ * answers 0; the sources are still read (consulting the service is side-
+ * effect free, and the trim-to-fit flow keeps every step uniform). The cap
+ * is loop-invariant because this flow's own usage reaches the registry only
+ * through the charging step below, so every pinned file is clamped to the
+ * same headroom. The source mark is fingerprint-less on purpose: that is
  * the registry's session-wide block form, and the search recall in the flow
  * below computes its fingerprint from the indexed updated_at, which the raw
  * file read here cannot know.
  */
-function injectPinnedGlobalMemory(deps, sessionId, newId, budgetTokens) {
+function injectPinnedGlobalMemory(deps, sessionId, newId, headroomTokens) {
     const sources = deps.memory.globalMemorySources();
-    const remainingTokens = budgetTokens - deps.registry.totalRecallTokensUsed();
-    if (remainingTokens <= 0) {
+    if (headroomTokens <= 0) {
         return 0;
     }
-    const cap = approxCharsForTokens(remainingTokens);
+    const cap = approxCharsForTokens(headroomTokens);
     let injectedTokens = 0;
     for (const source of sources) {
         const body = source.content.length > cap ? source.content.slice(0, cap) : source.content;

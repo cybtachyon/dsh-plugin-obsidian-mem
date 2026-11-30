@@ -23,7 +23,7 @@ Give `SessionRegistry` the two live counters, one per budget.
    the two counters from drifting apart). Doc comment states the invariant.
 4. Totals: `totalRecallTokensUsed()` unchanged (Budget A, the
    `SessionRegistryView` slice); implement `turnStartTokensUsedTotal()`
-   (SHIPPED view-slice name from TASK-004, Budget B).
+   (the Budget B view-slice name fixed by TASK-004).
 5. Resets: `resetRecallUsage()` zeroes Budget A only (wired to dream
    success by the service); add `resetTurnStartCycle()` zeroing
    `turnStartTokensUsed` on every live record (the new-root window; called

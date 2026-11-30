@@ -11,7 +11,7 @@ Extend the core contract slice and document the two budgets.
 ## Change spec
 
 1. `SessionRegistryView`: add
-   `turnStartTokensUsedTotal(): number` (SHIPPED name, TASK-004; Budget B's meter: the sum of the
+   `turnStartTokensUsedTotal(): number` (Budget B's meter: the sum of the
    live per-session turn-start-channel counters over the current development
    cycle). Keep `totalRecallTokensUsed()` and `resetRecallUsage()`, and
    update their doc comments: the summed number is Budget A's spend, zeroed

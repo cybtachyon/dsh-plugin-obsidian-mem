@@ -17,7 +17,7 @@ import {
 import type { MemoryGitCommit, NoteMeta } from '../../core/lib/index.js'
 import { inventoryVault, nodeAuditFs, runStoreAudit } from '../src/audit.ts'
 import type { AuditFs, AuditGitFacts, AuditReport, CollectionProbeResult } from '../src/audit.ts'
-import { DEFAULT_READINESS_TIMEOUT_MS, resolveServiceConfig, validateObsidianMemConfig } from '../src/config.ts'
+import { DEFAULT_BUDGETS, DEFAULT_READINESS_TIMEOUT_MS, resolveServiceConfig, validateObsidianMemConfig } from '../src/config.ts'
 import type { ObsidianMemConfig } from '../src/config.ts'
 import { STATE_FILE_NAME } from '../src/indexer.ts'
 import { ObsidianMemService } from '../src/service.ts'
@@ -169,14 +169,10 @@ function statusFixture(over: Partial<ObsidianMemStatus> = {}): ObsidianMemStatus
       readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
     },
     indexer: { indexed: 4, pending: 0, errors: 0, llmErrors: 0 },
-    budgets: {
-      turnStartRecallTokens: 1200,
-      globalMemoryTokens: 1500,
-      readSections: 2,
-      readSectionTokens: 350,
-      searchTopK: 6,
-      thinkShotsPerTurn: 3,
-    },
+    // The status budget group is an inert echo the audit engine never reads;
+    // it carries the shipped defaults so the echo cannot restate a stale
+    // number. The budget math this spec pins comes from globalIndexFixture.
+    budgets: { ...DEFAULT_BUDGETS },
     dreaming: { schedules: [], model: '', nearDuplicateThreshold: DREAM_NEAR_DUPLICATE_THRESHOLD },
     dream: { state: 'idle', blocked: null, lastDreamAt: null, lastRun: null },
   }
@@ -184,6 +180,10 @@ function statusFixture(over: Partial<ObsidianMemStatus> = {}): ObsidianMemStatus
 }
 
 function globalIndexFixture(over: { budgetTokens?: number, usedTokens?: number, overBudget?: boolean } = {}) {
+  // The 1500 here is the magnitude these cases need, not the shipped
+  // default: the over-budget findings below spend 2000 against it, and
+  // inheriting the shipped cap would silence every budget.over ISSUE this
+  // spec asserts.
   const budgetTokens = over.budgetTokens ?? 1500
   const usedTokens = over.usedTokens ?? 0
   return {

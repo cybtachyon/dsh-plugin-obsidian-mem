@@ -153,14 +153,10 @@ const SETTINGS: CardEditableConfig = {
   vectorDim: 384,
   model: { id: 'Xenova/multilingual-e5-small', cacheDir: '/home/test/.dsh/obsidian-mem-db/models' },
   milvus: { dbPath: '/home/test/.dsh/obsidian-mem-db' },
-  budgets: {
-    turnStartRecallTokens: 1200,
-    globalMemoryTokens: 1500,
-    readSections: 2,
-    readSectionTokens: 350,
-    searchTopK: 6,
-    thinkShotsPerTurn: 3,
-  },
+  // The card renders whatever the host resolved, so the fixture carries the
+  // shipped defaults; the pane's own placeholder copy is pinned against
+  // DEFAULT_BUDGETS by the field-table spec below.
+  budgets: { ...DEFAULT_BUDGETS },
   llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
   git: { enabled: true, churnThresholdPercent: 50, churnWindowCommits: 8 },
 }
@@ -247,6 +243,8 @@ describe('buildSettingsPatch', () => {
   })
 
   it('parses widths, budgets, toggles, and text into the nested set', () => {
+    // A baseline only gates the unchanged short-circuit, so these baseline
+    // strings are inert inputs and copy no shipped default.
     expect(buildSettingsPatch([
       draft({ path: 'vectorDim', kind: 'dim', baseline: '384', draft: '256' }),
       draft({ path: 'budgets.globalMemoryTokens', kind: 'number', baseline: '1500', draft: ' 2000 ' }),

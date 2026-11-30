@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { SessionRegistryView } from '../../core/lib/index.js'
+import { DEFAULT_BUDGETS } from '../../service/lib/index.js'
 import type {
   GlobalMemorySource,
   MemoryEventsService,
@@ -67,15 +68,11 @@ export interface FakeMemoryService extends MemoryEventsService {
 }
 
 export function fakeMemory(options: FakeMemoryOptions): FakeMemoryService {
-  const budgets = {
-    turnStartRecallTokens: 1200,
-    globalMemoryTokens: 1500,
-    readSections: 2,
-    readSectionTokens: 350,
-    searchTopK: 6,
-    thinkShotsPerTurn: 3,
-    ...options.budgets,
-  }
+  // The fixture's config is the shipped DEFAULT_BUDGETS: a spec that needs
+  // another magnitude passes it in `options.budgets` (the global-budget gate
+  // cases in turnStart.spec.ts each pass a tiny cap), so the fixture keeps no
+  // literal that could drift from the shipped default.
+  const budgets = { ...DEFAULT_BUDGETS, ...options.budgets }
   let dreamRunBusy = options.dreamRunBusy ?? false
   const fake: FakeMemoryService = {
     ensureCalls: 0,

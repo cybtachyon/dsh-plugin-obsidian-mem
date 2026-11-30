@@ -33,6 +33,7 @@ import type { DreamDeps, DreamVectorTarget } from '../src/dream.ts'
 import type { DreamAgentPresetDefinition, DreamAgentPresetsGateway, DreamAgentPromptScope, DreamAgentsGateway, DreamLaunchUserMessage } from '../src/dream-gateways.ts'
 import { createdEntry, failedTurnError, fakeGateway, turnEndRecord } from './dream-testkit.ts'
 import type { AuditedNote, AuditFs, VaultInventory } from '../src/audit.ts'
+import { DEFAULT_BUDGETS } from '../src/config.ts'
 import type { ObsidianMemConfig, ResolvedObsidianMemConfig } from '../src/config.ts'
 import { ObsidianMemService } from '../src/service.ts'
 import type { ObsidianMemHooks, ServiceFs } from '../src/service.ts'
@@ -180,13 +181,14 @@ function configFixture(overrides: Partial<ResolvedObsidianMemConfig> = {}): Reso
     vectorDim: 384,
     model: { id: 'model', dtype: 'q8', cacheDir: `${DB}/models` },
     milvus: { mode: 'spawn', address: '', dbPath: DB, readinessTimeoutMs: 1 },
+    // The dream path reads budgets.globalMemoryTokens for the prompt tunable
+    // only, so it carries the shipped default. The sibling knobs stay inert
+    // fixture values, kept off the defaults so a wrong-key substitution in
+    // renderPromptTunables still fails.
     budgets: {
+      ...DEFAULT_BUDGETS,
       turnStartRecallTokens: 500,
-      globalMemoryTokens: 1500,
       readSections: 4,
-      readSectionTokens: 350,
-      searchTopK: 6,
-      thinkShotsPerTurn: 3,
     },
     llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
     dreaming: { schedules: [], model: '', nearDuplicateThreshold: 0.92 },
@@ -209,6 +211,11 @@ interface DepsOptions {
   fs?: MemFs
   inventories?: VaultInventory[]
   config?: ResolvedObsidianMemConfig
+  /**
+   * GlobalMemoryIndex pair the run reports. Never the shipped cap: the plan
+   * goldens print these digits verbatim, and an over-budget case needs
+   * usedTokens past budgetTokens, which only a small pair guarantees.
+   */
   globalIndex?: { budgetTokens: number; usedTokens: number; remainingTokens: number; overBudget?: boolean }
   gateway?: DreamAgentsGateway | null
   /** Preset seam thunk; the key's absence mirrors the DreamDeps optional seam. */
@@ -229,7 +236,12 @@ function deps(fixture: DepsOptions): DreamDeps {
     // GlobalMemoryIndex requires overBudget under exactOptionalPropertyTypes;
     // supply the production default (used > budget) when the fixture omits it.
     globalIndex: () => {
-      const globalIndex = fixture.globalIndex ?? { budgetTokens: 1500, usedTokens: 0, remainingTokens: 1500 }
+      // The idle-index default reads the shipped cap: no case asserts its
+      // digits, and a stale literal here would restate the default. The
+      // over-budget and headroom cases pass their own small pairs.
+      const defaultTokens = DEFAULT_BUDGETS.globalMemoryTokens
+      const globalIndex = fixture.globalIndex
+        ?? { budgetTokens: defaultTokens, usedTokens: 0, remainingTokens: defaultTokens }
       return { ...globalIndex, overBudget: globalIndex.overBudget ?? globalIndex.usedTokens > globalIndex.budgetTokens }
     },
     agentsGateway: () => fixture.gateway ?? undefined,
@@ -314,6 +326,7 @@ describe('plan: candidate ranking', () => {
     const readOnly = inventory(READ_ONLY, 'read-only', [note(READ_ONLY, 'ro-never-read')])
     const orchestrator = new DreamOrchestrator(deps({
       inventories: [shared, readOnly],
+      // A small over-budget pair: the ranking weights below need used > budget.
       globalIndex: { budgetTokens: 1500, usedTokens: 2000, remainingTokens: -500 },
     }))
     const plan = await orchestrator.plan()
@@ -417,6 +430,8 @@ describe('plan: candidate ranking', () => {
         // Vault B names a different global file: its GLOBAL.md stays an ordinary note.
         inventory(READ_ONLY, 'read-only', [note(READ_ONLY, 'GLOBAL')], 'notes/MAIN.md'),
       ],
+      // Over-budget pair: this case needs the global-over-budget reason on
+      // every note, which a small cap is the only way to guarantee.
       globalIndex: { budgetTokens: 1500, usedTokens: 2000, remainingTokens: -500 },
       vectors: async () => new Map<string, number[]>([
         [`${SHARED}/GLOBAL.md`, [1, 0]],
@@ -443,6 +458,7 @@ describe('plan: candidate ranking', () => {
         note(SHARED, 'GLOBAL'),
         note(SHARED, 'domain-note', { meta: { type: 'domain', read_count: 1, last_read_at: '2026-11-09' } }),
       ])],
+      // 1800 over a 1500 cap: the pair the cannot-help golden line prints.
       globalIndex: { budgetTokens: 1500, usedTokens: 1800, remainingTokens: -300 },
     }))
     const plan = await orchestrator.plan()
@@ -461,6 +477,7 @@ describe('plan: candidate ranking', () => {
         note(SHARED, 'stale-global', { meta: { read_count: 1, last_read_at: '2026-03-01' } }),
         note(SHARED, 'timeline', { meta: { type: 'domain', read_count: 2, last_read_at: '2026-11-09' }, sizeBytes: NOTE_TIMELINE_BYTES + 1 }),
       ])],
+      // 1800 over a 1500 cap: the pair the golden work plan text prints.
       globalIndex: { budgetTokens: 1500, usedTokens: 1800, remainingTokens: -300 },
     }))
     const plan = await orchestrator.plan()
@@ -481,6 +498,7 @@ describe('plan: candidate ranking', () => {
         // "No candidates found" short-circuit so the headroom line prints.
         note(SHARED, 'timeline', { meta: { type: 'domain', read_count: 2, last_read_at: '2026-11-09' }, sizeBytes: NOTE_TIMELINE_BYTES + 1 }),
       ])],
+      // 1200 of a 1500 cap: the under-budget pair the headroom line prints.
       globalIndex: { budgetTokens: 1500, usedTokens: 1200, remainingTokens: 300 },
     }))
     const plan = await orchestrator.plan()
@@ -494,13 +512,22 @@ describe('plan: candidate ranking', () => {
 })
 
 describe('prompt: seed once, render tunables on every load', () => {
+  // PromptBudgetTokens is the budgets magnitude these two specs render: a
+  // fixture value kept off the shipped default (the configFixture default) so
+  // the digits the renderer prints witness the placeholder substitution
+  // instead of restating the default a second time.
+  const promptBudgetTokens = 2500
+  const promptTunableConfig = (): ResolvedObsidianMemConfig => configFixture({
+    budgets: { ...configFixture().budgets, globalMemoryTokens: promptBudgetTokens },
+  })
+
   it('seeds the default prompt file once and renders tunables from config', () => {
     const fs = new MemFs()
-    const orchestrator = new DreamOrchestrator(deps({ fs }))
+    const orchestrator = new DreamOrchestrator(deps({ fs, config: promptTunableConfig() }))
     const first = orchestrator.loadPrompt()
     expect(fs.files.get(`${DB}/dream-prompt.md`)).toBe(DEFAULT_DREAM_PROMPT)
     expect(first).toContain('12288')
-    expect(first).toContain('1500')
+    expect(first).toContain('2500')
     expect(first).toContain('0.92')
     // TASK-006: the Step 4 churn sentence renders from the git group.
     expect(first).toContain('50% of the last 8')
@@ -518,9 +545,10 @@ describe('prompt: seed once, render tunables on every load', () => {
 
   it('keeps user edits and re-renders tunables from changed config', () => {
     const fs = new MemFs({ dirs: [DB], files: { [`${DB}/dream-prompt.md`]: 'Split notes above {{NOTE_TIMELINE_BYTES}} bytes; budget {{GLOBAL_MEMORY_TOKENS}}.' } })
-    const orchestrator = new DreamOrchestrator(deps({ fs }))
-    expect(orchestrator.loadPrompt()).toBe('Split notes above 12288 bytes; budget 1500.')
-    // A config change is picked up next load without touching the file.
+    const orchestrator = new DreamOrchestrator(deps({ fs, config: promptTunableConfig() }))
+    expect(orchestrator.loadPrompt()).toBe('Split notes above 12288 bytes; budget 2500.')
+    // A config change is picked up next load without touching the file; 900 is
+    // this case's own magnitude, chosen off both fixture defaults.
     const other = new DreamOrchestrator(deps({
       fs,
       config: configFixture({ budgets: { ...configFixture().budgets, globalMemoryTokens: 900 } }),

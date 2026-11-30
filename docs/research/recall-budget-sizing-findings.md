@@ -1,4 +1,4 @@
-# DSH session-store recall sizing basis (PLAN-recall-budget TASK-001)
+# DSH session-store recall sizing basis and budget decision (PLAN-recall-budget TASK-001 measurement, TASK-002 decision)
 
 Measured quantity: the memory-recall context this plugin injected into DSH
 development cycles, charged with the plugin's own estimator. `approxTokens` is
@@ -13,7 +13,9 @@ accumulates and what `packages/events/src/turnStart.ts:158` compares against the
 process, so the unit measured here is one development cycle: a `delegationDepth`
 0 root session plus the subagents whose header `parentSession` names it.
 
-This doc records measurement only. The budget number is TASK-002's decision.
+§1 through §10 record the measurement. §11 records the TASK-002 decision the
+measurement carries: the answered questionnaire, the arithmetic line, and the
+one new default, 41,100 tokens.
 
 ## 1. Sources, script, and reproduction
 
@@ -243,8 +245,9 @@ other 15 rows are cycles in other cwds, and they carry the
 
 ## 8. Buffered sizing lines the script prints
 
-Printed output, recorded as the arithmetic input for TASK-002. This doc decides
-nothing.
+Printed output from the 2026-11-29 run. §11 records the line the decision
+took; the remaining lines are ladder output kept for reproducibility, not
+candidate defaults.
 
 Repo scope (`python3 measure.py`):
 
@@ -329,3 +332,69 @@ this doc as rejected units, not as reproducible measurements.
   commands print different sums; only consecutive runs, minutes apart as here,
   reproduce byte-for-byte. The run date and the excluded live session id above
   identify this snapshot.
+
+## 11. Decisions (questionnaire answered 2026-11-29, recorded by TASK-002)
+
+Recorded from the Step 4 questionnaire the plan's human user answered on
+2026-11-29. This section and the `## Decisions` section of
+[PLAN-recall-budget.md](../../PLAN-recall-budget.md) state the same
+population, exclusions, buffer, rounding, and arithmetic.
+
+**Metric.** The answered question, quoted: "It should match the average of
+what it actually measures: injected global memory context." The sizing basis
+is the quantity §1 defines: the plugin's own charge (`approxTokens` =
+`ceil(chars / 4)`, `packages/core/src/constants.ts`, applied per injected
+block by `injectNotice`, `packages/events/src/toolkit.ts:199-206`), replayed
+from the durable `plugin:obsidian-mem` messages. The provider billing and
+context-occupancy families of §9 are the rejected units, not inputs.
+
+**Sample.** One development cycle = a depth-0 root plus the subagents whose
+header `parentSession` names it, summed: the shape
+`SessionRegistry.totalRecallTokensUsed()` sums. Population: the 21
+completed, memory-active cycles in `/home/derek/src/dsh-plugin-obsidian-mem`
+(§3; store snapshot 981 logs, 408 depth-0 roots, 573 subagents; run date
+2026-11-29, the §1 run, a snapshot not a constant). Exclusions: the newest
+root, in flight at run time, named in §1, and the four zero-injection cycles
+dated in §2. Of the four, 2026-11-11 23:09 and 2026-11-11 23:10 predate the
+store's first `plugin:obsidian-mem` record (2026-11-12 07:45:10, written in
+subagent `b6cbc265-dde3-4dfb-a6ce-e03704a23cbc`). The two after it received
+no durable recall message: 2026-11-14 21:23 is a five-message single-turn
+cycle whose turn-start recall spliced five notices into the agent inbox and
+persisted none as message records, the starved-ceiling failure this plan
+exists to fix, and 2026-11-29 15:37 is a three-record session that never
+opened a turn. That split is the 2026-11-29 read of the four session logs
+(header plus record types, `zstd -dc`), and it refines the plan's original
+pairing of "five-message single-turn" with both post-plugin exclusions; the
+excluded four are the same four cycles §2 names.
+
+**Buffer and rounding.** +25%, then three significant figures.
+
+**Arithmetic, one line.** `689,966 / 21 = 32,855.52` injected tokens per
+memory-active completed development cycle; `32,855.52 × 1.25 = 41,069.405`;
+three significant figures: **41,100 tokens**. Derived context share:
+41,100 / 262,144 = 15.7% of the context window; the outgoing default 1,500
+was 0.57%. 41,100 is the one new default this doc names and the integer
+TASK-003 ships. The §8 conservative alternative, `27,598.64 × 1.25 =
+34,498.300` rounded to 34,500, is recorded and not shipped.
+
+**The window that is sized.** The budget gates
+`SessionRegistry.totalRecallTokensUsed()`
+(`packages/events/src/sessions.ts:511`), the sum of the live per-session
+`turnRecallTokensUsed` counters over every session in the process. Those
+counters carry all recall injected since the last zeroing: a successful
+`memory_dream` run resets them (the orchestrator's `onRunSucceeded` seam
+calls `resetRecallUsage`, `packages/service/src/service.ts:1470`), and
+host restart starts them at zero because they are never persisted. 41,100
+is therefore sized against that window: one completed development cycle's
+injected total plus 25%, summed across every live session, not a
+per-session allowance. `packages/events/src/turnStart.ts:158` is the one
+reader that acts on the ceiling, suppressing fresh turn-start recall while
+`isOverGlobalBudget` answers strictly over; the audit budget report, the
+dream plan text, and the client meter restate the same comparison, and the
+Read-tool intercept (`packages/events/src/readIntercept.ts:215`) and
+Think-stream intercept (`packages/events/src/thinkIntercept.ts:344`) add to
+the counters without consulting the gate at all.
+
+**Wording.** Plan Decision 5 is accepted here: the constant comment and the
+README row carry "per-session" drift against the process-global counter
+just described; TASK-003 and TASK-005 correct them.

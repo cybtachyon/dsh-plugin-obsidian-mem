@@ -225,19 +225,36 @@ export const RECALL_READ_SECTION_TOKENS = 350;
 /** Number of sections the Read-tool intercept recalls at most. */
 export const RECALL_READ_MAX_SECTIONS = 2;
 /**
- * GLOBAL_MEMORY_TOKENS caps the recall tokens the plugin may inject
- * before the global budget gate suppresses fresh turn-start recall. The
- * gate compares SessionRegistry.totalRecallTokensUsed, the sum of the
- * live per-session counters over every session in the process, so the
- * window spans every session since the last successful memory_dream run
- * or host restart zeroed them; the counters are never persisted, so this
- * is not a per-session allowance. Sized from the union charge basis: the
- * mean injected recall of a completed memory-active development cycle
- * (692,483 over 22 cycles = 31,476.50) plus a 25% buffer, at three
- * significant figures, measured 2026-11-29
+ * RECALL_SPEND_TOKENS caps the recall tokens the plugin may inject
+ * across all four paths: turn-start recall, the Read-tool intercept,
+ * the Think-stream intercept, and pinned GLOBAL.md. The gate compares
+ * SessionRegistry.totalRecallTokensUsed, the sum of the live
+ * per-session counters over every session in the process, so the
+ * window spans every session since the last successful memory_dream
+ * run or host restart zeroed them; the counters are never persisted,
+ * so this is not a per-session allowance. Over the cap every path
+ * trims to what still fits rather than switching the channel off.
+ * Sized from the union charge basis: the mean injected recall of a
+ * completed memory-active development cycle (692,483 over 22 cycles =
+ * 31,476.50) plus a 25% buffer = 39,345.6, raised to 40,000: 15.3% of
+ * a 262,144-token context window, +1.8% over the outgoing 39,300
  * (docs/research/recall-budget-sizing-findings.md §11 and §12).
  */
-export const GLOBAL_MEMORY_TOKENS = 39_300;
+export const RECALL_SPEND_TOKENS = 40_000;
+/**
+ * GLOBAL_MEMORY_TOKENS budgets the memory a turn start injects in one
+ * development cycle, a depth-0 root session plus its subagents: each
+ * vault's pinned GLOBAL.md, the turn-start recall package, and the
+ * guidance line. The window resets when a new root session registers.
+ * Over budget nothing is suppressed; the excess instead raises the
+ * compaction recommendation (the audit's budget.over line, the card
+ * meter, the dream plan text). Measured 2026-11-29: 52,663 union
+ * channel tokens over 23 completed memory-active cycles = 2,289.6956
+ * mean, x 1.25, at three significant figures; 1.1% of a 262,144-token
+ * context window, 20 of the 23 cycles inside
+ * (docs/research/recall-budget-sizing-findings.md §15).
+ */
+export const GLOBAL_MEMORY_TOKENS = 2_860;
 /** Default result count memory_search returns when the caller omits topK. */
 export const SEARCH_DEFAULT_TOP_K = 6;
 /** Hard cap on any search result count, however the caller asks. */

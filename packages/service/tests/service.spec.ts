@@ -25,6 +25,7 @@ import type { GitRunner, NoteMeta } from '../../core/lib/index.js'
 import { fakeEmbedder } from '../src/embedder.ts'
 import type { Embedder } from '../src/embedder.ts'
 import {
+  DEFAULT_BUDGETS,
   DEFAULT_READINESS_TIMEOUT_MS,
   ObsidianMemConfigSchema,
   resolveServiceConfig,
@@ -549,7 +550,8 @@ describe('config schema', () => {
     milvus: { mode: 'spawn', address: '', dbPath: '', readinessTimeoutMs: 600_000 },
     budgets: {
       turnStartRecallTokens: 1200,
-      globalMemoryTokens: 1500,
+      // From the source so the fixture asserts shape, not one knob's value.
+      globalMemoryTokens: DEFAULT_BUDGETS.globalMemoryTokens,
       readSections: 2,
       readSectionTokens: 350,
       searchTopK: 6,

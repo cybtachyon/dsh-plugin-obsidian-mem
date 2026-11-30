@@ -60,6 +60,19 @@ export const COMMIT_MESSAGE_PREFIX = 'obsidian-mem:';
 /** The message ensureRepo puts on a vault's very first commit. */
 export const INITIAL_COMMIT_MESSAGE = `${COMMIT_MESSAGE_PREFIX} initial memory commit`;
 /**
+ * WRITE_SUBJECT_CLASS is the subject class token a per-write commit carries
+ * (`memory_write <relPath>`). The service render site and churn.ts's credit
+ * parser both name it, so the write convention has one home and a rename
+ * cannot silently drop churn credit.
+ */
+export const WRITE_SUBJECT_CLASS = 'memory_write';
+/**
+ * READ_STATS_SUBJECT_CLASS is the subject class token a shared-vault
+ * read-stats commit carries (`read_stats <relPath>`, TASK-020). Churn
+ * credits no path for it; the service renders and the specs pin this name.
+ */
+export const READ_STATS_SUBJECT_CLASS = 'read_stats';
+/**
  * DatedCommitMessage renders the auto-commit subject convention every
  * plugin-created commit follows: `<prefix> <subject> <ISO 8601>`. The
  * write-commit and dream-commit call sites supply only their subject, so

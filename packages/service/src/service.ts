@@ -68,6 +68,7 @@ import {
   modelCacheDir,
   parseNote,
   provisionDefaultVault,
+  READ_STATS_SUBJECT_CLASS,
   resolveGlobalFile,
   resolveVaults,
   seedIntentsFile,
@@ -76,6 +77,7 @@ import {
   validateMeta,
   VAULT_MODE_SHARED,
   VAULT_MODES,
+  WRITE_SUBJECT_CLASS,
 } from '../../core/lib/index.js'
 import type {
   FsProbe,
@@ -1034,7 +1036,7 @@ export class ObsidianMemService
       // and the later ones answer through that early-return.
       this.trackFollowUp(this.vaultGit.commitVault(
         classified.vault.path,
-        datedCommitMessage(`read_stats ${relative(classified.vault.path, target)}`),
+        datedCommitMessage(`${READ_STATS_SUBJECT_CLASS} ${relative(classified.vault.path, target)}`),
       ))
     }
 
@@ -1166,7 +1168,7 @@ export class ObsidianMemService
     // failed commit; trackFollowUp's catch is the belt.
     this.trackFollowUp(this.vaultGit.commitVault(
       classified.vault.path,
-      datedCommitMessage(`memory_write ${relPath}`),
+      datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`),
     ))
 
     return { path: target, created, vaultPath: classified.vault.path, relPath, warnings }

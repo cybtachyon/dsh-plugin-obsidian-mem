@@ -15,7 +15,7 @@
  * reads config itself.
  * @module dsh-plugin-obsidian-mem/core/churn
  */
-import { COMMIT_MESSAGE_PREFIX } from './memory-git.js';
+import { COMMIT_MESSAGE_PREFIX, WRITE_SUBJECT_CLASS } from './memory-git.js';
 /**
  * DEFAULT_CHURN_WINDOW_COMMITS is how many of the most recent commits
  * churnByPath inspects when the caller names no window.
@@ -36,13 +36,14 @@ export const DEFAULT_CHURN_WINDOW_COMMITS = 40;
  */
 export const DEFAULT_CHURN_THRESHOLD_PERCENT = 50;
 // The write-commit subject convention datedCommitMessage renders: the
-// service write-commit call site supplies the subject `memory_write
-// <relPath>` and the composer wraps it in the prefix and the ISO 8601
-// instant, so a write subject reads
+// service write-commit call site supplies the subject `<class> <relPath>`
+// with WRITE_SUBJECT_CLASS as the class, and the composer wraps it in the
+// prefix and the ISO 8601 instant, so a write subject reads
 // `obsidian-mem: memory_write <relPath> <ISO 8601>`. Pinning the marker to
 // the subject start and the date token to its end leaves exactly the named
-// path between them, spaces included.
-const WRITE_SUBJECT_PREFIX = `${COMMIT_MESSAGE_PREFIX} memory_write `;
+// path between them, spaces included. Any other subject class (dream, the
+// initial commit, read_stats) never matches this start-anchor.
+const WRITE_SUBJECT_PREFIX = `${COMMIT_MESSAGE_PREFIX} ${WRITE_SUBJECT_CLASS} `;
 const WRITE_SUBJECT_DATE_TOKEN = / \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /**
  * CommitCreditPaths returns the vault-root-relative paths one commit credits

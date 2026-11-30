@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync
 import { homedir as osHomedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { AUDIT_NOTE_READ_CAP_BYTES, classifyPath, contentHash, datedCommitMessage, dbStateDir, ensureKnownScope, ensureLinkForm, ensureWhyAndHow, firstSharedVault, formatLocalDate, globalFilePath, isArchived, isNamedScope, isOverGlobalBudget, isReservedNonIndexed, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, } from '../../core/lib/index.js';
+import { AUDIT_NOTE_READ_CAP_BYTES, classifyPath, contentHash, datedCommitMessage, dbStateDir, ensureKnownScope, ensureLinkForm, ensureWhyAndHow, firstSharedVault, formatLocalDate, globalFilePath, isArchived, isNamedScope, isOverGlobalBudget, isReservedNonIndexed, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
@@ -543,7 +543,7 @@ export class ObsidianMemService extends Service {
             // The `read_stats` subject names no write path, so churn credits it
             // to nothing; repeat reads coalesce into the first scheduled commit
             // and the later ones answer through that early-return.
-            this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`read_stats ${relative(classified.vault.path, target)}`)));
+            this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`${READ_STATS_SUBJECT_CLASS} ${relative(classified.vault.path, target)}`)));
         }
         // The registry records the bytes the plugin last produced, so the
         // write-staleness guard compares against post-bump content, not the
@@ -657,7 +657,7 @@ export class ObsidianMemService extends Service {
         // answers a settled null when git is off, the vault was never adopted,
         // or the tree is clean (an identical rewrite), and logs-and-nulls a
         // failed commit; trackFollowUp's catch is the belt.
-        this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`memory_write ${relPath}`)));
+        this.trackFollowUp(this.vaultGit.commitVault(classified.vault.path, datedCommitMessage(`${WRITE_SUBJECT_CLASS} ${relPath}`)));
         return { path: target, created, vaultPath: classified.vault.path, relPath, warnings };
     }
     /**

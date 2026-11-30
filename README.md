@@ -55,7 +55,8 @@ Or add from the DSH Plugin Marketplace.
    Dreaming on a schedule. Of course, you can also ask your agent to set all of
    these up for you in DSH Creator mode too!
  - **Global memory file.** Vaults support a configurable, editable global memory
-   file. They're added at session start within the global memory budget.
+   file. They're added at session start within the two memory budgets: the
+   turn-start memory budget and the recall spend budget.
 
 ## Usage
 

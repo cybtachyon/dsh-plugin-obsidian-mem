@@ -655,6 +655,11 @@ session logs.
 Ordered by intent restored per unit of churn. Each names the file, the change,
 and what an observer would see.
 
+*Status after PLAN-budget-split (§16): steps 1, 2, 4, 7, and 8 landed and step
+3 became the trim decision (Q-TRIM); steps 5, 6, and 9 stay open. The
+`file.ts:line` pointers in this section are the pre-split state it was written
+against and have drifted; §16 names the shipped call sites.*
+
 1. **Put the gate where the spend is.** Files: `readIntercept.ts:215`,
    `thinkIntercept.ts:344`. Change: consult
    `isOverGlobalBudget(registry.totalRecallTokensUsed(), budget)` before
@@ -723,17 +728,21 @@ and what an observer would see.
 ### 14.4 Open defects and drift found on the way
 
 Recorded here, not fixed here. The first three are design defects the raised
-default does not touch; the rest were corrected in this plan's commits and are
-listed with their commit.
+default does not touch; PLAN-budget-split closed all three (§16), so they read
+as history below. The rest were corrected in this plan's commits and are listed
+with their commit.
 
-- Enforcement covers 5.5% of the spend it is a ceiling on; see step 1.
-- The over-budget remedy prescribes compaction, which cannot reset the counter;
-  see step 4.
-- Suppression is silent, no log and no counter, so a session can run 22 turns
-  with no memory and nothing reports it; see step 8.
+- Closed by the split (§16): enforcement covered 5.5% of the spend it was a
+  ceiling on; Budget A gates all four injection paths now. See step 1.
+- Closed by the split (§16): the over-budget remedy prescribed compaction,
+  which could not reset the counter; the cycle clause names the reset now.
+  See step 4.
+- Closed by the split (§16): suppression was silent, no log and no counter, and
+  a session could run 22 turns with no memory; no injection path returns early
+  on budget any more, so nothing is left to suppress. See step 8.
 - 8.3% of the charge is envelope markup, not memory; see step 5.
-- The budgets validation loop accepts any positive number
-  (`packages/service/src/config.ts:401-415`), so the knob has no upper bound.
+- The budgets validation loop accepts any positive number (the budgets block in
+  `packages/service/src/config.ts`), so neither knob has an upper bound.
 - Corrected in this plan: the "across one session" wording in the constant
   comment, the README row, and the card tooltip (be6a6be, 72251a6, caf9e1b);
   five test fixtures restating the default, plus two more restating other knobs'
@@ -874,9 +883,10 @@ in the constant comment (31,476.50 mean, x 1.25 = 39,345.6, raised to 40,000).
 turn-start flow asked `isOverGlobalBudget(used, budget)` and returned when the
 answer was yes, so usage exactly at the cap was not over and the session still
 received a fresh search recall: the flip happened at cap + 1. Budget A replaced
-that boolean with headroom arithmetic on the injection paths
-(`packages/events/src/turnStart.ts:162`, `spendHeadroom = recallSpendTokens -
-totalRecallTokensUsed()`), and the boundary now behaves the other way: at
+that boolean with headroom arithmetic on the injection paths (`recallSpendHeadroom`
+and `trimFreshToFit` in `packages/events/src/toolkit.ts`, the one home the
+three flows share since TASK-014 0f72dad), and the boundary now behaves the
+other way: at
 headroom 0 the pinned clamp answers 0, every search block fails the fit test,
 and the guidance line is dropped, so the session injects no memory at all. The
 strictly-over comparison survives only inside `isOverGlobalBudget`
@@ -887,8 +897,10 @@ and reports clean, which is correct for a meter that cannot remove memory.
 
 **§14.3 steps the split absorbed.**
 - **Step 1, gate where the spend is.** The Budget A headroom is read on all
-  three search-recall paths: `turnStart.ts:162`, `readIntercept.ts:217`,
-  `thinkIntercept.ts:337` (TASK-007 83a9d4c, TASK-008 ab27b72). Raising
+  three search-recall paths through one helper pair, toolkit's
+  `recallSpendHeadroom` + `trimFreshToFit`, called from `turnStart.ts`,
+  `readIntercept.ts`, and `thinkIntercept.ts` (TASK-007 83a9d4c, TASK-008
+  ab27b72; helper extraction TASK-014 0f72dad). Raising
   `budgets.recallSpendTokens` is visible in total injected volume, which is
   what acceptance check 1 demanded and the pre-split knob could not do.
 - **Step 2, window unit matches sizing unit.** Budget B's meter is the
@@ -915,10 +927,10 @@ and reports clean, which is correct for a meter that cannot remove memory.
 
 **Step 3 became Budget A's trim decision (Q-TRIM).** Over the cap the three
 search-recall paths drop whole blocks until the package fits, never half a
-block (`turnStart.ts:240-244`, and the same fit loop in `readIntercept.ts` and
-`thinkIntercept.ts`); pinned `GLOBAL.md` keeps its existing character-slice
-clamp unchanged; the guidance line is dropped whole before any memory when it
-no longer fits the headroom (`turnStart.ts:199`), because it is not memory.
+block (toolkit's `trimFreshToFit`, run by all three flows); pinned `GLOBAL.md`
+keeps its existing character-slice clamp unchanged; the guidance line is
+dropped whole before any memory when it no longer fits the headroom
+(`turnStart.ts:204`), because it is not memory.
 This also closed §14.4's silent-suppression defect by removing the thing it
 described: no injection path returns early on budget any more, so the only
 recall suppression left in the events tier is dream lineage and the launcher

@@ -82,7 +82,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
  - [x] [TASK-006-churn-window-raise](docs/PLAN-honest-signals-TASK-006-churn-window-raise.md)
  - [x] [TASK-007-churn-threshold-truth](docs/PLAN-honest-signals-TASK-007-churn-threshold-truth.md)
  - [x] [TASK-008-churn-window-validation](docs/PLAN-honest-signals-TASK-008-churn-window-validation.md)
- - [ ] [TASK-009-refactor-phase-bc](docs/PLAN-honest-signals-TASK-009-refactor-phase-bc.md)
+ - [x] [TASK-009-refactor-phase-bc](docs/PLAN-honest-signals-TASK-009-refactor-phase-bc.md)
 
 ### Phase D: write-time warnings and link resolution
  - [ ] [TASK-010-type-scope-warning](docs/PLAN-honest-signals-TASK-010-type-scope-warning.md)

@@ -133,7 +133,7 @@ corrupted on disk, and prove the fix on a live run.
 
  - [x] [TASK-007-gate-sweep](docs/PLAN-dream-transcript-fix-TASK-007-gate-sweep.md)
  - [x] [TASK-009-coverage-exception-comment](docs/PLAN-dream-transcript-fix-TASK-009-coverage-exception-comment.md)
- - [ ] [TASK-008-live-dream-runtime-proof](docs/PLAN-dream-transcript-fix-TASK-008-live-dream-runtime-proof.md)
+ - [x] [TASK-008-live-dream-runtime-proof](docs/PLAN-dream-transcript-fix-TASK-008-live-dream-runtime-proof.md)
 
 ## Task dependencies
 

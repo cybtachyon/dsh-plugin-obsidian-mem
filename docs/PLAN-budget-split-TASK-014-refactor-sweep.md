@@ -25,6 +25,20 @@ Then address and resolve each risk.
   candidate for one shared helper.
 - Card placeholder literals vs `DEFAULT_BUDGETS`: the spec pins them; keep
   the shape but check no new literal drifted.
+- Do NOT "fix" the legitimate Budget A window wording: service.ts
+  `recallSpendIndex` doc and `packages/service/lib/service.js` genuinely
+  describe the dream/restart window (fe6dddb finding c).
+- Sweep the stale provenance comment above `budgetOverRemediation` in
+  audit.ts: it still cites the turn-end reminder deleted in 98e8e9b
+  (fe6dddb finding d).
+- `packages/tools/tests/dream.spec.ts` `planFixture()` (~line 32) embeds an
+  echo of the service `renderPlanText` headroom sentence that drifted in
+  every wording change (hand-moved again in 69657e6). Consider a shared
+  witness or cross-tier pin so the three-side move (audit fixture detail +
+  dream fixture echo + renderer pins) stops recurring (69657e6 finding 3).
+- The two `BUDGET_CYCLE_WINDOW` / `BUDGET_CYCLE_RESET` consts exported from
+  service audit.ts (69657e6) are approved single-source shape; do not
+  re-privatize them.
 - Known open items stay open (not this task): the envelope-markup charge,
   the context-window bound, moving the probes into the repo.
 

@@ -23,7 +23,11 @@ Document both knobs and record what the split did to findings §14.3.
      ceiling for all recall injected across every live session (all four
      paths); over it, injections trim to what still fits; a successful
      `memory_dream` run or a host restart zeroes the counters.
-2. Findings doc: add `## 16. Budget split (2026-11-30)`: §14.3 steps 1, 2,
+2. Findings doc: add `## 16. Budget split (2026-11-30)`: document the
+   shipped boundary change (83a9d4c): pre-split, usage exactly at the cap
+   still got fresh search recall (the strictly-over flip); now headroom 0
+   injects no memory at all, and the strictly-over comparison survives only
+   in `isOverGlobalBudget` for the report surfaces. §14.3 steps 1, 2,
    4, 7, and 8 are absorbed by the split (name where each lives: the gate on
    all paths, the per-cycle window, the remedy naming its reset, the
    no-audit meters, the split counters); step 3 was decided inside Budget

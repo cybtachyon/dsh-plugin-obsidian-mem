@@ -146,9 +146,9 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     expect((floor as { value: ResolvedObsidianMemConfig }).value.llm.timeoutMs).toBe(1)
   })
 
-  it('keeps mounted git values and truncates churnWindowCommits like the budgets', () => {
+  it('keeps mounted git values, both churn knobs on the integer rule (TASK-007)', () => {
     const result = validate({
-      git: { enabled: false, churnThresholdPercent: 75, churnWindowCommits: 20.9 },
+      git: { enabled: false, churnThresholdPercent: 75, churnWindowCommits: 20 },
     })
 
     expect(issuesOf(result)).toEqual([])
@@ -158,6 +158,18 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     // (0, 100] boundaries are in: 1 and 100 percent validate.
     for (const percent of [1, 100]) {
       expect(issuesOf(validate({ git: { churnThresholdPercent: percent } }))).toEqual([])
+    }
+
+    // The window is a commit count, not a truncating budget: 8.7 reports
+    // instead of silently becoming 8 (the llm.timeoutMs and
+    // churnThresholdPercent integer rule), and 0.5 reports instead of
+    // truncing to 0 and disabling churn (the TASK-007 defect). A failing
+    // leaf yields issues and no resolved config, so the group's default is
+    // what survives and 0 is unresolvable.
+    for (const given of [0.5, 8.7]) {
+      const failed = validate({ git: { churnWindowCommits: given } })
+      expect(paths(issuesOf(failed))).toEqual(['git.churnWindowCommits'])
+      expect('value' in failed).toBe(false)
     }
   })
 
@@ -239,6 +251,10 @@ describe('validateObsidianMemConfig: rejection table', () => {
     ['git.churnWindowCommits not positive', { git: { churnWindowCommits: -1 } },
       ['git.churnWindowCommits']],
     ['git.churnWindowCommits not a number', { git: { churnWindowCommits: '8' } },
+      ['git.churnWindowCommits']],
+    ['git.churnWindowCommits sub-1 fraction (used to trunc to 0)', { git: { churnWindowCommits: 0.5 } },
+      ['git.churnWindowCommits']],
+    ['git.churnWindowCommits not an integer', { git: { churnWindowCommits: 20.9 } },
       ['git.churnWindowCommits']],
   ]
 

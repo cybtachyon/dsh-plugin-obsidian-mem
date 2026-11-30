@@ -286,7 +286,9 @@ describe('updateCardSettings (TASK-003)', () => {
     await expect(service.updateCardSettings({ set: { git: { churnThresholdPercent: 101 } } }))
       .rejects.toThrow(/git\.churnThresholdPercent must be an integer in \(0, 100\]/)
     await expect(service.updateCardSettings({ set: { git: { churnWindowCommits: 0 } } }))
-      .rejects.toThrow(/git\.churnWindowCommits must be a positive number/)
+      .rejects.toThrow(/git\.churnWindowCommits must be a positive integer number of commits/)
+    await expect(service.updateCardSettings({ set: { git: { churnWindowCommits: 0.5 } } }))
+      .rejects.toThrow(/git\.churnWindowCommits must be a positive integer number of commits/)
     expect(fs.mutations).toEqual([])
   })
 

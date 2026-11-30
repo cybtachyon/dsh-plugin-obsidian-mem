@@ -427,11 +427,13 @@ function validateLlm(given, fallback, unknownKeys, issues) {
 }
 /**
  * ValidateGit validates and defaults the mounted `git` group: the boolean
- * gate, the bounded whole-percent churn threshold, and the truncating
- * positive commit window (same 8.7-is-8 rule as the budgets loop). Each
- * failing leaf keeps its resolved default and reports at its ['git', leaf]
- * path; a non-record group reports at ['git']. Unknown keys join the
- * caller's list.
+ * gate and the two whole-number churn knobs. Both numbers share the
+ * positiveInteger rule (TASK-007, matching llm.timeoutMs and
+ * churnThresholdPercent): the commit window no longer truncs like the
+ * budgets loop, because a sub-1 window (0.5) trunced to 0 and silently
+ * disabled all churn. Each failing leaf keeps its resolved default and
+ * reports at its ['git', leaf] path; a non-record group reports at ['git'].
+ * Unknown keys join the caller's list.
  */
 function validateGit(given, fallback, unknownKeys, issues) {
     if (!isRecord(given)) {
@@ -460,16 +462,18 @@ function validateGit(given, fallback, unknownKeys, issues) {
     }
     let churnWindowCommits = fallback.churnWindowCommits;
     if (given.churnWindowCommits !== undefined) {
-        const parsed = positiveNumber(given.churnWindowCommits);
+        const parsed = positiveInteger(given.churnWindowCommits);
+        // The window is a commit count: whole commits, no upper bound. Stricter
+        // than the budgets loop's truncation on purpose (TASK-007): the old
+        // positiveNumber + Math.trunc resolved 0.5 to 0 and disabled churn.
         if (parsed === null) {
             issues.push({
-                message: 'git.churnWindowCommits must be a positive number',
+                message: 'git.churnWindowCommits must be a positive integer number of commits',
                 path: ['git', 'churnWindowCommits'],
             });
         }
         else {
-            // Same truncating rule as the budgets loop: 20.7 is 20 commits.
-            churnWindowCommits = Math.trunc(parsed);
+            churnWindowCommits = parsed;
         }
     }
     return {

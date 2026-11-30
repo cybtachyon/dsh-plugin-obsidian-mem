@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ensureKnownScope,
   ensureWhyAndHow,
   isArchived,
   MAX_INDEX_DESCRIPTION_CHARS,
@@ -315,6 +316,49 @@ describe('ensureWhyAndHow', () => {
 
   it('does not count a bare heading as the discipline line', () => {
     expect(ensureWhyAndHow('## Why\n\nno colon form here\n')).toHaveLength(2)
+  })
+})
+
+describe('ensureKnownScope', () => {
+  it('never warns the named scope types', () => {
+    for (const scope of ['global', 'domain', 'reference']) {
+      expect(ensureKnownScope(scope, [])).toEqual([])
+      expect(ensureKnownScope(scope, ['dsh-plugin-obsidian-mem'])).toEqual([])
+    }
+  })
+
+  it('stays silent when the type is already known', () => {
+    expect(ensureKnownScope('obsidian-mem', ['obsidian-mem', 'dsh-plugin-obsidian-mem']))
+      .toEqual([])
+    expect(ensureKnownScope('obsidian-mem', new Set(['obsidian-mem']))).toEqual([])
+  })
+
+  it('warns once, naming the type and the vault\'s established slugs', () => {
+    const warnings = ensureKnownScope('obsidian-mem', [
+      'dsh-plugin-obsidian-mem',
+      'guestwise',
+      'global',
+    ])
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('type "obsidian-mem"')
+    expect(warnings[0]).toContain('"dsh-plugin-obsidian-mem"')
+    expect(warnings[0]).toContain('"guestwise"')
+    // The named scopes are legal everywhere; they are not spelling options.
+    expect(warnings[0]).not.toContain('"global"')
+    // Slugs list sorted, so the copy is deterministic.
+    expect(warnings[0].indexOf('"dsh-plugin-obsidian-mem"'))
+      .toBeLessThan(warnings[0].indexOf('"guestwise"'))
+  })
+
+  it('names the rule when the vault carries no project slug yet', () => {
+    const warnings = ensureKnownScope('brand-new-project', ['global', 'domain'])
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('type "brand-new-project"')
+    expect(warnings[0]).toContain('no live note in this vault carries a project slug yet')
+    expect(warnings[0]).toContain('allowed once by design')
+    expect(warnings[0]).toContain('global, domain, reference')
   })
 })
 

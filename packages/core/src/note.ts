@@ -1,8 +1,9 @@
 /**
  * Models the memory-note Markdown format: NoteMeta frontmatter fields,
  * tolerant parsing, stable-order serialization, meta validation split into
- * errors versus warnings, title-to-filename slugs, archive detection, and
- * the Why:/How to apply: body discipline warnings.
+ * errors versus warnings, title-to-filename slugs, archive detection, the
+ * Why:/How to apply: body discipline warnings, and the project-slug scope
+ * advisory.
  *
  * Pure text transforms over gray-matter; no fs, no env, no @deepseek-ai
  * imports. Notes are files only through their callers.
@@ -10,7 +11,7 @@
  */
 
 import matter from 'gray-matter'
-import { isScopeType, SCOPE_GLOBAL } from './constants.js'
+import { isNamedScope, isScopeType, SCOPE_GLOBAL, SCOPE_TYPES } from './constants.js'
 
 /** A registered memory: frontmatter meta plus Markdown body. */
 export interface Note {
@@ -272,6 +273,34 @@ export function ensureWhyAndHow(body: string): string[] {
     warnings.push('body lacks a "How to apply:" line; state how to use it')
   }
   return warnings
+}
+
+/**
+ * ensureKnownScope returns one advisory warning when a project-slug type is
+ * neither a named scope nor a type the vault's live notes already carry,
+ * the drift guard against one project accreting two slugs. Soft warning
+ * for memory_write: the write still lands, because a brand-new slug is
+ * allowed once by design; once one note carries it, later writes of it are
+ * silent. knownTypes is the target vault's note types; archived notes are
+ * excluded on purpose, a retired note's legacy type must not legitimize a
+ * new write.
+ */
+export function ensureKnownScope(type: string, knownTypes: Iterable<string>): string[] {
+  const known = new Set(knownTypes)
+  if (isNamedScope(type) || known.has(type)) {
+    return []
+  }
+  const slugs = [...known]
+    .filter((value) => !isNamedScope(value))
+    .sort()
+  const used = slugs.length === 0
+    ? 'no live note in this vault carries a project slug yet'
+    : `the vault's live project slugs are ${slugs.map((slug) => `"${slug}"`).join(', ')}`
+  return [
+    `type "${type}" is neither a named scope (${[...SCOPE_TYPES].join(', ')}) `
+    + `nor a project slug this vault's live notes use; ${used}. `
+    + 'A brand-new project slug is allowed once by design; when you mean an existing project, reuse its established spelling.',
+  ]
 }
 
 /**

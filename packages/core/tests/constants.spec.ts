@@ -16,6 +16,7 @@ import {
   INTENTS_FILE,
   INTENT_MARKERS,
   isIntentMarker,
+  isNamedScope,
   isReservedNonIndexed,
   isScopeSlug,
   isScopeType,
@@ -107,6 +108,14 @@ describe('scope values', () => {
     expect(isScopeType(SCOPE_REFERENCE)).toBe(true)
     expect(isScopeType('dsh-plugin')).toBe(true)
     expect(isScopeType('Not A Slug')).toBe(false)
+  })
+
+  it('isNamedScope accepts only the three named constants', () => {
+    expect(isNamedScope('global')).toBe(true)
+    expect(isNamedScope('domain')).toBe(true)
+    expect(isNamedScope('reference')).toBe(true)
+    expect(isNamedScope('dsh-plugin-obsidian-mem')).toBe(false)
+    expect(isNamedScope('')).toBe(false)
   })
 })
 

@@ -50,6 +50,11 @@ export const SCOPE_TYPES = [SCOPE_GLOBAL, SCOPE_DOMAIN, SCOPE_REFERENCE] as cons
 /** A named scope or, by isScopeSlug, a project slug. */
 export type ScopeType = typeof SCOPE_TYPES[number]
 
+/** Tests whether value is one of the three named scope constants. */
+export function isNamedScope(value: string): boolean {
+  return (SCOPE_TYPES as readonly string[]).includes(value)
+}
+
 // Kebab-case: lowercase alphanumerics joined by single hyphens. Rejects
 // leading/trailing/double hyphens, spaces, and case, matching the engramory
 // slug discipline notes and filenames must both follow.
@@ -62,7 +67,7 @@ export function isScopeSlug(value: string): boolean {
 
 /** Tests whether value is a named scope constant or a valid project slug. */
 export function isScopeType(value: string): boolean {
-  return (SCOPE_TYPES as readonly string[]).includes(value) || isScopeSlug(value)
+  return isNamedScope(value) || isScopeSlug(value)
 }
 
 /**

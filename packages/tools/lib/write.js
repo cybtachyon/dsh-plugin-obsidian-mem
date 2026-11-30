@@ -8,18 +8,21 @@
  * on-disk bytes (changed-since-read refuses with a re-read instruction; a
  * path absent from disk is the only exemption). Frontmatter goes through
  * core validateMeta (errors are values, discipline nudges come back as
- * warnings); a new file's name is slugged from index_title with collision
- * suffixes into the directory the passed path names, so the response
- * reports the FINAL absolute path. The service's applyWrite does the
- * raw-merging atomic write and confirms the note on disk; the reindex and
- * the git commit settle asynchronously afterwards.
+ * warnings), and a project-slug type off the vault's live note types rides
+ * the same warnings channel as an advisory (ensureKnownScope); a new
+ * file's name is slugged from index_title with collision suffixes into the
+ * directory the passed path names, so the response reports the FINAL
+ * absolute path. The service's applyWrite does the raw-merging atomic
+ * write and confirms the note on disk; the reindex and the git commit
+ * settle asynchronously afterwards.
  * @module dsh-plugin-obsidian-mem/tools/write
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { classifyPath, contentHash, ensureWhyAndHow, formatLocalDate, isPluginInternalPath, isReservedVaultFile, parseNote, PLUGIN_VAULT_DIR, titleToFilename, TOOL_MEMORY_WRITE, validateMeta, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, ensureKnownScope, ensureWhyAndHow, formatLocalDate, isArchived, isNamedScope, isPluginInternalPath, isReservedNonIndexed, isReservedVaultFile, parseNote, PLUGIN_VAULT_DIR, titleToFilename, TOOL_MEMORY_WRITE, validateMeta, } from '../../core/lib/index.js';
 import { expandHomePath } from '../../service/lib/config.js';
+import { MAX_FILES_PER_VAULT } from '../../service/lib/indexer.js';
 import { asRecord, optionalBoolean, requiredString } from './host.js';
 import { defineMemoryTool, makePresentCall, noticeHeader, withNotice } from './toolkit.js';
 /** Bounds the guard ladder plus the atomic write; the process's first
@@ -252,7 +255,14 @@ export async function executeWrite(service, args) {
             errors: validation.errors,
         }, notice);
     }
-    const warnings = [...validation.warnings, ...ensureWhyAndHow(contents)];
+    // The type-scope advisory (PLAN-honest-signals TASK-010): a named scope
+    // never consults the vault; a slug write compares against the vault's
+    // live note types to catch the first note of a slug split.
+    const warnings = [
+        ...validation.warnings,
+        ...ensureWhyAndHow(contents),
+        ...ensureKnownScope(type, isNamedScope(type) ? [] : liveNoteTypes(classified.vault.path)),
+    ];
     // New notes take their filename from the title (slug plus collision
     // ordinal); updates keep the exact read path so links into it hold.
     const newNoteDir = newNoteDirectory(target, targetStat?.isDirectory() ?? false);
@@ -289,6 +299,52 @@ function takenMarkdownNames(dir) {
         return [];
     }
     return readdirSync(dir).filter((name) => name.endsWith('.md'));
+}
+// Live (non-archived) note types in one vault, the known-set input of the
+// type-scope advisory. No tool-facing seam answers "what types does this
+// vault carry" (the read registry is per-path, the indexer state keeps no
+// types), so this walks the note tree over the same node:fs the guards
+// use, with the indexer's skip gates (dot dirs, reserved names) and the
+// shared per-vault file cap. Archived notes are excluded on purpose: a
+// retired note's legacy type must not legitimize a new write. A malformed
+// or vanished file is skipped; the advisory never fails a write.
+function liveNoteTypes(vaultRoot) {
+    const types = [];
+    let budget = MAX_FILES_PER_VAULT;
+    const stack = [vaultRoot];
+    while (stack.length > 0 && budget > 0) {
+        const dir = stack.pop();
+        let entries;
+        try {
+            entries = readdirSync(dir, { withFileTypes: true });
+        }
+        catch {
+            continue;
+        }
+        for (const entry of entries) {
+            if (entry.name.startsWith('.')) {
+                continue;
+            }
+            if (entry.isDirectory()) {
+                stack.push(join(dir, entry.name));
+                continue;
+            }
+            if (!entry.isFile() || !entry.name.endsWith('.md') || isReservedNonIndexed(entry.name)) {
+                continue;
+            }
+            budget -= 1;
+            try {
+                const note = parseNote(readFileSync(join(dir, entry.name), 'utf8'));
+                if (!isArchived(note)) {
+                    types.push(note.meta.type);
+                }
+            }
+            catch {
+                // Malformed YAML is an audit finding, not a write-time refusal.
+            }
+        }
+    }
+    return types;
 }
 /** Model-facing rendering of one memory_write value. */
 export function renderWrite(value) {

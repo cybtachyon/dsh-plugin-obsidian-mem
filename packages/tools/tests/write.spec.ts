@@ -4,7 +4,10 @@
  * read-only refusal, non-note paths, read-before-write staleness with
  * the on-disk content-hash re-check, the
  * brand-new path exemption, read-only refusal), core validateMeta as a
- * refusal value with discipline warnings on success, title-slugged naming
+ * refusal value with discipline warnings on success, the type-scope
+ * advisory (off-known project slug warns once naming the vault's live
+ * slugs, established slugs and named scopes stay silent, archived types
+ * do not excuse a write), title-slugged naming
  * with collision suffixes for new notes plus the rule for which directory
  * a path target names, and the frontmatter round-trip of what actually
  * lands on disk.
@@ -323,6 +326,97 @@ describe('memory_write success paths', () => {
     expect(value.warnings.join('\n')).toContain('index_description')
     expect(value.warnings.join('\n')).toContain('Why')
     expect(value.warnings.join('\n')).toContain('How to apply')
+  })
+})
+
+describe('memory_write type-scope advisory', () => {
+  /** One live (or archived) note carrying one type, seeded at the vault root. */
+  function seedTypedNote(name: string, type: string, archive = false): void {
+    writeFileSync(join(sharedRoot, name), serializeNote({
+      meta: {
+        index_title: `Seed: ${name}`,
+        index_description: 'A seeded note so the vault carries this type.',
+        type,
+        archive,
+        created: '2026-01-05',
+        updated: '2026-01-05',
+        read_count: 0,
+      },
+      body: 'Seed.\n\nWhy: fixture scaffolding.\nHow to apply: none.\n',
+    }), 'utf8')
+  }
+
+  it('warns an off-known slug, naming the vault\'s established slugs', async () => {
+    seedTypedNote('a-note.md', 'dsh-plugin-obsidian-mem')
+    seedTypedNote('b-note.md', 'dsh-plugin-obsidian-mem')
+
+    const value = await write({ path: join(sharedRoot, 'off.md'), type: 'obsidian-mem' })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.warnings).toHaveLength(1)
+    expect(value.warnings[0]).toContain('type "obsidian-mem"')
+    expect(value.warnings[0]).toContain('"dsh-plugin-obsidian-mem"')
+    expect(matchesOutput(createWriteTool(service), value)).toEqual([])
+  })
+
+  it('does not warn a write of the vault\'s established slug', async () => {
+    seedTypedNote('a-note.md', 'dsh-plugin-obsidian-mem')
+
+    const value = await write({ path: join(sharedRoot, 'same.md'), type: 'dsh-plugin-obsidian-mem' })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.warnings).toEqual([])
+  })
+
+  it('warns a brand-new slug once, then goes silent once a note carries it', async () => {
+    const first = await write({ path: join(sharedRoot, 'first.md'), type: 'brand-new-project' })
+    expect(first.kind).toBe('written')
+    if (first.kind !== 'written') return
+    expect(first.warnings).toHaveLength(1)
+    expect(first.warnings[0]).toContain('type "brand-new-project"')
+
+    // The first note has landed on disk (the fake applies it), so the
+    // second write of the same spelling is a repeat, not a new split.
+    expect(existsSync(first.path)).toBe(true)
+    const second = await write({ path: join(sharedRoot, 'second.md'), type: 'brand-new-project' })
+    expect(second.kind).toBe('written')
+    if (second.kind !== 'written') return
+    expect(second.warnings).toEqual([])
+  })
+
+  it('never warns the named scope types', async () => {
+    seedTypedNote('a-note.md', 'dsh-plugin-obsidian-mem')
+    for (const type of ['global', 'domain', 'reference']) {
+      const value = await write({ path: join(sharedRoot, `scope-${type}.md`), type })
+      expect(value.kind).toBe('written')
+      if (value.kind !== 'written') return
+      expect(value.warnings).toEqual([])
+    }
+  })
+
+  it('does not excuse a write with an archived note\'s legacy type', async () => {
+    // The vault's only `feedback` note is retired: its spelling must not
+    // legitimize a new write (the archived-exclusion decision, pinned).
+    seedTypedNote('retired.md', 'feedback', true)
+
+    const value = await write({ path: join(sharedRoot, 'again.md'), type: 'feedback' })
+    expect(value.kind).toBe('written')
+    if (value.kind !== 'written') return
+    expect(value.warnings).toHaveLength(1)
+    expect(value.warnings[0]).toContain('type "feedback"')
+  })
+
+  it('keeps every rejection path unchanged around the advisory', async () => {
+    // An illegal type stays an invalid_meta refusal; the advisory (which
+    // only rides the written value) never turns it into a warning.
+    const invalid = await write({ path: join(sharedRoot, 'a.md'), type: 'Not A Slug!' })
+    expect(invalid.kind).toBe('invalid_meta')
+    expect(service.writeRequests).toEqual([])
+
+    // A valid off-known slug still meets the guard ladder first: a
+    // read-only vault stays a read_only_vault refusal.
+    const readOnly = await write({ path: join(readOnlyRoot, 'off-slug.md'), type: 'brand-new-project' })
+    expect(readOnly.kind).toBe('read_only_vault')
   })
 })
 

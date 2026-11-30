@@ -29,6 +29,8 @@ export declare const SCOPE_REFERENCE = "reference";
 export declare const SCOPE_TYPES: readonly ["global", "domain", "reference"];
 /** A named scope or, by isScopeSlug, a project slug. */
 export type ScopeType = typeof SCOPE_TYPES[number];
+/** Tests whether value is one of the three named scope constants. */
+export declare function isNamedScope(value: string): boolean;
 /** Tests whether value is a project-scope slug (not a named scope). */
 export declare function isScopeSlug(value: string): boolean;
 /** Tests whether value is a named scope constant or a valid project slug. */

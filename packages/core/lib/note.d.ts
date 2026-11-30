@@ -1,8 +1,9 @@
 /**
  * Models the memory-note Markdown format: NoteMeta frontmatter fields,
  * tolerant parsing, stable-order serialization, meta validation split into
- * errors versus warnings, title-to-filename slugs, archive detection, and
- * the Why:/How to apply: body discipline warnings.
+ * errors versus warnings, title-to-filename slugs, archive detection, the
+ * Why:/How to apply: body discipline warnings, and the project-slug scope
+ * advisory.
  *
  * Pure text transforms over gray-matter; no fs, no env, no @deepseek-ai
  * imports. Notes are files only through their callers.
@@ -99,6 +100,17 @@ export declare function isArchived(note: Note | NoteMeta): boolean;
  * actionable. Soft warnings for memory_write: the write still lands.
  */
 export declare function ensureWhyAndHow(body: string): string[];
+/**
+ * ensureKnownScope returns one advisory warning when a project-slug type is
+ * neither a named scope nor a type the vault's live notes already carry,
+ * the drift guard against one project accreting two slugs. Soft warning
+ * for memory_write: the write still lands, because a brand-new slug is
+ * allowed once by design; once one note carries it, later writes of it are
+ * silent. knownTypes is the target vault's note types; archived notes are
+ * excluded on purpose, a retired note's legacy type must not legitimize a
+ * new write.
+ */
+export declare function ensureKnownScope(type: string, knownTypes: Iterable<string>): string[];
 /**
  * formatLocalDate renders now's local calendar day as the YYYY-MM-DD stamp
  * the note frontmatter fields (created, updated, last_read_at) carry; notes

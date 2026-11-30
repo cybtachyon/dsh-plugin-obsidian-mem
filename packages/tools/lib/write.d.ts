@@ -8,11 +8,13 @@
  * on-disk bytes (changed-since-read refuses with a re-read instruction; a
  * path absent from disk is the only exemption). Frontmatter goes through
  * core validateMeta (errors are values, discipline nudges come back as
- * warnings); a new file's name is slugged from index_title with collision
- * suffixes into the directory the passed path names, so the response
- * reports the FINAL absolute path. The service's applyWrite does the
- * raw-merging atomic write and confirms the note on disk; the reindex and
- * the git commit settle asynchronously afterwards.
+ * warnings), and a project-slug type off the vault's live note types rides
+ * the same warnings channel as an advisory (ensureKnownScope); a new
+ * file's name is slugged from index_title with collision suffixes into the
+ * directory the passed path names, so the response reports the FINAL
+ * absolute path. The service's applyWrite does the raw-merging atomic
+ * write and confirms the note on disk; the reindex and the git commit
+ * settle asynchronously afterwards.
  * @module dsh-plugin-obsidian-mem/tools/write
  */
 import type { MemoryService } from '../../service/lib/index.js';

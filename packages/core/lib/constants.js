@@ -38,6 +38,10 @@ export const SCOPE_DOMAIN = 'domain';
 export const SCOPE_REFERENCE = 'reference';
 /** The three named scope constants; project scope is a slug instead. */
 export const SCOPE_TYPES = [SCOPE_GLOBAL, SCOPE_DOMAIN, SCOPE_REFERENCE];
+/** Tests whether value is one of the three named scope constants. */
+export function isNamedScope(value) {
+    return SCOPE_TYPES.includes(value);
+}
 // Kebab-case: lowercase alphanumerics joined by single hyphens. Rejects
 // leading/trailing/double hyphens, spaces, and case, matching the engramory
 // slug discipline notes and filenames must both follow.
@@ -48,7 +52,7 @@ export function isScopeSlug(value) {
 }
 /** Tests whether value is a named scope constant or a valid project slug. */
 export function isScopeType(value) {
-    return SCOPE_TYPES.includes(value) || isScopeSlug(value);
+    return isNamedScope(value) || isScopeSlug(value);
 }
 /**
  * PLUGIN_VAULT_DIR names the plugin-internal directory inside every vault

@@ -16,7 +16,9 @@ Document both knobs and record what the split did to findings §14.3.
      injects in one development cycle (pinned `GLOBAL.md` files, the recall
      package, the guidance line); over budget it raises the compaction
      recommendation and never suppresses recall; a new root session starts a
-     fresh cycle.
+     fresh cycle (and every root registration zeroes the summed counter, so
+     with several live roots the meter reads "since the last root
+     registration"; 09287ba).
    - Add the `budgets.recallSpendTokens` row: default `40000`; notes: token
      ceiling for all recall injected across every live session (all four
      paths); over it, injections trim to what still fits; a successful

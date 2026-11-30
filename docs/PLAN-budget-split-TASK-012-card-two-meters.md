@@ -30,7 +30,11 @@ Two card rows and two live meters; both readable without an audit pass.
 2. `indexStatus.tsx`: replace the single audit-echo meter with two meters
    fed from `status.budgetUsage` (live registry numbers):
    - "Recall spend": A index, caption "since the last dream or restart".
-   - "Turn-start memory": B index, caption "this development cycle".
+   - "Turn-start memory": B index, caption naming the actual window: since
+     the cycle's root session began. TASK-006 fact: every non-subagent root
+     registration zeroes the summed B counter, so with two live roots the
+     meter reads "since the last root registration", not "since host
+     uptime" (09287ba).
    Per the Q-CARD answer, the audit-echo path (`lastBudget`, the pre-audit
    RowHint) is retired: the live `GlobalMemoryIndex` shape is identical, so
    `BudgetMeter` takes `{ label, index, caption }` and no null-audit state

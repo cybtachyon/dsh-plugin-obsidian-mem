@@ -34,7 +34,6 @@
 
 import { basename, dirname, extname, isAbsolute, normalize, resolve, sep } from 'node:path'
 import {
-  approxTokens,
   classifyPath,
   normalizeExtension,
 } from '../../core/lib/index.js'
@@ -61,10 +60,11 @@ import {
   makeWarnOnce,
   markSourceInjected,
   messageIdFactory,
+  recallSpendHeadroom,
   retainProvisionNotice,
   runGuarded,
   sessionWorkspaceCwd,
-  type FreshSource,
+  trimFreshToFit,
   type WarnOnce,
 } from './toolkit.js'
 
@@ -207,24 +207,16 @@ async function runExactRecall(
     return
   }
 
-  // Budget A headroom (PLAN-budget-split TASK-008): what all four recall
-  // paths may still inject, computed after the search ran and before
-  // anything is consumed. Whole blocks are kept while they fit (Q-TRIM, the
-  // same prefix rule as turnStart's budgetedRecallSources); a spent
+  // Budget A headroom (PLAN-budget-split TASK-008): the shared subtraction
+  // and whole-block trim (toolkit's recallSpendHeadroom + trimFreshToFit).
+  // Computed after the search ran and before anything is consumed; a spent
   // headroom answers empty and the flow returns with the notice retained,
   // the cap unspent, and the throttle unset. The locality line rides
   // whatever fits; the envelope text is framing, not memory.
-  const fitTokens = memory.config.budgets.recallSpendTokens - registry.totalRecallTokensUsed()
-  const kept: FreshSource[] = []
-  let blockTokens = 0
-  for (const item of fresh) {
-    const cost = approxTokens(item.block)
-    if (blockTokens + cost > fitTokens) {
-      break
-    }
-    blockTokens += cost
-    kept.push(item)
-  }
+  const kept = trimFreshToFit(
+    fresh,
+    recallSpendHeadroom(budgets.recallSpendTokens, registry.totalRecallTokensUsed()),
+  )
   if (kept.length === 0) {
     return
   }

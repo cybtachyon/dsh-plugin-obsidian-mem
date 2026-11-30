@@ -10,7 +10,9 @@
  * drops every source the session itself wrote (a session never gets back
  * what it authored, no matter which agent instance of it wrote that), the
  * notice injector with token accounting, the one-time provisioning-notice
- * prepend, and the per-source ledger mark. Alongside them sits the ONE
+ * prepend, the per-source ledger mark, and the Budget A spend headroom
+ * subtraction plus the whole-block fit trim every enforcing recall path
+ * runs (recallSpendHeadroom, trimFreshToFit). Alongside them sits the ONE
  * shared suppression gate (isRecallSuppressed): like the written-source
  * exclusion, it is one rule every recall flow must answer the same way,
  * so it has one home here while each flow applies it at its own decision.
@@ -89,6 +91,25 @@ export interface FreshSource {
 export declare function collectFreshSources(registry: SessionRegistry, sessionId: string, results: readonly MemorySearchResult[]): FreshSource[];
 /** MarkSourceInjected records one injected source: fingerprint + wake terms. */
 export declare function markSourceInjected(registry: SessionRegistry, sessionId: string, source: FreshSource): void;
+/**
+ * RecallSpendHeadroom answers what all four recall paths may still inject:
+ * the `budgets.recallSpendTokens` knob minus the registry's summed spend
+ * counter. Flows read it after their search ran and before any block is
+ * consumed; it goes <= 0 when the window is spent, which trims a flow to
+ * nothing and never switches the channel off.
+ */
+export declare function recallSpendHeadroom(recallSpendTokens: number, usedTokens: number): number;
+/**
+ * TrimFreshToFit keeps the top-ranked prefix of `fresh` while WHOLE blocks
+ * fit `fitTokens` (Q-TRIM: a block that does not fit is dropped whole,
+ * never half, and so is everything behind it; a budget with nothing to
+ * give keeps nothing). The fit test is strictly-over, so a block exactly
+ * filling the budget lands, the direction of core's isOverGlobalBudget.
+ * Callers compute `fitTokens` from their own knobs: the intercepts pass
+ * the raw Budget A headroom, turnStart the headroom its pinned step left,
+ * min'd with `budgets.turnStartRecallTokens`.
+ */
+export declare function trimFreshToFit(fresh: readonly FreshSource[], fitTokens: number): FreshSource[];
 /** InjectNotice delivers one notice message and answers its token cost. */
 export declare function injectNotice(agent: LiveAgent, id: string, summary: string, blocks: readonly string[]): number;
 /** Summary every flow gives the one-time default-vault notice message. */

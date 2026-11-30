@@ -50,9 +50,11 @@ import {
   logSearchFailure,
   markSourceInjected,
   messageIdFactory,
+  recallSpendHeadroom,
   retainProvisionNotice,
   runGuarded,
   sessionWorkspaceCwd,
+  trimFreshToFit,
 } from './toolkit.js'
 
 /**
@@ -159,7 +161,10 @@ async function runTurnStartRecall(
   // package, never a switched-off channel. The notice's own tokens are not
   // in the sum yet (this flow charges at the end), so they do not eat into
   // the headroom, as before the split.
-  const spendHeadroom = memory.config.budgets.recallSpendTokens - registry.totalRecallTokensUsed()
+  const spendHeadroom = recallSpendHeadroom(
+    memory.config.budgets.recallSpendTokens,
+    registry.totalRecallTokensUsed(),
+  )
 
   // TASK-014: pinned session-start injection of each shared vault's global
   // memory file, clamped to the Budget A headroom (its existing
@@ -212,11 +217,10 @@ async function runTurnStartRecall(
 
 // BudgetedRecallSources answers the search-recall blocks to inject:
 // search the query at the turn-start searchTopK, drop sources this
-// session already injected, then keep the top-ranked prefix while whole
-// blocks fit the `fitTokens` budget the caller computed (Q-TRIM: a block
-// that does not fit is dropped whole, never half). A failed search is
-// logged and answers empty; an empty query (a session opening on
-// non-text) searches nothing.
+// session already injected, then trim with the shared whole-block fit
+// (toolkit's trimFreshToFit) against the `fitTokens` budget the caller
+// computed. A failed search is logged and answers empty; an empty query
+// (a session opening on non-text) searches nothing.
 async function budgetedRecallSources(
   deps: TurnStartDeps,
   sessionId: string,
@@ -233,17 +237,7 @@ async function budgetedRecallSources(
     logSearchFailure({ logger: deps.logger, label: 'turn-start recall', error })
     results = []
   }
-  const kept: FreshSource[] = []
-  let used = 0
-  for (const item of collectFreshSources(deps.registry, sessionId, results)) {
-    const cost = approxTokens(item.block)
-    if (used + cost > fitTokens) {
-      break
-    }
-    used += cost
-    kept.push(item)
-  }
-  return kept
+  return trimFreshToFit(collectFreshSources(deps.registry, sessionId, results), fitTokens)
 }
 
 /**

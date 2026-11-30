@@ -51,7 +51,6 @@ import { join } from 'node:path'
 import {
   INTENT_MARKERS,
   INTENTS_FILE,
-  approxTokens,
   isIntentMarker,
 } from '../../core/lib/index.js'
 import type { MemoryEventsService } from '../../service/lib/index.js'
@@ -74,9 +73,10 @@ import {
   makeWarnOnce,
   markSourceInjected,
   messageIdFactory,
+  recallSpendHeadroom,
   retainProvisionNotice,
   runGuarded,
-  type FreshSource,
+  trimFreshToFit,
   type WarnOnce,
 } from './toolkit.js'
 
@@ -329,22 +329,14 @@ async function runThinkRecall(
   if (fresh.length === 0) {
     return
   }
-  // Budget A headroom (PLAN-budget-split TASK-008): the same headroom every
-  // recall path charges against, checked before the Think shot is spent so a
-  // skip on spent budget leaves the shot for a later block. Whole blocks are
-  // kept while they fit (Q-TRIM, the same prefix rule as
-  // turnStart's budgetedRecallSources); nothing fits, nothing injects.
-  const fitTokens = memory.config.budgets.recallSpendTokens - registry.totalRecallTokensUsed()
-  const kept: FreshSource[] = []
-  let blockTokens = 0
-  for (const item of fresh) {
-    const cost = approxTokens(item.block)
-    if (blockTokens + cost > fitTokens) {
-      break
-    }
-    blockTokens += cost
-    kept.push(item)
-  }
+  // Budget A headroom (PLAN-budget-split TASK-008): the shared subtraction
+  // and whole-block trim (toolkit's recallSpendHeadroom + trimFreshToFit),
+  // checked before the Think shot is spent so a skip on spent budget leaves
+  // the shot for a later block; nothing fits, nothing injects.
+  const kept = trimFreshToFit(
+    fresh,
+    recallSpendHeadroom(memory.config.budgets.recallSpendTokens, registry.totalRecallTokensUsed()),
+  )
   if (kept.length === 0) {
     return
   }

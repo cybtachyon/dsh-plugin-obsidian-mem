@@ -47,9 +47,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { INTENT_MARKERS, INTENTS_FILE, approxTokens, isIntentMarker, } from '../../core/lib/index.js';
+import { INTENT_MARKERS, INTENTS_FILE, isIntentMarker, } from '../../core/lib/index.js';
 import { boundSummary } from './host.js';
-import { collectFreshSources, deliverProvisionNotice, fireAndForget, injectNotice, isRecallSuppressed, logSearchFailure, makeWarnOnce, markSourceInjected, messageIdFactory, retainProvisionNotice, runGuarded, } from './toolkit.js';
+import { collectFreshSources, deliverProvisionNotice, fireAndForget, injectNotice, isRecallSuppressed, logSearchFailure, makeWarnOnce, markSourceInjected, messageIdFactory, recallSpendHeadroom, retainProvisionNotice, runGuarded, trimFreshToFit, } from './toolkit.js';
 /** Completed-block search top K (task file: topK=2). */
 export const THINK_SEARCH_TOP_K = 2;
 /** Query cap: the block text enters the hybrid search capped at 500 chars. */
@@ -237,22 +237,11 @@ async function runThinkRecall(watcher, sessionId, blockText, matched) {
     if (fresh.length === 0) {
         return;
     }
-    // Budget A headroom (PLAN-budget-split TASK-008): the same headroom every
-    // recall path charges against, checked before the Think shot is spent so a
-    // skip on spent budget leaves the shot for a later block. Whole blocks are
-    // kept while they fit (Q-TRIM, the same prefix rule as
-    // turnStart's budgetedRecallSources); nothing fits, nothing injects.
-    const fitTokens = memory.config.budgets.recallSpendTokens - registry.totalRecallTokensUsed();
-    const kept = [];
-    let blockTokens = 0;
-    for (const item of fresh) {
-        const cost = approxTokens(item.block);
-        if (blockTokens + cost > fitTokens) {
-            break;
-        }
-        blockTokens += cost;
-        kept.push(item);
-    }
+    // Budget A headroom (PLAN-budget-split TASK-008): the shared subtraction
+    // and whole-block trim (toolkit's recallSpendHeadroom + trimFreshToFit),
+    // checked before the Think shot is spent so a skip on spent budget leaves
+    // the shot for a later block; nothing fits, nothing injects.
+    const kept = trimFreshToFit(fresh, recallSpendHeadroom(memory.config.budgets.recallSpendTokens, registry.totalRecallTokensUsed()));
     if (kept.length === 0) {
         return;
     }

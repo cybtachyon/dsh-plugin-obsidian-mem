@@ -10,7 +10,9 @@
  * drops every source the session itself wrote (a session never gets back
  * what it authored, no matter which agent instance of it wrote that), the
  * notice injector with token accounting, the one-time provisioning-notice
- * prepend, and the per-source ledger mark. Alongside them sits the ONE
+ * prepend, the per-source ledger mark, and the Budget A spend headroom
+ * subtraction plus the whole-block fit trim every enforcing recall path
+ * runs (recallSpendHeadroom, trimFreshToFit). Alongside them sits the ONE
  * shared suppression gate (isRecallSuppressed): like the written-source
  * exclusion, it is one rule every recall flow must answer the same way,
  * so it has one home here while each flow applies it at its own decision.
@@ -131,6 +133,45 @@ export function collectFreshSources(registry, sessionId, results) {
 export function markSourceInjected(registry, sessionId, source) {
     registry.markInjected(sessionId, source.key, source.fingerprint);
     registry.noteWakeTerms(sessionId, source.terms);
+}
+// ---------------------------------------------------------------------------
+// Budget A spend arithmetic (PLAN-budget-split TASK-014): the headroom
+// subtraction and the whole-block fit trim the three recall flows run
+// identically live here; each caller keeps only its own knob arithmetic
+// (turnStart's `turnStartRecallTokens` min and pinned deduction, the
+// guidance-line fit check) at the call site.
+/**
+ * RecallSpendHeadroom answers what all four recall paths may still inject:
+ * the `budgets.recallSpendTokens` knob minus the registry's summed spend
+ * counter. Flows read it after their search ran and before any block is
+ * consumed; it goes <= 0 when the window is spent, which trims a flow to
+ * nothing and never switches the channel off.
+ */
+export function recallSpendHeadroom(recallSpendTokens, usedTokens) {
+    return recallSpendTokens - usedTokens;
+}
+/**
+ * TrimFreshToFit keeps the top-ranked prefix of `fresh` while WHOLE blocks
+ * fit `fitTokens` (Q-TRIM: a block that does not fit is dropped whole,
+ * never half, and so is everything behind it; a budget with nothing to
+ * give keeps nothing). The fit test is strictly-over, so a block exactly
+ * filling the budget lands, the direction of core's isOverGlobalBudget.
+ * Callers compute `fitTokens` from their own knobs: the intercepts pass
+ * the raw Budget A headroom, turnStart the headroom its pinned step left,
+ * min'd with `budgets.turnStartRecallTokens`.
+ */
+export function trimFreshToFit(fresh, fitTokens) {
+    const kept = [];
+    let used = 0;
+    for (const item of fresh) {
+        const cost = approxTokens(item.block);
+        if (used + cost > fitTokens) {
+            break;
+        }
+        used += cost;
+        kept.push(item);
+    }
+    return kept;
 }
 // ---------------------------------------------------------------------------
 // Injection plumbing. Every injected message is a notice-form UserMessage

@@ -92,7 +92,7 @@ isolated lint, prek, commit-msg hook) still apply per task.
  - [x] [TASK-014-refactor-phase-d](docs/PLAN-honest-signals-TASK-014-refactor-phase-d.md)
 
 ### Phase E: budget defaults stop being re-authored
- - [ ] [TASK-015-defaults-slice](docs/PLAN-honest-signals-TASK-015-defaults-slice.md)
+ - [x] [TASK-015-defaults-slice](docs/PLAN-honest-signals-TASK-015-defaults-slice.md)
  - [ ] [TASK-016-note-default-split](docs/PLAN-honest-signals-TASK-016-note-default-split.md)
 
 ### Phase F: vault session

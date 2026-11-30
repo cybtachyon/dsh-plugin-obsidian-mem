@@ -1765,14 +1765,15 @@ export class ObsidianMemService extends Service {
         }
     }
     /**
-     * BoundedFollowUpFlush drains the tracked write follow-ups before the
-     * indexer stops and the Milvus client dies, so a settled insert is not
-     * unwound mid-flight on shutdown. The drain itself can hang forever (a
-     * never-settling chain keeps flushWriteFollowUps looping), so the
-     * TEARDOWN_FLUSH_TIMEOUT_MS cap is external: a Promise.race against an
-     * unref'd timer. On cap or a flush rejection it warns and returns; the
-     * lane keeps running, and the next start's state-file diff re-dirties
-     * whatever did not land, so dropping is safe (PLAN-async-writes Q3).
+     * BoundedFollowUpFlush drains the tracked memory follow-ups (write and
+     * read chains) before the indexer stops and the Milvus client dies, so a
+     * settled insert is not unwound mid-flight on shutdown. The drain itself
+     * can hang forever (a never-settling chain keeps flushWriteFollowUps
+     * looping), so the TEARDOWN_FLUSH_TIMEOUT_MS cap is external: a
+     * Promise.race against an unref'd timer. On cap or a flush rejection it
+     * warns and returns; the lane keeps running, and the next start's
+     * state-file diff re-dirties whatever did not land, so dropping is safe
+     * (PLAN-async-writes Q3).
      */
     async boundedFollowUpFlush() {
         let timer;
@@ -1788,13 +1789,13 @@ export class ObsidianMemService extends Service {
                 cap,
             ]);
             if (outcome === 'timeout') {
-                this.log.warn(`write-follow-up flush timed out after ${TEARDOWN_FLUSH_TIMEOUT_MS}ms; `
+                this.log.warn(`memory follow-up flush timed out after ${TEARDOWN_FLUSH_TIMEOUT_MS}ms; `
                     + `${this.pendingFollowUps.size} follow-up chain(s) still unsettled and dropped `
                     + '(the next start re-indexes from the state-file diff)');
             }
         }
         catch (error) {
-            this.log.warn(`write-follow-up flush failed: ${describeError(error)}`);
+            this.log.warn(`memory follow-up flush failed: ${describeError(error)}`);
         }
         finally {
             if (timer !== undefined) {

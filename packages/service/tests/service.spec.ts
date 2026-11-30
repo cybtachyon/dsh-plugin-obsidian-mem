@@ -76,7 +76,7 @@ function validValue(result: ObsidianMemConfigValidation): ResolvedObsidianMemCon
  * (status reports, search throws IndexOfflineError) and never crashes;
  * the TASK-003 cold split gates applyWrite on core provisioning alone while
  * search and ensureMemoryAccess keep awaiting the settled index stack;
- * teardown drains the write follow-ups bounded by
+ * teardown drains the memory follow-ups (write and read chains) bounded by
  * {@link TEARDOWN_FLUSH_TIMEOUT_MS}, then stops the indexer, kills the
  * child, and closes the client.
  */
@@ -2275,7 +2275,7 @@ describe('teardown', () => {
     // The bounded flush inside teardown waited for the ~10 ms chain.
     expect(settledAtStop).toEqual([true])
     expect(h.indexer.indexFile).toHaveBeenCalledWith(DEFAULT_VAULT, 'drain.md')
-    expect(h.ctx.warnings.join('\n')).not.toContain('write-follow-up flush')
+    expect(h.ctx.warnings.join('\n')).not.toContain('follow-up flush')
   })
 
   it('a never-settling chain caps the flush: teardown completes, warns, disposes', async () => {
@@ -2314,7 +2314,7 @@ describe('teardown', () => {
     await h.service.stop()
 
     expect(Date.now() - started).toBeLessThan(TEARDOWN_MARGIN_MS)
-    expect(h.ctx.warnings.join('\n')).not.toContain('write-follow-up flush')
+    expect(h.ctx.warnings.join('\n')).not.toContain('follow-up flush')
   })
 })
 

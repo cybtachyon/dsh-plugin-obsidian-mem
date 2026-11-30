@@ -721,14 +721,15 @@ export declare class ObsidianMemService extends Service implements MemoryService
     private registerTeardown;
     private teardown;
     /**
-     * BoundedFollowUpFlush drains the tracked write follow-ups before the
-     * indexer stops and the Milvus client dies, so a settled insert is not
-     * unwound mid-flight on shutdown. The drain itself can hang forever (a
-     * never-settling chain keeps flushWriteFollowUps looping), so the
-     * TEARDOWN_FLUSH_TIMEOUT_MS cap is external: a Promise.race against an
-     * unref'd timer. On cap or a flush rejection it warns and returns; the
-     * lane keeps running, and the next start's state-file diff re-dirties
-     * whatever did not land, so dropping is safe (PLAN-async-writes Q3).
+     * BoundedFollowUpFlush drains the tracked memory follow-ups (write and
+     * read chains) before the indexer stops and the Milvus client dies, so a
+     * settled insert is not unwound mid-flight on shutdown. The drain itself
+     * can hang forever (a never-settling chain keeps flushWriteFollowUps
+     * looping), so the TEARDOWN_FLUSH_TIMEOUT_MS cap is external: a
+     * Promise.race against an unref'd timer. On cap or a flush rejection it
+     * warns and returns; the lane keeps running, and the next start's
+     * state-file diff re-dirties whatever did not land, so dropping is safe
+     * (PLAN-async-writes Q3).
      */
     private boundedFollowUpFlush;
 }

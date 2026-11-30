@@ -1,0 +1,38 @@
+# TASK-014: Refactor: post-implementation review
+
+Review the files touched by the previous 12 commits and identify the
+following code risks:
+ - **Multiple Sources of Truth**: Same calculations done in multiple places.
+ - **Duplicate Code**: Nearly-identical code in multiple methods.
+ - **Bloaters**: Too many things done in a single method or class.
+ - **Data Clumps**: Single variables that travel in a group for multiple
+   methods.
+ - **Shotgun Edits**: Commits with singular changes that touch multiple
+   files.
+ - **Feature Envy**: Method where over 50% of the code manipulates a
+   different class.
+ - **Magic Numbers**: Literals without context in method bodies.
+ - **Overengineering**: Methods with single lines of code or slim classes.
+Then address and resolve each risk.
+
+## Scope notes for this plan
+
+- The two headroom computations (turnStart, readIntercept, thinkIntercept)
+  are the prime duplicate-code candidate: if the third copy lands, extract
+  the headroom helper into `toolkit.ts` (or keep one shared helper) so the
+  strictly-over arithmetic and clamping live in one place.
+- The trim loop (whole-block fit) in the three recall paths is the second
+  candidate for one shared helper.
+- Card placeholder literals vs `DEFAULT_BUDGETS`: the spec pins them; keep
+  the shape but check no new literal drifted.
+- Known open items stay open (not this task): the envelope-markup charge,
+  the context-window bound, moving the probes into the repo.
+
+## Definition of Done
+
+- One commit per resolved risk (or a recorded verdict "no risk" per
+  category); gates stay green; lib re-emits committed.
+
+## Depends
+
+TASK-013 (all code in the range is final).

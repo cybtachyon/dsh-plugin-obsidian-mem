@@ -478,37 +478,7 @@ function validateConfig(value: unknown): ObsidianMemConfigValidation {
   }
 
   if (value.llm !== undefined) {
-    if (!isRecord(value.llm)) {
-      issues.push({ message: 'llm must be an object', path: ['llm'] })
-    } else {
-      collectUnknown(value.llm, ['llm'], ['enabled', 'baseUrl', 'model', 'apiKeyEnv', 'timeoutMs'], unknownKeys)
-      const enabled = value.llm.enabled === undefined ? false : value.llm.enabled
-      if (typeof enabled !== 'boolean') {
-        issues.push({ message: 'llm.enabled must be a boolean', path: ['llm', 'enabled'] })
-      }
-      // Stricter than the budgets loop's truncation: a timeout is a wall
-      // clock budget, so 0.5 ms (a truncated 0 would abort every call) and
-      // any fractional value report instead of silently rounding.
-      let timeoutMs = resolved.llm.timeoutMs
-      if (value.llm.timeoutMs !== undefined) {
-        const parsed = positiveInteger(value.llm.timeoutMs)
-        if (parsed === null) {
-          issues.push({
-            message: 'llm.timeoutMs must be a positive integer number of ms',
-            path: ['llm', 'timeoutMs'],
-          })
-        } else {
-          timeoutMs = parsed
-        }
-      }
-      resolved.llm = {
-        enabled: typeof enabled === 'boolean' ? enabled : false,
-        baseUrl: stringOr(value.llm.baseUrl, '', 'llm.baseUrl', ['llm', 'baseUrl'], issues),
-        model: stringOr(value.llm.model, '', 'llm.model', ['llm', 'model'], issues),
-        apiKeyEnv: stringOr(value.llm.apiKeyEnv, '', 'llm.apiKeyEnv', ['llm', 'apiKeyEnv'], issues),
-        timeoutMs,
-      }
-    }
+    resolved.llm = validateLlm(value.llm, resolved.llm, unknownKeys, issues)
   }
 
   if (value.dreaming !== undefined) {
@@ -664,6 +634,52 @@ function validateSchedules(given: unknown, issues: Issue[]): DreamingSchedule[] 
     })
   })
   return schedules
+}
+
+/**
+ * ValidateLlm validates and defaults the mounted `llm` group: the boolean
+ * gate, the three plain-string leaves, and the whole-number timeout. The
+ * timeout is stricter than the budgets loop's truncation: a wall clock
+ * budget of 0.5 ms (a truncated 0 would abort every call) reports instead of
+ * silently rounding. Each failing leaf keeps its resolved default and reports
+ * at its ['llm', leaf] path; a non-record group reports at ['llm']. The
+ * group's known leaves come from DEFAULT_LLM_GROUP, the same way the budgets
+ * loop reads DEFAULT_BUDGETS. Unknown keys join the caller's list.
+ */
+function validateLlm(
+  given: unknown,
+  fallback: ResolvedLlmGroup,
+  unknownKeys: string[],
+  issues: Issue[],
+): ResolvedLlmGroup {
+  if (!isRecord(given)) {
+    issues.push({ message: 'llm must be an object', path: ['llm'] })
+    return fallback
+  }
+  collectUnknown(given, ['llm'], Object.keys(DEFAULT_LLM_GROUP), unknownKeys)
+  const enabled = given.enabled === undefined ? fallback.enabled : given.enabled
+  if (typeof enabled !== 'boolean') {
+    issues.push({ message: 'llm.enabled must be a boolean', path: ['llm', 'enabled'] })
+  }
+  let timeoutMs = fallback.timeoutMs
+  if (given.timeoutMs !== undefined) {
+    const parsed = positiveInteger(given.timeoutMs)
+    if (parsed === null) {
+      issues.push({
+        message: 'llm.timeoutMs must be a positive integer number of ms',
+        path: ['llm', 'timeoutMs'],
+      })
+    } else {
+      timeoutMs = parsed
+    }
+  }
+  return {
+    enabled: typeof enabled === 'boolean' ? enabled : fallback.enabled,
+    baseUrl: stringOr(given.baseUrl, fallback.baseUrl, 'llm.baseUrl', ['llm', 'baseUrl'], issues),
+    model: stringOr(given.model, fallback.model, 'llm.model', ['llm', 'model'], issues),
+    apiKeyEnv: stringOr(given.apiKeyEnv, fallback.apiKeyEnv, 'llm.apiKeyEnv', ['llm', 'apiKeyEnv'], issues),
+    timeoutMs,
+  }
 }
 
 /**

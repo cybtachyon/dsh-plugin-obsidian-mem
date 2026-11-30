@@ -63,6 +63,7 @@ export function IndexStatusSection(props) {
             react.createElement("span", { style: KEY_STYLE }, "Budgets"),
             react.createElement("span", null, `turn recall ${formatCount(budgets.turnStartRecallTokens)} t · `
                 + `global ${formatCount(budgets.globalMemoryTokens)} t · `
+                + `recall spend ${formatCount(budgets.recallSpendTokens)} t · `
                 + `topK ${String(budgets.searchTopK)}`)),
         react.createElement(BudgetMeter, { label: "Recall spend", index: status.budgetUsage.recallSpend, caption: RECALL_SPEND_CAPTION }),
         react.createElement(BudgetMeter, { label: "Turn-start memory", index: status.budgetUsage.turnStart, caption: TURN_START_CAPTION }),

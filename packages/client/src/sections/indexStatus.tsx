@@ -95,6 +95,7 @@ export function IndexStatusSection(props: IndexStatusSectionProps): ReactNode {
         <span>
           {`turn recall ${formatCount(budgets.turnStartRecallTokens)} t · `
             + `global ${formatCount(budgets.globalMemoryTokens)} t · `
+            + `recall spend ${formatCount(budgets.recallSpendTokens)} t · `
             + `topK ${String(budgets.searchTopK)}`}
         </span>
       </div>

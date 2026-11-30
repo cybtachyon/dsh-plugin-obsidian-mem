@@ -59,5 +59,11 @@ describe('dsh/client.js ModuleLoader contract', () => {
     // TASK-011: the Git pane copy must survive bundling.
     expect(artifact).toContain('Use Git to version shared vaults')
     expect(artifact).toContain('Churn threshold percent')
+    // TASK-014 (2a978a3 finding d): the two budget meters' labels and the
+    // Configuration rows both budgets own must survive bundling.
+    expect(artifact).toContain('Recall spend')
+    expect(artifact).toContain('Turn-start memory')
+    expect(artifact).toContain('Recall spend tokens')
+    expect(artifact).toContain('Turn-start memory tokens')
   })
 })

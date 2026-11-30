@@ -18,6 +18,7 @@ import { DEFAULT_BUDGETS } from '../../service/lib/index.js'
 import type { GlobalMemoryIndex } from '../../service/lib/index.js'
 import { BUDGET_CYCLE_RESET, BUDGET_CYCLE_WINDOW } from '../../service/lib/audit.js'
 import type { StatusPayload } from '../src/api.ts'
+import { formatCount } from '../src/format.ts'
 import { setPrimitivesModule } from '../src/primitives.tsx'
 import { setReactModule } from '../src/react.ts'
 import { BudgetMeter, IndexStatusSection } from '../src/sections/indexStatus.tsx'
@@ -157,5 +158,18 @@ describe('meter window captions', () => {
     expect(caption).toContain(BUDGET_CYCLE_WINDOW)
     expect(caption).toContain(BUDGET_CYCLE_RESET)
     expect(caption).toContain('since the last root session registered')
+  })
+})
+
+// The configured-caps summary line (2a978a3 finding c): every token cap the
+// knob set carries is listed, the Budget A recall-spend cap included.
+describe('Budgets summary line', () => {
+  it('names every configured token cap including the recall spend knob', () => {
+    expect(textsOf(render(statusFixture()), 'span')).toContain(
+      `turn recall ${formatCount(DEFAULT_BUDGETS.turnStartRecallTokens)} t · `
+      + `global ${formatCount(DEFAULT_BUDGETS.globalMemoryTokens)} t · `
+      + `recall spend ${formatCount(DEFAULT_BUDGETS.recallSpendTokens)} t · `
+      + `topK ${String(DEFAULT_BUDGETS.searchTopK)}`,
+    )
   })
 })

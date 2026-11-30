@@ -30,10 +30,14 @@
     chunk-id hashing
   - Deterministic wake_keywords / trigger_extensions / trigger_frameworks
     extraction (heuristic; the optional LLM pass lives in service)
-  - The one global memory budget rule: the strictly-over
-    `isOverGlobalBudget` gate plus the shared remedy fragments
-    (`MANUAL_COMPACTION_RECIPE`, `MANUAL_COMPACTION_APPROVAL`,
-    `DREAM_RUN_SUGGESTION`) every over-budget surface composes verbatim
+  - The two memory budget rules: `budgets.recallSpendTokens` is the spend cap
+    enforced on all four recall paths (over the cap a path trims to what still
+    fits, it never switches the channel off) and
+    `budgets.globalMemoryTokens` is the turn-start cycle meter, report-only;
+    both read the one strictly-over `isOverGlobalBudget` gate plus the shared
+    remedy fragments (`MANUAL_COMPACTION_RECIPE`,
+    `MANUAL_COMPACTION_APPROVAL`, `DREAM_RUN_SUGGESTION`) the Budget B
+    over-budget surfaces compose verbatim
   - The git boundary `memory-git.ts`: one `MemoryGit` per vault root
     speaks argv-only git over an injectable `GitRunner`, covering vault
     adoption (`init -b main` plus the initial commit), the managed
@@ -89,7 +93,11 @@
   Read-tool intercept, the Think-stream keyword intercept, the memory-tool
   watch (the plugin-ctx `tools/result` observer flagging per-turn
   `memory_*` usage; the old turn-end save/audit reminder steer is gone),
-  and the global per-session recall budget. The `agent/created` handler
+  and the two recall budget counters: Budget A's spend cap
+  (`budgets.recallSpendTokens`) summed over every live session since the last
+  successful dream or host restart, and Budget B's turn-start meter
+  (`budgets.globalMemoryTokens`) over one development cycle, zeroed by a new
+  depth-0 root registration. The `agent/created` handler
   claims dream lineage (the session id starts with the core
   `DREAM_SESSION_PREFIX`, or its `parentSession` answers
   `registry.isDreamLineage` through the registry's live-only flag) and a

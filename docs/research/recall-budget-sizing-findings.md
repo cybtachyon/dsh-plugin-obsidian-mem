@@ -11,7 +11,10 @@ accumulates and what `packages/events/src/turnStart.ts:158` compares against the
 `GLOBAL_MEMORY_TOKENS` ceiling (`packages/core/src/constants.ts:287`) through
 `isOverGlobalBudget`. The gate sums the counter across every live session in the
 process, so the unit measured here is one development cycle: a `delegationDepth`
-0 root session plus the subagents whose header `parentSession` names it.
+0 root session plus the subagents whose header `parentSession` names it. That
+comparison is the pre-split arrangement this document describes through §14; §16
+records the two-budget split that replaced it and how that gate became headroom
+arithmetic.
 
 §1 through §10 record the measurement. §11 records the TASK-002 decision the
 measurement carries: the answered questionnaire, the arithmetic line, and the
@@ -23,7 +26,10 @@ value that shipped, 39,300, and why §12's recommendation to keep 41,100 was
 overruled. §14 reviews the shipped change against the design intent of the
 budget and lists the follow-up steps in priority order. §15, added under the
 follow-on plan PLAN-budget-split, measures the turn-start channel directly and
-replaces that plan's 3,000 Budget B seed with the measured default 2,860.
+replaces that plan's 3,000 Budget B seed with the measured default 2,860. §16
+records what PLAN-budget-split shipped: the two knobs with their windows and
+consequences, the boundary behavior change at headroom 0, and which §14.3 steps
+the split absorbed, decided, or left open.
 
 ## 1. Sources, script, and reproduction
 
@@ -842,3 +848,101 @@ TASK-002 (constants-two-budgets) carries the integer into the constant and the
 witness. Budget A `budgets.recallSpendTokens` keeps the plan table's 40,000.
 The probe's pre-existing `shipped basis 41,100` line still compares against
 be6a6be's value; it feeds neither this section nor TASK-002.
+
+## 16. Budget split shipped (PLAN-budget-split, 2026-11-30)
+
+The plan landed. One knob became two, each with its own meter, window, and
+consequence, and the enforcement job that §14.3 asked for came with them. The
+figures and behavior below are read off `packages/core/src/constants.ts` and the
+shipped call sites, not off the plan table.
+
+| budget | knob | constant | default | counts | window | over the limit |
+| --- | --- | --- | --- | --- | --- | --- |
+| A: spend cap | `budgets.recallSpendTokens` | `RECALL_SPEND_TOKENS` | 40,000 | every recall injection on all four paths (turn start, Read-tool intercept, Think-stream intercept, pinned `GLOBAL.md`) | the summed live per-session counters, zeroed by a successful `memory_dream` run (`packages/service/src/service.ts:1515`) or a host restart; never persisted | trim to what still fits on every path; the channel never switches off |
+| B: turn-start memory | `budgets.globalMemoryTokens` | `GLOBAL_MEMORY_TOKENS` | 2,860 | what a turn start injects: each vault's pinned `GLOBAL.md`, the recall package, the guidance line | one development cycle; zeroed by any non-dream, non-subagent depth-0 registration (`packages/events/src/index.ts:131`) | nothing is suppressed; the compaction recommendation rises on the audit `budget.over` line, the card meter, and the dream plan text |
+
+Budget B keeps the old knob name while its meaning narrows to the turn-start
+channel, and Budget A takes the enforcement job the old rule never held past
+5.5% of the spend. The card ships both: Configuration rows "Turn-start memory
+tokens" (placeholder 2860) and "Recall spend tokens" (placeholder 40000), plus
+the two live `BudgetMeter`s "Turn-start memory" and "Recall spend" reading
+`status.budgetUsage` (TASK-009 d0368e2, TASK-012 2a978a3). Budget B's shipped
+default is §15's measurement; Budget A's is §12's union charge basis restated
+in the constant comment (31,476.50 mean, x 1.25 = 39,345.6, raised to 40,000).
+
+**Boundary behavior change (shipped 83a9d4c, recorded 64269b1).** Pre-split the
+turn-start flow asked `isOverGlobalBudget(used, budget)` and returned when the
+answer was yes, so usage exactly at the cap was not over and the session still
+received a fresh search recall: the flip happened at cap + 1. Budget A replaced
+that boolean with headroom arithmetic on the injection paths
+(`packages/events/src/turnStart.ts:162`, `spendHeadroom = recallSpendTokens -
+totalRecallTokensUsed()`), and the boundary now behaves the other way: at
+headroom 0 the pinned clamp answers 0, every search block fails the fit test,
+and the guidance line is dropped, so the session injects no memory at all. The
+strictly-over comparison survives only inside `isOverGlobalBudget`
+(`packages/core/src/budget.ts:29`), which now serves the report surfaces:
+Budget B's `globalMemoryIndex`, the audit's `globalBudgetReport`, the card
+meter, and the two tool renderers. Usage exactly at Budget B's cap is not over
+and reports clean, which is correct for a meter that cannot remove memory.
+
+**§14.3 steps the split absorbed.**
+- **Step 1, gate where the spend is.** The Budget A headroom is read on all
+  three search-recall paths: `turnStart.ts:162`, `readIntercept.ts:217`,
+  `thinkIntercept.ts:337` (TASK-007 83a9d4c, TASK-008 ab27b72). Raising
+  `budgets.recallSpendTokens` is visible in total injected volume, which is
+  what acceptance check 1 demanded and the pre-split knob could not do.
+- **Step 2, window unit matches sizing unit.** Budget B's meter is the
+  development cycle that sized it: `addTurnStartTokens` charges both counters
+  from one call and `resetTurnStartCycle` zeroes the turn-start counter on a
+  depth-0 root registration (TASK-005 03c2dbe, TASK-006 09287ba, Q-CYCLE).
+- **Step 4, remedy names the reset.** `BUDGET_CYCLE_RESET` in
+  `packages/service/src/audit.ts:741` states "a new root session starts a
+  fresh cycle and a host restart clears the counter", and `budgetCycleUsage`
+  composes it into the audit `budget.over` line, the dream plan text, and the
+  `memory_audit` and `memory_dream` renderers (TASK-010 fe6dddb, TASK-011
+  69657e6). The remedy no longer routes a user to compact `GLOBAL.md` to
+  reclaim a live number.
+- **Step 7, the ratio without an audit pass.** `globalMemoryIndex` and
+  `recallSpendIndex` read the live registry counters, `status.budgetUsage`
+  carries both, and the card renders them as meters with no audit echo, no
+  `lastBudget` prop, and no pre-audit hint (TASK-009 d0368e2, TASK-012
+  2a978a3, Q-CARD).
+- **Step 8, instrument the ceiling.** The registry keeps two counters instead
+  of one, `recallSpendTokensUsed` and `turnStartTokensUsed`, and both report
+  surfaces read them, so the turn-start channel is a read rather than an
+  excavation. Both are live-only, so a restart resets the meters and reports
+  nothing about what the cap absorbed before it.
+
+**Step 3 became Budget A's trim decision (Q-TRIM).** Over the cap the three
+search-recall paths drop whole blocks until the package fits, never half a
+block (`turnStart.ts:240-244`, and the same fit loop in `readIntercept.ts` and
+`thinkIntercept.ts`); pinned `GLOBAL.md` keeps its existing character-slice
+clamp unchanged; the guidance line is dropped whole before any memory when it
+no longer fits the headroom (`turnStart.ts:199`), because it is not memory.
+This also closed §14.4's silent-suppression defect by removing the thing it
+described: no injection path returns early on budget any more, so the only
+recall suppression left in the events tier is dream lineage and the launcher
+window behind `toolkit.isRecallSuppressed`.
+
+**Steps that stayed open and independent.**
+- Step 5, envelope markup: the charge still covers `wrapRecalled` fences rather
+  than the unwrapped body, measured at 25,451 of 306,023 tokens, 8.3%. Both
+  budgets now pay it, so each trim decision spends part of its room on markup.
+- Step 6, no upper bound: the budgets validation loop in
+  `packages/service/src/config.ts` still accepts any positive number for both
+  knobs, so 15.3% of a 262,144-token window remains a property of the default
+  rather than a bound, and 4,000,000 is still typeable.
+- Step 9, probe provenance: `measure.py` and `wrapper_overhead.py` still live
+  in `~/.dsh/experiments/recall-budget-sizing/`, so both shipped defaults are
+  re-derived from files outside the repository.
+
+**Residual caveats the split did not close.** Budget A deliberately keeps the
+process-wide window from its plan row, so one long-lived session still spends
+the cap ahead of every later session in the same host uptime; the fairness step
+2 wanted applies to Budget B's meter only, and with several live roots Budget B
+reads "since the last root registration" rather than per cycle, because every
+non-subagent root registration zeroes the summed counter (09287ba). Both
+surfaces say so: the card's `TURN_START_CAPTION` and the README's Budget B row.
+And step 8 stopped at the two counters: nothing records gate hits, trim drops,
+or a Think-versus-Read split, so §6's per-path figures still come from scanning
+session logs, not from a report.

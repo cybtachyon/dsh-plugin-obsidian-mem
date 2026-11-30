@@ -122,4 +122,4 @@ each commit. Additional rules specific to this plan:
 ### Phase 5: Refactor and sweep
 
  - [x] [TASK-014-refactor-sweep](docs/PLAN-budget-split-TASK-014-refactor-sweep.md)
- - [ ] [TASK-015-gate-sweep](docs/PLAN-budget-split-TASK-015-gate-sweep.md)
+ - [x] [TASK-015-gate-sweep](docs/PLAN-budget-split-TASK-015-gate-sweep.md)

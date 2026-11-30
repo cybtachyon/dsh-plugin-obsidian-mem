@@ -445,17 +445,18 @@ export function budgetProtectedOnly(budget) {
     return budget.globalNoteCount > 0 && budget.compactableGlobalNotePaths.length === 0;
 }
 // The Budget B window sentence every report surface names (PLAN-budget-split
-// TASK-010). The counters are live-only: a successful dream zeroes Budget A,
-// and Budget B's reading zeroes only when a new depth-0 root session opens
-// the next development cycle or the host restarts. Two phrases, one source,
-// so the audit and the dream plan cannot name different windows.
-const BUDGET_CYCLE_WINDOW = 'in this development cycle';
-const BUDGET_CYCLE_RESET = 'a new root session starts a fresh cycle and a host restart clears the counter';
+// TASK-010; the tools renderers import these in TASK-011). The counters are
+// live-only: a successful dream zeroes Budget A, and Budget B's reading
+// zeroes only when a new depth-0 root session opens the next development
+// cycle or the host restarts. Two phrases, one source, so no surface can
+// name a different window.
+export const BUDGET_CYCLE_WINDOW = 'in this development cycle';
+export const BUDGET_CYCLE_RESET = 'a new root session starts a fresh cycle and a host restart clears the counter';
 /**
  * BudgetCycleUsage renders the Budget B spend clause the report surfaces
  * share: the tokens used, the cap, the channel that spends it (turn start),
- * and the window that resets it. The audit's `budget.over` line and the dream
- * work plan compose this one sentence.
+ * and the window that resets it. The audit's `budget.over` line, the dream
+ * work plan, and the two tools renderers compose this one sentence.
  */
 export function budgetCycleUsage(usedTokens, budgetTokens) {
     return `${String(usedTokens)} of ${String(budgetTokens)} tokens injected by turn start ${BUDGET_CYCLE_WINDOW}; ${BUDGET_CYCLE_RESET}`;

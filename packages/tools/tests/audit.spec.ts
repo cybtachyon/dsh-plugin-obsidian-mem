@@ -28,7 +28,7 @@ function reportFixture(over: Partial<AuditReport> = {}): AuditReport {
     issues: [
       { id: 'vault.writable', severity: 'ISSUE', detail: 'shared vault "/v" is not writable', remediation: 'make the directory writable or switch to read-only' },
       { id: 'index.live', severity: 'INFO', detail: 'milvus at 127.0.0.1:19530', remediation: 'none' },
-      { id: 'budget.over', severity: 'ISSUE', detail: 'global memory injection is over budget: 2000 of 1500 tokens used, injected since the last successful dream or host restart', remediation: 'as the lighter remedy, compact the global memory only, least-read first: "/v/unread.md", "/v/a.md"; survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves; also suggest to the user that the much heavier memory_dream is available for a more complete optimization of the whole memory store' },
+      { id: 'budget.over', severity: 'ISSUE', detail: 'global memory is over budget: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter', remediation: 'as the lighter remedy, compact the global memory only, least-read first: "/v/unread.md", "/v/a.md"; survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves; also suggest to the user that the much heavier memory_dream is available for a more complete optimization of the whole memory store' },
     ],
     stats: {
       vaultCount: 1,
@@ -170,7 +170,10 @@ describe('memory_audit render', () => {
     expect(lines[0]).toContain('found problems')
     const issueLines = lines.filter((line) => line.startsWith('- [ISSUE]') || line.startsWith('- [INFO]'))
     expect(issueLines[0]).toContain('vault.writable')
-    expect(text).toContain('OVER BUDGET: as the lighter remedy, compact the global memory only')
+    // TASK-011: the tracker line and the OVER BUDGET opener carry Budget B's
+    // cycle clause word for word (PLAN-budget-split, service TASK-010 shape).
+    expect(text).toContain('Global memory budget: 2 live global notes, 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter.')
+    expect(text).toContain('OVER BUDGET: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; as the lighter remedy, compact the global memory only')
     expect(text).toContain('ask the user to approve this manual compaction and do not start until the user approves')
     expect(text).toContain('the much heavier memory_dream is available for a more complete optimization of the whole memory store')
     expect(text).toContain('Global notes to compact, least-read first:')
@@ -224,7 +227,7 @@ describe('memory_audit render', () => {
       budget: { budgetTokens: 1500, usedTokens: 0, measured: false, overBudget: false, globalNoteCount: 0, globalNotePaths: [], compactableGlobalNotePaths: [] },
     }))
     const text = renderAudit(await executeAudit(service, {}))
-    expect(text).toContain('no recall budget spent since the last successful dream or host restart (configured budget 1500 tokens)')
+    expect(text).toContain('no turn-start memory injected in this development cycle (configured budget 1500 tokens)')
     expect(text).toContain('found no problems')
     expect(text).toContain('- none')
   })
@@ -236,7 +239,7 @@ describe('memory_audit render', () => {
       // protected file, not the ordinary compactable-list one.
       issues: [
         ...reportFixture().issues.slice(0, 2),
-        { id: 'budget.over', severity: 'ISSUE', detail: 'global memory injection is over budget: 2000 of 1500 tokens used, injected since the last successful dream or host restart', remediation: 'compaction cannot help: every live global note is a vault global file the dreaming pass never compacts; with the user\'s approval, manually tighten "/v/GLOBAL.md" to reclaim budget' },
+        { id: 'budget.over', severity: 'ISSUE', detail: 'global memory is over budget: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter', remediation: 'compaction cannot help: every live global note is a vault global file the dreaming pass never compacts; with the user\'s approval, manually tighten "/v/GLOBAL.md" to reclaim budget' },
       ],
       budget: {
         budgetTokens: 1500,
@@ -249,7 +252,7 @@ describe('memory_audit render', () => {
       },
     }))
     const text = renderAudit(await executeAudit(service, {}))
-    expect(text).toContain('OVER BUDGET: compaction cannot help')
+    expect(text).toContain('OVER BUDGET: 2000 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; compaction cannot help')
     expect(text).toContain('with the user\'s approval, tighten these files by hand to shrink every session')
     expect(text).toContain('- /v/GLOBAL.md')
     const overLine = text.split('\n').find((line) => line.startsWith('OVER BUDGET:')) ?? ''

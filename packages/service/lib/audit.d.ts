@@ -298,11 +298,13 @@ export declare function globalBudgetReport(notes: readonly AuditedNote[], vaults
  * one predicate.
  */
 export declare function budgetProtectedOnly(budget: GlobalBudgetReport): boolean;
+export declare const BUDGET_CYCLE_WINDOW = "in this development cycle";
+export declare const BUDGET_CYCLE_RESET = "a new root session starts a fresh cycle and a host restart clears the counter";
 /**
  * BudgetCycleUsage renders the Budget B spend clause the report surfaces
  * share: the tokens used, the cap, the channel that spends it (turn start),
- * and the window that resets it. The audit's `budget.over` line and the dream
- * work plan compose this one sentence.
+ * and the window that resets it. The audit's `budget.over` line, the dream
+ * work plan, and the two tools renderers compose this one sentence.
  */
 export declare function budgetCycleUsage(usedTokens: number, budgetTokens: number): string;
 /**

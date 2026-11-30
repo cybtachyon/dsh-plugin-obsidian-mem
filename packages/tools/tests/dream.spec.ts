@@ -29,7 +29,7 @@ function planFixture(over: Partial<DreamPlan> = {}): DreamPlan {
     generatedAt: 1730000000000,
     lastDreamAt: 1729000000000,
     prompt: '# dreaming protocol\nbudget 1500\n',
-    plan: '1. Compact global note /v/a.md.\n2. Global budget headroom: 1800 of 1500 tokens used, injected since the last successful dream or host restart.',
+    plan: '1. Compact global note /v/a.md.\n2. Global budget headroom: 2 live global notes, 1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter.',
     candidates: [
       {
         path: '/v/a.md',
@@ -216,10 +216,27 @@ describe('memory_dream render', () => {
     expect(text).toContain('last dream: 2024-10-15')
     expect(text).toContain('2 stale or never-read')
     expect(text).toContain('1. Compact global note /v/a.md.')
-    expect(text).toContain('OVER BUDGET: 1800 of 1500 tokens used, injected since the last successful dream or host restart')
+    expect(text).toContain('OVER BUDGET: 1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; 2 live global notes inject, compactable least-read first:')
     expect(text).toContain('As the lighter remedy, compact just these notes: survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves. Also suggest to the user that executing this plan via operation run is the much heavier, more complete optimization of the whole memory store.')
     expect(text).toContain('- /v/a.md [shared] (never-read, global-over-budget; never read)')
     expect(text).toContain('omitted here')
+  })
+
+  // TASK-011: the measured under-budget branch renders the cycle clause with
+  // the note count first, mirroring the service plan's headroom line.
+  it('renders under-budget headroom with the cycle window clause', async () => {
+    const service = createFakeService({
+      vaults: [],
+      dreamResult: {
+        operation: 'plan',
+        plan: planFixture({
+          budget: { budgetTokens: 1500, usedTokens: 1200, measured: true, overBudget: false, globalNoteCount: 2, globalNotePaths: ['/v/a.md', '/v/b.md'], compactableGlobalNotePaths: ['/v/a.md', '/v/b.md'] },
+        }),
+      },
+    })
+    const text = renderDream(await executeDream(service, {}))
+    expect(text).toContain('Budget headroom: 2 live global notes, 1200 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter.')
+    expect(text).not.toContain('OVER BUDGET')
   })
 
   it('renders a never-dreamed store and a quiet budget honestly', async () => {
@@ -237,7 +254,7 @@ describe('memory_dream render', () => {
     })
     const text = renderDream(await executeDream(service, {}))
     expect(text).toContain('last dream: never')
-    expect(text).toContain('No recall budget spent since the last successful dream or host restart')
+    expect(text).toContain('No turn-start memory injected in this development cycle (configured budget 1500 tokens)')
     expect(text).not.toContain('OVER BUDGET')
   })
 
@@ -260,7 +277,7 @@ describe('memory_dream render', () => {
       },
     })
     const text = renderDream(await executeDream(service, {}))
-    expect(text).toContain('OVER BUDGET: 1800 of 1500 tokens used, injected since the last successful dream or host restart; compaction cannot help')
+    expect(text).toContain('OVER BUDGET: 1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; compaction cannot help')
     expect(text).toContain('with the user\'s approval, tighten these files by hand to reclaim budget')
     expect(text).toContain('- /v/GLOBAL.md')
     expect(text).not.toContain('compactable least-read first')

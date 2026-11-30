@@ -12,6 +12,7 @@
  * @module dsh-plugin-obsidian-mem/tools/dream
  */
 import { DREAM_RUN_SUGGESTION, MANUAL_COMPACTION_APPROVAL, MANUAL_COMPACTION_RECIPE, TOOL_MEMORY_DREAM, } from '../../core/lib/index.js';
+import { BUDGET_CYCLE_WINDOW, budgetCycleUsage } from '../../service/lib/audit.js';
 import { DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError } from '../../service/lib/dream.js';
 import { asRecord, optionalEnum, optionalString } from './host.js';
 import { BudgetSectionSchema, defineMemoryTool, failedValue, makePresentCall, mapBudgetSection, NullableStringSchema, } from './toolkit.js';
@@ -283,22 +284,27 @@ export function renderDream(value) {
         'Work plan:',
         value.plan,
     ];
+    // Budget B's numbers carry the cycle window clause the audit report and
+    // the service dream plan compose from the same source (PLAN-budget-split
+    // TASK-010/011); the headroom line names the live global note count
+    // before the clause, which ends in its own reset sentence.
+    const usage = budgetCycleUsage(value.budget.used_tokens, value.budget.budget_tokens);
     if (value.budget.over_budget) {
         if (value.budget.protected_only) {
-            lines.push('', `OVER BUDGET: ${String(value.budget.used_tokens)} of ${String(value.budget.budget_tokens)} tokens used, injected since the last successful dream or host restart; compaction cannot help: every live global note is a protected vault global file; with the user's approval, tighten these files by hand to reclaim budget:`);
+            lines.push('', `OVER BUDGET: ${usage}; compaction cannot help: every live global note is a protected vault global file; with the user's approval, tighten these files by hand to reclaim budget:`);
             lines.push(...value.budget.global_note_paths.map((path) => `- ${path}`));
         }
         else {
-            lines.push('', `OVER BUDGET: ${String(value.budget.used_tokens)} of ${String(value.budget.budget_tokens)} tokens used, injected since the last successful dream or host restart; ${String(value.budget.global_note_count)} live global notes inject, compactable least-read first:`);
+            lines.push('', `OVER BUDGET: ${usage}; ${String(value.budget.global_note_count)} live global notes inject, compactable least-read first:`);
             lines.push(...value.budget.compactable_global_note_paths.map((path) => `- ${path}`));
             lines.push(`As the lighter remedy, compact just these notes: ${MANUAL_COMPACTION_RECIPE}; ${MANUAL_COMPACTION_APPROVAL}. ${DREAM_RUN_SUGGESTION}`);
         }
     }
     else if (value.budget.measured) {
-        lines.push('', `Budget headroom: ${String(value.budget.used_tokens)} of ${String(value.budget.budget_tokens)} tokens used, injected since the last successful dream or host restart.`);
+        lines.push('', `Budget headroom: ${String(value.budget.global_note_count)} live global notes, ${usage}.`);
     }
     else {
-        lines.push('', `No recall budget spent since the last successful dream or host restart (configured budget ${String(value.budget.budget_tokens)} tokens).`);
+        lines.push('', `No turn-start memory injected ${BUDGET_CYCLE_WINDOW} (configured budget ${String(value.budget.budget_tokens)} tokens).`);
     }
     if (value.candidates.length > 0) {
         lines.push('', `Candidates (${String(value.candidates.length)}):`);

@@ -112,7 +112,7 @@ each commit. Additional rules specific to this plan:
 
  - [x] [TASK-009-service-budget-views](docs/PLAN-budget-split-TASK-009-service-budget-views.md)
  - [x] [TASK-010-audit-dream-wording](docs/PLAN-budget-split-TASK-010-audit-dream-wording.md)
- - [ ] [TASK-011-tools-renderer-wording](docs/PLAN-budget-split-TASK-011-tools-renderer-wording.md)
+ - [x] [TASK-011-tools-renderer-wording](docs/PLAN-budget-split-TASK-011-tools-renderer-wording.md)
 
 ### Phase 4: Card and docs
 

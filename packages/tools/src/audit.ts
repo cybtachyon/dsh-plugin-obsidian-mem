@@ -22,7 +22,7 @@ import {
   TOOL_MEMORY_AUDIT,
 } from '../../core/lib/index.js'
 import type { VaultConfig } from '../../core/lib/index.js'
-import { AUDIT_VIEWS } from '../../service/lib/audit.js'
+import { AUDIT_VIEWS, BUDGET_CYCLE_WINDOW, budgetCycleUsage } from '../../service/lib/audit.js'
 import type { AuditReport, AuditRequest, AuditView } from '../../service/lib/audit.js'
 import type { MemoryService } from '../../service/lib/index.js'
 import type { JsonSchemaNode, ToolDefinition } from './host.js'
@@ -405,16 +405,21 @@ export function renderAudit(
   if (value.issues.length === 0) {
     lines.push('- none')
   }
+  // Budget B cycle wording, composed from the service report's single source
+  // so this tracker line and the OVER BUDGET openers name the same window
+  // as `budget.tracker`, `budget.over`, and the dream plan (TASK-010/011).
+  const usage = budgetCycleUsage(value.budget.used_tokens, value.budget.budget_tokens)
+  const notes = `${String(value.budget.global_note_count)} live global notes`
   const tracker = value.budget.measured
-    ? `${String(value.budget.used_tokens)} of ${String(value.budget.budget_tokens)} tokens used, injected since the last successful dream or host restart`
-    : `no recall budget spent since the last successful dream or host restart (configured budget ${String(value.budget.budget_tokens)} tokens)`
-  lines.push('', `Global memory budget: ${tracker}; ${String(value.budget.global_note_count)} live global notes.`)
+    ? `${notes}, ${usage}`
+    : `no turn-start memory injected ${BUDGET_CYCLE_WINDOW} (configured budget ${String(value.budget.budget_tokens)} tokens); ${notes}`
+  lines.push('', `Global memory budget: ${tracker}.`)
   if (value.budget.over_budget) {
     if (value.budget.protected_only) {
-      lines.push('OVER BUDGET: compaction cannot help: every live global note is a protected vault global file; with the user\'s approval, tighten these files by hand to shrink every session:',
+      lines.push(`OVER BUDGET: ${usage}; compaction cannot help: every live global note is a protected vault global file; with the user's approval, tighten these files by hand to shrink every session:`,
         ...value.budget.global_note_paths.map((path) => `- ${path}`))
     } else {
-      lines.push(`OVER BUDGET: as the lighter remedy, compact the global memory only: ${MANUAL_COMPACTION_RECIPE}; ${MANUAL_COMPACTION_APPROVAL}. Also suggest to the user that the much heavier memory_dream is available for a more complete optimization of the whole memory store. Global notes to compact, least-read first:`,
+      lines.push(`OVER BUDGET: ${usage}; as the lighter remedy, compact the global memory only: ${MANUAL_COMPACTION_RECIPE}; ${MANUAL_COMPACTION_APPROVAL}. Also suggest to the user that the much heavier memory_dream is available for a more complete optimization of the whole memory store. Global notes to compact, least-read first:`,
         ...value.budget.compactable_global_note_paths.map((path) => `- ${path}`))
     }
   }

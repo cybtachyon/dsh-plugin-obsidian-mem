@@ -97,7 +97,8 @@ function track(root: unknown): Element {
 }
 
 function fillBackground(root: unknown): string {
-  return String((track(root).children[0] as Element).props['style']['background'])
+  const style = (track(root).children[0] as Element).props['style'] as Record<string, unknown>
+  return String(style['background'])
 }
 
 beforeEach(() => {

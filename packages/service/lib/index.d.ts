@@ -27,7 +27,7 @@ declare module '@deepseek-ai/cordis' {
     }
 }
 export { nodeServiceFs, OBSIDIAN_MEM_SEAM, ObsidianMemService, VAULTS_FILE_NAME, withObsidianMemHooks, writeAdvisoryWarnings, } from './service.js';
-export type { CardSettingsPatch, CardSettingsView, GlobalMemoryIndex, GlobalMemorySource, MemoryEventsService, MemoryService, ObsidianMemHooks, ObsidianMemReadResult, ObsidianMemStatus, ObsidianMemWriteRequest, ObsidianMemWriteResult, ReadRegistryEntry, RouteService, ServiceFs, VaultAddRequest, VaultEntry, VaultSource, } from './service.js';
+export type { CardSettingsGetView, CardSettingsPatch, CardSettingsView, GlobalMemoryIndex, GlobalMemorySource, MemoryEventsService, MemoryService, ObsidianMemHooks, ObsidianMemReadResult, ObsidianMemStatus, ObsidianMemWriteRequest, ObsidianMemWriteResult, ReadRegistryEntry, RouteService, ServiceFs, VaultAddRequest, VaultEntry, VaultSource, } from './service.js';
 export type { IndexerLike } from './indexer.js';
 export type { MilvusLauncherLike } from './milvus/launcher.js';
 export { DEFAULT_READINESS_TIMEOUT_MS, DEFAULT_LLM_TIMEOUT_MS, DEFAULT_BUDGETS, CARD_SETTINGS_KEYS, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';

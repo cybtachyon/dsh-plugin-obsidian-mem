@@ -33,7 +33,7 @@ import { dirname, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
 import { classifyPath, contentHash, datedCommitMessage, dbStateDir, ensureKnownScope, ensureLinkForm, ensureWhyAndHow, firstSharedVault, formatLocalDate, globalFilePath, isArchived, isNamedScope, isOverGlobalBudget, isReservedNonIndexed, isReservedVaultFile, isVaultMode, metadataDir, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
-import { cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
+import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
 import { DreamOrchestrator } from './dream.js';
 import { createEmbedder } from './embedder.js';
@@ -780,6 +780,16 @@ export class ObsidianMemService extends Service {
             overrides,
             restartPending: differingCardSettingsPaths(settings, this.config),
         };
+    }
+    /**
+     * CardSettingsDefaults answers every card-editable leaf at its shipped
+     * default for this host's home: the `defaults` slice the GET settings
+     * route carries (TASK-015). It reads the config module's default tables,
+     * never settings.json: card overrides move the effective `settings`,
+     * never the shipped defaults the placeholders describe.
+     */
+    cardSettingsDefaults() {
+        return cardDefaultsSlice(this.homedir());
     }
     /**
      * UpdateCardSettings applies a whitelisted settings patch. `set` paths

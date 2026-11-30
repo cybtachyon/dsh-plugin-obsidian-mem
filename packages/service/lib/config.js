@@ -90,7 +90,10 @@ export const DEFAULT_BUDGETS = {
     searchTopK: SEARCH_DEFAULT_TOP_K,
     thinkShotsPerTurn: 3,
 };
-function defaults() {
+/** Defaults returns the whole shipped default config table (raw sentinels
+ * included). Exported for the card defaults slice (card-settings.ts); the
+ * shipped digits have no other writable home. */
+export function defaults() {
     return {
         vaults: [],
         vectorDim: VECTOR_DIM_DEFAULT,

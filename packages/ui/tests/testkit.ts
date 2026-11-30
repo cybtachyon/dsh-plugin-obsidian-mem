@@ -13,8 +13,9 @@
 import { Buffer } from 'node:buffer'
 import type { IncomingLike, OutgoingLike, ScheduleGateway, WebServerRoute } from '../src/host.ts'
 import { ROUTES } from '../src/index.ts'
-import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
-import type { CardEditablePartial, CardSettingsPatch, CardSettingsView, GlobalMemoryIndex, ObsidianMemStatus, RouteService, VaultEntry } from '../../service/lib/index.js'
+import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, DEFAULT_MODEL_ID, GLOBAL_MEMORY_FILE_DEFAULT, VECTOR_DIM_DEFAULT, dbDir, modelCacheDir } from '../../core/lib/index.js'
+import { DEFAULT_BUDGETS, DEFAULT_LLM_TIMEOUT_MS } from '../../service/lib/index.js'
+import type { CardEditableConfig, CardEditablePartial, CardSettingsPatch, CardSettingsView, GlobalMemoryIndex, ObsidianMemStatus, RouteService, VaultEntry } from '../../service/lib/index.js'
 import type { AuditReport, AuditRequest } from '../../service/lib/audit.js'
 import type { DreamEngineResult, DreamRequest, DreamRunSummary } from '../../service/lib/dream.js'
 import type { MemorySearchResult, SearchRequest } from '../../service/lib/search.js'
@@ -152,6 +153,7 @@ export function makeRouteServiceWithCalls(options: RouteServiceOptions = {}): Fa
       if (options.removeVaultError !== undefined) throw options.removeVaultError
     },
     cardSettings: () => settingsView(),
+    cardSettingsDefaults: () => baseCardDefaults(),
     updateCardSettings: async (patch) => {
       calls.updateCardSettings.push(patch)
       if (options.updateCardSettingsError !== undefined) throw options.updateCardSettingsError
@@ -259,6 +261,23 @@ export function baseCardSettings(): CardSettingsView {
     },
     overrides: {},
     restartPending: [],
+  }
+}
+
+/**
+ * BaseCardDefaults is the fake's `cardSettingsDefaults` answer: every
+ * card-editable leaf at the SHIPPED default (service and core constants,
+ * core layout paths for the fake home), deliberately distinct from
+ * baseCardSettings' row fixture so a spec can tell the two slices apart.
+ */
+export function baseCardDefaults(): CardEditableConfig {
+  return {
+    vectorDim: VECTOR_DIM_DEFAULT,
+    model: { id: DEFAULT_MODEL_ID, cacheDir: modelCacheDir('/home/u') },
+    milvus: { dbPath: dbDir('/home/u') },
+    budgets: { ...DEFAULT_BUDGETS },
+    llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
+    git: { enabled: true, churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT, churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS },
   }
 }
 

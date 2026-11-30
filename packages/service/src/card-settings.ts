@@ -1,8 +1,9 @@
 /**
  * The card-settings domain: the whitelist tree operations behind the
  * settings store (override filtering, the merge over the row config, patch
- * folding, path removal, the effective-view slice, and the changed-path
- * diff). Pure functions only; disk reads, persistence, escalation, and
+ * folding, path removal, the effective-view slice, the shipped-defaults
+ * slice, and the changed-path diff). Pure functions only; disk reads,
+ * persistence, escalation, and
  * logging stay with ObsidianMemService, and CARD_SETTINGS_KEYS (config.ts)
  * stays the single whitelist source.
  * @module dsh-plugin-obsidian-mem/service/card-settings
@@ -10,7 +11,9 @@
 
 import {
   CARD_SETTINGS_KEYS,
+  defaults,
   isRecord,
+  resolveServiceConfig,
   validateObsidianMemConfig,
 } from './config.js'
 import type {
@@ -167,6 +170,18 @@ export function cardEditableSlice(config: ResolvedObsidianMemConfig): CardEditab
     llm: { ...config.llm },
     git: { ...config.git },
   }
+}
+
+/**
+ * CardDefaultsSlice answers every card-editable leaf at its SHIPPED default
+ * in the {@link CardEditableConfig} shape: the same defaults() table every
+ * boot resolves, run through resolveServiceConfig so the path sentinels
+ * carry this home's core layout defaults. It is the one derivation of the
+ * GET settings route's `defaults` slice (PLAN-honest-signals TASK-015), so
+ * the card's placeholders ride host-owned digits and no second list exists.
+ */
+export function cardDefaultsSlice(homedir: string): CardEditableConfig {
+  return cardEditableSlice(resolveServiceConfig(defaults(), homedir))
 }
 
 /**

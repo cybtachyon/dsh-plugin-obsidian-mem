@@ -38,6 +38,7 @@ export {
   writeAdvisoryWarnings,
 } from './service.js'
 export type {
+  CardSettingsGetView,
   CardSettingsPatch,
   CardSettingsView,
   GlobalMemoryIndex,

@@ -267,6 +267,10 @@ export declare const DEFAULT_BUDGETS: {
     readonly searchTopK: 6;
     readonly thinkShotsPerTurn: 3;
 };
+/** Defaults returns the whole shipped default config table (raw sentinels
+ * included). Exported for the card defaults slice (card-settings.ts); the
+ * shipped digits have no other writable home. */
+export declare function defaults(): ObsidianMemResolvedConfig;
 /** ObsidianMemConfigSchema validates a mounted row config and defaults it whole. */
 export declare const ObsidianMemConfigSchema: ConfigSchema;
 /**

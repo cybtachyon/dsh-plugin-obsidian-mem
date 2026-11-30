@@ -2,7 +2,15 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 
-import { DEFAULT_CHURN_WINDOW_COMMITS, modelCacheDir, stateDir } from '../../core/lib/index.js'
+import {
+  DEFAULT_CHURN_THRESHOLD_PERCENT,
+  DEFAULT_CHURN_WINDOW_COMMITS,
+  DEFAULT_MODEL_ID,
+  VECTOR_DIM_DEFAULT,
+  dbDir,
+  modelCacheDir,
+  stateDir,
+} from '../../core/lib/index.js'
 import {
   CARD_SETTINGS_KEYS,
   DEFAULT_BUDGETS,
@@ -312,5 +320,65 @@ describe('settings.json card overrides (TASK-002)', () => {
       'model.id',
       'vectorDim',
     ])
+  })
+})
+
+/**
+ * TASK-015: the Configuration pane's placeholder copy renders from the GET
+ * route's `defaults` slice, so the shipped digits live host-side only.
+ * These pins hold that slice at the config module's default tables (core
+ * constants and the budgets/llm/git defaults), home-resolved through the
+ * same seam the boot uses; a default move has to redden core's digit pins,
+ * never a card literal.
+ */
+describe('cardSettingsDefaults (TASK-015)', () => {
+  it('answers every card-editable leaf at its shipped default for the home', () => {
+    const { service } = harness()
+    expect(service.cardSettingsDefaults()).toEqual({
+      vectorDim: VECTOR_DIM_DEFAULT,
+      model: { id: DEFAULT_MODEL_ID, cacheDir: modelCacheDir(HOME) },
+      milvus: { dbPath: dbDir(HOME) },
+      budgets: { ...DEFAULT_BUDGETS },
+      llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
+      git: {
+        enabled: true,
+        churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT,
+        churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS,
+      },
+    })
+  })
+
+  it('answers the shipped defaults even when a row config and overrides move the leaves', () => {
+    const { service } = harness({
+      config: { vectorDim: 256, budgets: { searchTopK: 4 }, git: { churnWindowCommits: 9 } },
+      settings: record({ budgets: { searchTopK: 11 }, milvus: { dbPath: '/moved/db' } }),
+    })
+    const defaults = service.cardSettingsDefaults()
+    // The effective config really did move, so the answer is not a config echo.
+    expect(service.config.vectorDim).toBe(256)
+    expect(service.config.milvus.dbPath).toBe('/moved/db')
+    expect(defaults.vectorDim).toBe(VECTOR_DIM_DEFAULT)
+    expect(defaults.budgets.searchTopK).toBe(DEFAULT_BUDGETS.searchTopK)
+    expect(defaults.milvus.dbPath).toBe(dbDir(HOME))
+    expect(defaults.git.churnWindowCommits).toBe(DEFAULT_CHURN_WINDOW_COMMITS)
+  })
+
+  it('answers a fresh object per call, so a caller cannot poison the defaults table', () => {
+    const { service } = harness()
+    const first = service.cardSettingsDefaults()
+    first.budgets.searchTopK = 1
+    first.model.id = 'mutated/embedder'
+    expect(service.cardSettingsDefaults()).toEqual({
+      vectorDim: VECTOR_DIM_DEFAULT,
+      model: { id: DEFAULT_MODEL_ID, cacheDir: modelCacheDir(HOME) },
+      milvus: { dbPath: dbDir(HOME) },
+      budgets: { ...DEFAULT_BUDGETS },
+      llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '', timeoutMs: DEFAULT_LLM_TIMEOUT_MS },
+      git: {
+        enabled: true,
+        churnThresholdPercent: DEFAULT_CHURN_THRESHOLD_PERCENT,
+        churnWindowCommits: DEFAULT_CHURN_WINDOW_COMMITS,
+      },
+    })
   })
 })

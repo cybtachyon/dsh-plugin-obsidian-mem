@@ -198,6 +198,17 @@ export interface CardSettingsView {
     /** Whitelisted dot-paths whose persisted value differs from the in-process config (the "restart to apply" chips). */
     restartPending: string[];
 }
+/**
+ * CardSettingsGetView is the GET /obsidian-mem/settings answer (TASK-015):
+ * the persisted {@link CardSettingsView} plus the host's shipped `defaults`
+ * slice, so the card renders its placeholder copy from data instead of
+ * restating digits in the tracked bundle. POST/DELETE answers stay the bare
+ * CardSettingsView.
+ */
+export interface CardSettingsGetView extends CardSettingsView {
+    /** Every card-editable leaf at its shipped default, resolved for this home. */
+    defaults: CardEditableConfig;
+}
 /** Patch accepted by {@link ObsidianMemService.updateCardSettings}. */
 export interface CardSettingsPatch {
     /** Whitelisted leaves to store; values failing the config schema reject the whole patch. */
@@ -311,6 +322,7 @@ export interface RouteService {
     addVault(request: VaultAddRequest): VaultEntry;
     removeVault(path: string): Promise<void>;
     cardSettings(): CardSettingsView;
+    cardSettingsDefaults(): CardEditableConfig;
     updateCardSettings(patch: CardSettingsPatch): Promise<CardSettingsView>;
     resetCardSettings(): Promise<CardSettingsView>;
     audit(request?: AuditRequest): Promise<AuditReport>;
@@ -558,6 +570,14 @@ export declare class ObsidianMemService extends Service implements MemoryService
      * in), mirroring the boot fallback.
      */
     cardSettings(): CardSettingsView;
+    /**
+     * CardSettingsDefaults answers every card-editable leaf at its shipped
+     * default for this host's home: the `defaults` slice the GET settings
+     * route carries (TASK-015). It reads the config module's default tables,
+     * never settings.json: card overrides move the effective `settings`,
+     * never the shipped defaults the placeholders describe.
+     */
+    cardSettingsDefaults(): CardEditableConfig;
     /**
      * UpdateCardSettings applies a whitelisted settings patch. `set` paths
      * outside CARD_SETTINGS_KEYS, `unset` paths that are not whitelisted

@@ -102,7 +102,7 @@ export const ROUTES: readonly RouteContract[] = [
   {
     method: 'GET',
     path: '/obsidian-mem/settings',
-    description: 'Answers the Configuration pane view { settings: CardEditableConfig, overrides: CardEditablePartial, restartPending: string[] } from service.cardSettings(): the persisted effective values (profile row merged with the card overrides, paths home-expanded), exactly the whitelisted keys the card has set, and the whitelisted dot-paths whose persisted value the running process has not caught up with (a settled store reports "[]" or ["milvus.dbPath"] only). Never provisions.',
+    description: 'Answers the Configuration pane view { settings: CardEditableConfig, overrides: CardEditablePartial, restartPending: string[], defaults: CardEditableConfig } from service.cardSettings() plus service.cardSettingsDefaults(): the persisted effective values (profile row merged with the card overrides, paths home-expanded), exactly the whitelisted keys the card has set, the whitelisted dot-paths whose persisted value the running process has not caught up with (a settled store reports "[]" or ["milvus.dbPath"] only), and every card-editable leaf at its shipped default (the placeholder copy source; unaffected by overrides). Never provisions.',
   },
   {
     method: 'POST',
@@ -796,7 +796,10 @@ function routeHandlers(deps: RouteDeps): Map<string, RouteRun> {
       return vaultAnswer(error)
     }
   })
-  add('GET', '/obsidian-mem/settings', async () => ok(deps.service.cardSettings()))
+  add('GET', '/obsidian-mem/settings', async () => ok({
+    ...deps.service.cardSettings(),
+    defaults: deps.service.cardSettingsDefaults(),
+  }))
   add('POST', '/obsidian-mem/settings', async ({ body }) => {
     const patch = cardSettingsPatch(body)
     try {

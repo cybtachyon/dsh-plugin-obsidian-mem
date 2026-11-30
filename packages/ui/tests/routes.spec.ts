@@ -11,10 +11,12 @@ import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import plugin, { buildRoutes, ROUTES } from '../src/index.ts'
 import { GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
-import type { CardSettingsView } from '../../service/lib/index.js'
+import { CARD_SETTINGS_KEYS } from '../../service/lib/index.js'
+import type { CardEditableConfig, CardSettingsView } from '../../service/lib/index.js'
 import { DreamBlockedError, DreamBusyError } from '../../service/lib/dream.js'
 import { IndexOfflineError } from '../../service/lib/search.js'
 import {
+  baseCardDefaults,
   baseStatus,
   dreamSummary,
   envelopeOf,
@@ -392,6 +394,15 @@ describe('/obsidian-mem/settings', () => {
   /** Narrow cast for the settings view answers. */
   type SettingsAnswer = Pick<CardSettingsView, 'settings' | 'overrides' | 'restartPending'>
 
+  /** ListLeafPaths enumerates the dot-paths of a nested record's non-object leaves. */
+  function listLeafPaths(record: Record<string, unknown>, prefix = ''): string[] {
+    return Object.entries(record).flatMap(([key, value]) =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? listLeafPaths(value as Record<string, unknown>, `${prefix}${key}.`)
+        : [`${prefix}${key}`],
+    )
+  }
+
   it('GET answers the merged settings, the overrides, and restartPending', async () => {
     const context = harness({
       cardSettingsOverrides: { budgets: { searchTopK: 9 } },
@@ -404,6 +415,30 @@ describe('/obsidian-mem/settings', () => {
     expect(body.settings.budgets.readSections).toBe(4)
     expect(body.overrides).toEqual({ budgets: { searchTopK: 9 } })
     expect(body.restartPending).toEqual(['milvus.dbPath'])
+  })
+
+  // TASK-015: GET widens the answer with the host's `defaults` slice so the
+  // card renders placeholders from data. The pin checks the slice is passed
+  // through verbatim (its shipped constants are the fake seam's answer,
+  // distinct from the row fixture above), that its leaf paths are exactly
+  // the whitelist, and that POST/DELETE answers stay the bare view.
+  it('GET carries the defaults slice verbatim; POST and DELETE answers do not', async () => {
+    const context = harness()
+    const get = await send(context, 'GET', '/obsidian-mem/settings')
+    expect(get.status).toBe(200)
+    const body = get.json as SettingsAnswer & { defaults: CardEditableConfig }
+    expect(body.defaults).toEqual(baseCardDefaults())
+    expect(body.defaults.budgets.readSections).not.toBe(body.settings.budgets.readSections)
+    expect(listLeafPaths(body.defaults).sort()).toEqual([...CARD_SETTINGS_KEYS].sort())
+
+    const post = await send(context, 'POST', '/obsidian-mem/settings', {
+      set: { budgets: { searchTopK: 9 } },
+    })
+    expect(post.status).toBe(200)
+    expect(post.json).not.toHaveProperty('defaults')
+    const del = await send(context, 'DELETE', '/obsidian-mem/settings', {})
+    expect(del.status).toBe(200)
+    expect(del.json).not.toHaveProperty('defaults')
   })
 
   it('POST applies a patch, answers the fresh view, and is seen by the next GET', async () => {

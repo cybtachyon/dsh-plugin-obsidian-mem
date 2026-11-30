@@ -32,7 +32,11 @@
  * toolkit.ts, where a session never gets back what it itself wrote, no
  * matter which agent instance of that session wrote it), the per-turn
  * `budgets.thinkShotsPerTurn` gate via the registry counter, and
- * `wrapRecalled` envelopes through `agent.inject()` (never wakes). A
+ * `wrapRecalled` envelopes through `agent.inject()` (never wakes). Budget A
+ * (PLAN-budget-split TASK-008): the fresh blocks trim to the
+ * `budgets.recallSpendTokens` headroom (whole blocks kept while they fit,
+ * Q-TRIM), checked BEFORE the shot is spent so a spent-budget skip leaves
+ * the shot for a later block; Budget B never gates or is charged here. A
  * successful injection then sleeps: the NEXT completed think
  * block is consumed unprocessed (`THINK_SLEEP_BLOCKS_AFTER_INJECTION`),
  * giving the agent room to absorb what arrived before another recall wave;

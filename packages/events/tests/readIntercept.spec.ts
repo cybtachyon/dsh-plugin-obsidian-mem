@@ -18,6 +18,7 @@ import {
   memoryResult,
   tempDbPath,
   toolResult,
+  type FakeMemoryService,
 } from './testkit.ts'
 
 /**
@@ -42,6 +43,7 @@ const THROTTLE_MS = 15_000
 interface HarnessOptions {
   exactResults?: ReturnType<typeof memoryResult>[]
   exactError?: Error
+  budgets?: Partial<FakeMemoryService['config']['budgets']>
 }
 
 function readHarness(options: HarnessOptions = {}) {
@@ -58,6 +60,7 @@ function readHarness(options: HarnessOptions = {}) {
     notice: 'Obsidian Mem: using the default memory vault at /home/test/.dsh/obsidian-mem',
     ...(options.exactResults === undefined ? {} : { exactResults: options.exactResults }),
     ...(options.exactError === undefined ? {} : { exactError: options.exactError }),
+    ...(options.budgets === undefined ? {} : { budgets: options.budgets }),
   })
   const ctx = fakeEventsCtx(memory)
   let clock = 5_000_000_000_000
@@ -408,5 +411,58 @@ describe('dream launch-window gate (PLAN-dream-isolation TASK-006)', () => {
     read({ agent: other })
     await settled()
     expect(memory.exactRequests).toHaveLength(1)
+  })
+})
+
+describe('Budget A trim-to-fit (PLAN-budget-split TASK-008)', () => {
+  it('raising recallSpendTokens visibly changes the injected volume (acceptance check 1)', async () => {
+    // Fixture arithmetic (approxTokens over the wrapped blocks): sectionA
+    // 20, sectionB 21. The low cap fits sectionA exactly; sectionB never
+    // fits, and neither does half of it.
+    const low = readHarness({ exactResults: [sectionA, sectionB], budgets: { recallSpendTokens: 20 } })
+    low.read()
+    await settled()
+    expect(low.memory.exactRequests).toHaveLength(1)
+    // injected[0] is the provision notice; injected[1] the read envelope.
+    expect(low.agent.injected).toHaveLength(2)
+    const envelope = low.agent.injected[1]?.content.map((block) => block.text ?? '') ?? []
+    expect(envelope).toHaveLength(2) // locality + sectionA only, no half blocks
+    expect(envelope[1]).toContain('react.md')
+
+    const raised = readHarness({ exactResults: [sectionA, sectionB], budgets: { recallSpendTokens: 6_000 } })
+    raised.read()
+    await settled()
+    const raisedEnvelope = raised.agent.injected[1]?.content.map((block) => block.text ?? '') ?? []
+    expect(raisedEnvelope).toHaveLength(3)
+  })
+
+  it('a spent Budget A injects nothing, keeps the notice pending, and spends no cap or throttle', async () => {
+    const { agent, memory, read, registry } = readHarness({ exactResults: [sectionA], budgets: { recallSpendTokens: 100 } })
+    registry.addRecallTokens('agent-1', 100)
+    read()
+    await settled()
+    // The search still ran; the skip lands before any consumption.
+    expect(memory.exactRequests).toHaveLength(1)
+    expect(agent.injected).toHaveLength(0)
+    expect(registry.takeProvisionNotice()).toBeTypeOf('string')
+    expect(registry.readCapLeft('agent-1')).toBe(true)
+    expect(registry.readThrottleActive('agent-1')).toBe(false)
+    // Positive witness: the same read on a raised cap injects.
+    const raised = readHarness({ exactResults: [sectionA], budgets: { recallSpendTokens: 6_000 } })
+    raised.read()
+    await settled()
+    expect(raised.agent.injected).toHaveLength(2)
+  })
+
+  it('Budget B overrun never suppresses the Read recall (acceptance check 2)', async () => {
+    const { agent, read, registry } = readHarness({ exactResults: [sectionA, sectionB], budgets: { globalMemoryTokens: 10 } })
+    registry.addTurnStartTokens('agent-0', 500) // B meter far over
+    read()
+    await settled()
+    expect(agent.injected).toHaveLength(2)
+    const envelope = agent.injected[1]?.content.map((block) => block.text ?? '') ?? []
+    expect(envelope).toHaveLength(3)
+    // The Read intercept charges Budget A only; B's meter is untouched.
+    expect(registry.turnStartTokensUsedTotal()).toBe(500)
   })
 })

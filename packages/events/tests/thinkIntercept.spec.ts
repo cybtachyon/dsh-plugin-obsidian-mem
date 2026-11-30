@@ -75,6 +75,12 @@ const topic = memoryResult({
   chunk_text: 'compaction cadence and why it stalls',
 })
 
+const topicB = memoryResult({
+  source_path: 'dream-diary.md',
+  section_header: 'Dream Diary',
+  chunk_text: 'dreams run when the store is over budget',
+})
+
 interface Harness {
   agent: FakeAgent
   ctx: FakeEventsCtx
@@ -690,5 +696,58 @@ describe('dream launch-window gate (PLAN-dream-isolation TASK-006)', () => {
     await h.settle()
     expect(h.memory.searchRequests).toHaveLength(1)
     expect(h.agent.injected).toHaveLength(1)
+  })
+})
+
+describe('Budget A trim-to-fit (PLAN-budget-split TASK-008)', () => {
+  it('raising recallSpendTokens visibly changes the injected volume (acceptance check 1)', async () => {
+    // Fixture arithmetic (approxTokens over the wrapped blocks): topic 24,
+    // topicB 26. The low cap fits topic exactly; topicB never fits, and
+    // neither does half of it.
+    const low = harness({ budgets: { recallSpendTokens: 24 }, searchResults: [topic, topicB] })
+    stream(low.agent, streamStart('a1', 1), textDelta('<think>why does the build fail</think>', 'a1'))
+    await low.settle()
+    expect(low.memory.searchRequests).toHaveLength(1)
+    expect(low.agent.injected).toHaveLength(1)
+    const lowBlocks = low.agent.injected[0]?.content.map((block) => block.text ?? '') ?? []
+    expect(lowBlocks).toHaveLength(2) // header + topic only, no half block
+    expect(lowBlocks[1]).toContain('milvus-ops.md')
+
+    const raised = harness({ budgets: { recallSpendTokens: 6_000 }, searchResults: [topic, topicB] })
+    stream(raised.agent, streamStart('a1', 1), textDelta('<think>why does the build fail</think>', 'a1'))
+    await raised.settle()
+    const raisedBlocks = raised.agent.injected[0]?.content.map((block) => block.text ?? '') ?? []
+    expect(raisedBlocks).toHaveLength(3)
+  })
+
+  it('a spent Budget A injects nothing and leaves the Think shot unspent', async () => {
+    const h = harness({ budgets: { recallSpendTokens: 100 }, searchResults: [topic] })
+    h.registry.addRecallTokens('agent-0', 100)
+    stream(h.agent, streamStart('a1', 1), textDelta('<think>why does the build fail</think>', 'a1'))
+    await h.settle()
+    // The search still ran (the headroom sits after it); the skip lands
+    // before the shot is consumed and before anything injects.
+    expect(h.memory.searchRequests).toHaveLength(1)
+    expect(h.agent.injected).toHaveLength(0)
+    expect(h.registry.thinkBudgetLeft('session-1')).toBe(3)
+    expect(h.registry.totalRecallTokensUsed()).toBe(100) // nothing charged
+    // Positive witness: the same block on a raised cap spends the shot.
+    const raised = harness({ budgets: { recallSpendTokens: 6_000 }, searchResults: [topic] })
+    stream(raised.agent, streamStart('a1', 1), textDelta('<think>why does the build fail</think>', 'a1'))
+    await raised.settle()
+    expect(raised.agent.injected).toHaveLength(1)
+    expect(raised.registry.thinkBudgetLeft('session-1')).toBe(2)
+  })
+
+  it('Budget B overrun never suppresses the Think intercept (acceptance check 2)', async () => {
+    const h = harness({ budgets: { globalMemoryTokens: 10 }, searchResults: [topic, topicB] })
+    h.registry.addTurnStartTokens('agent-0', 500) // B meter far over
+    stream(h.agent, streamStart('a1', 1), textDelta('<think>why does the build fail</think>', 'a1'))
+    await h.settle()
+    expect(h.agent.injected).toHaveLength(1)
+    const blocks = h.agent.injected[0]?.content.map((block) => block.text ?? '') ?? []
+    expect(blocks).toHaveLength(3)
+    // The Think intercept charges Budget A only; B's meter is untouched.
+    expect(h.registry.turnStartTokensUsedTotal()).toBe(500)
   })
 })

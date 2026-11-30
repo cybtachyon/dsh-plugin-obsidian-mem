@@ -106,7 +106,7 @@ each commit. Additional rules specific to this plan:
  - [x] [TASK-005-registry-two-counters](docs/PLAN-budget-split-TASK-005-registry-two-counters.md)
  - [x] [TASK-006-cycle-reset-hook](docs/PLAN-budget-split-TASK-006-cycle-reset-hook.md)
  - [x] [TASK-007-turnstart-gate-rewrite](docs/PLAN-budget-split-TASK-007-turnstart-gate-rewrite.md)
- - [ ] [TASK-008-intercept-spend-gate](docs/PLAN-budget-split-TASK-008-intercept-spend-gate.md)
+ - [x] [TASK-008-intercept-spend-gate](docs/PLAN-budget-split-TASK-008-intercept-spend-gate.md)
 
 ### Phase 3: Service and report surfaces
 

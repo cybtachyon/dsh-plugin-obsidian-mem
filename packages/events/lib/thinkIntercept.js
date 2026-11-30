@@ -32,7 +32,11 @@
  * toolkit.ts, where a session never gets back what it itself wrote, no
  * matter which agent instance of that session wrote it), the per-turn
  * `budgets.thinkShotsPerTurn` gate via the registry counter, and
- * `wrapRecalled` envelopes through `agent.inject()` (never wakes). A
+ * `wrapRecalled` envelopes through `agent.inject()` (never wakes). Budget A
+ * (PLAN-budget-split TASK-008): the fresh blocks trim to the
+ * `budgets.recallSpendTokens` headroom (whole blocks kept while they fit,
+ * Q-TRIM), checked BEFORE the shot is spent so a spent-budget skip leaves
+ * the shot for a later block; Budget B never gates or is charged here. A
  * successful injection then sleeps: the NEXT completed think
  * block is consumed unprocessed (`THINK_SLEEP_BLOCKS_AFTER_INJECTION`),
  * giving the agent room to absorb what arrived before another recall wave;
@@ -43,7 +47,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { INTENT_MARKERS, INTENTS_FILE, isIntentMarker, } from '../../core/lib/index.js';
+import { INTENT_MARKERS, INTENTS_FILE, approxTokens, isIntentMarker, } from '../../core/lib/index.js';
 import { boundSummary } from './host.js';
 import { collectFreshSources, deliverProvisionNotice, fireAndForget, injectNotice, isRecallSuppressed, logSearchFailure, makeWarnOnce, markSourceInjected, messageIdFactory, retainProvisionNotice, runGuarded, } from './toolkit.js';
 /** Completed-block search top K (task file: topK=2). */
@@ -233,6 +237,25 @@ async function runThinkRecall(watcher, sessionId, blockText, matched) {
     if (fresh.length === 0) {
         return;
     }
+    // Budget A headroom (PLAN-budget-split TASK-008): the same headroom every
+    // recall path charges against, checked before the Think shot is spent so a
+    // skip on spent budget leaves the shot for a later block. Whole blocks are
+    // kept while they fit (Q-TRIM, the same prefix rule as
+    // turnStart's budgetedRecallSources); nothing fits, nothing injects.
+    const fitTokens = memory.config.budgets.recallSpendTokens - registry.totalRecallTokensUsed();
+    const kept = [];
+    let blockTokens = 0;
+    for (const item of fresh) {
+        const cost = approxTokens(item.block);
+        if (blockTokens + cost > fitTokens) {
+            break;
+        }
+        blockTokens += cost;
+        kept.push(item);
+    }
+    if (kept.length === 0) {
+        return;
+    }
     // The per-turn cap is the last gate before any injection; the counter
     // itself is the budget (turnStart's noteTurn resets it each new turn).
     if (!registry.consumeThinkShot(sessionId)) {
@@ -241,8 +264,8 @@ async function runThinkRecall(watcher, sessionId, blockText, matched) {
     const newId = messageIdFactory(deps);
     let injectedTokens = deliverProvisionNotice(deps.agent, newId, registry);
     const header = `Memory related to: ${queryString}.`;
-    injectedTokens += injectNotice(deps.agent, newId(), boundSummary(`think recall: ${matched.join(', ')}`), [header, ...fresh.map((item) => item.block)]);
-    for (const item of fresh) {
+    injectedTokens += injectNotice(deps.agent, newId(), boundSummary(`think recall: ${matched.join(', ')}`), [header, ...kept.map((item) => item.block)]);
+    for (const item of kept) {
         markSourceInjected(registry, sessionId, item);
     }
     registry.addRecallTokens(sessionId, injectedTokens);

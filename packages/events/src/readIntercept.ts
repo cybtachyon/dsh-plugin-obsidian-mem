@@ -9,6 +9,14 @@
  * name: `memory_read` never appears here because it is a different tool
  * name and reads through the service, not the harness registry.
  *
+ * Budget A (PLAN-budget-split TASK-008): the fresh sections trim to the
+ * `budgets.recallSpendTokens` headroom (knob minus
+ * `registry.totalRecallTokensUsed()`), whole blocks kept while they fit
+ * (Q-TRIM). A spent headroom injects nothing: the search still ran, the
+ * retained provision notice stays pending, and the throttle, cap, and
+ * covered-directory bookkeeping stay unspent. Budget B never gates this
+ * flow; its meter is not charged here either.
+ *
  * Loop guard (task file, DoD "vault-file skip"): a file inside a registered
  * vault is itself indexed memory, and reading it must never trigger more
  * memory injection. On top of that, the session throttle (15 s window),
@@ -26,6 +34,7 @@
 
 import { basename, dirname, extname, isAbsolute, normalize, resolve, sep } from 'node:path'
 import {
+  approxTokens,
   classifyPath,
   normalizeExtension,
 } from '../../core/lib/index.js'
@@ -55,6 +64,7 @@ import {
   retainProvisionNotice,
   runGuarded,
   sessionWorkspaceCwd,
+  type FreshSource,
   type WarnOnce,
 } from './toolkit.js'
 
@@ -197,6 +207,28 @@ async function runExactRecall(
     return
   }
 
+  // Budget A headroom (PLAN-budget-split TASK-008): what all four recall
+  // paths may still inject, computed after the search ran and before
+  // anything is consumed. Whole blocks are kept while they fit (Q-TRIM, the
+  // same prefix rule as turnStart's budgetedRecallSources); a spent
+  // headroom answers empty and the flow returns with the notice retained,
+  // the cap unspent, and the throttle unset. The locality line rides
+  // whatever fits; the envelope text is framing, not memory.
+  const fitTokens = memory.config.budgets.recallSpendTokens - registry.totalRecallTokensUsed()
+  const kept: FreshSource[] = []
+  let blockTokens = 0
+  for (const item of fresh) {
+    const cost = approxTokens(item.block)
+    if (blockTokens + cost > fitTokens) {
+      break
+    }
+    blockTokens += cost
+    kept.push(item)
+  }
+  if (kept.length === 0) {
+    return
+  }
+
   const newId = messageIdFactory(deps)
   let injectedTokens = deliverProvisionNotice(agent, newId, registry)
   // One envelope: the locality note names the file being read, then the
@@ -206,9 +238,9 @@ async function runExactRecall(
     agent,
     newId(),
     boundSummary(`read recall for ${absPath}`),
-    [locality, ...fresh.map((item) => item.block)],
+    [locality, ...kept.map((item) => item.block)],
   )
-  for (const item of fresh) {
+  for (const item of kept) {
     markSourceInjected(registry, sessionId, item)
   }
   registry.noteReadInjection(sessionId, dir)

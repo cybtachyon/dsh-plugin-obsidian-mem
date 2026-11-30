@@ -9,6 +9,14 @@
  * name: `memory_read` never appears here because it is a different tool
  * name and reads through the service, not the harness registry.
  *
+ * Budget A (PLAN-budget-split TASK-008): the fresh sections trim to the
+ * `budgets.recallSpendTokens` headroom (knob minus
+ * `registry.totalRecallTokensUsed()`), whole blocks kept while they fit
+ * (Q-TRIM). A spent headroom injects nothing: the search still ran, the
+ * retained provision notice stays pending, and the throttle, cap, and
+ * covered-directory bookkeeping stay unspent. Budget B never gates this
+ * flow; its meter is not charged here either.
+ *
  * Loop guard (task file, DoD "vault-file skip"): a file inside a registered
  * vault is itself indexed memory, and reading it must never trigger more
  * memory injection. On top of that, the session throttle (15 s window),

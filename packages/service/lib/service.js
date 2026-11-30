@@ -59,6 +59,15 @@ const SETTINGS_FILE_VERSION = 1;
 const EMBEDDER_CARD_SETTINGS_KEYS = ['vectorDim', 'model.id', 'model.cacheDir'];
 /** Milliseconds teardown waits for unsettled write follow-ups before it proceeds (PLAN-async-writes Q3). */
 export const TEARDOWN_FLUSH_TIMEOUT_MS = 60_000;
+/** BudgetIndex pairs a cap with its meter reading into a GlobalMemoryIndex. */
+function budgetIndex(budgetTokens, usedTokens) {
+    return {
+        budgetTokens,
+        usedTokens,
+        remainingTokens: Math.max(0, budgetTokens - usedTokens),
+        overBudget: isOverGlobalBudget(usedTokens, budgetTokens),
+    };
+}
 /** Upper bound on stored chunk vectors pulled per candidate note. */
 const DREAM_VECTOR_QUERY_LIMIT = 16;
 /** nodeServiceFs as ServiceFs over node:fs. */
@@ -662,6 +671,10 @@ export class ObsidianMemService extends Service {
             },
             indexer: this.indexer?.progress() ?? null,
             budgets: { ...this.config.budgets },
+            budgetUsage: {
+                recallSpend: this.recallSpendIndex(),
+                turnStart: this.globalMemoryIndex(),
+            },
             dreaming: {
                 ...this.config.dreaming,
                 schedules: this.config.dreaming.schedules.map((s) => ({ ...s })),
@@ -754,22 +767,25 @@ export class ObsidianMemService extends Service {
         return this.commitCardSettings({});
     }
     /**
-     * GlobalMemoryIndex is the global recall-budget view (TASK-045): the
-     * configured budget against the recall tokens the wired
-     * {@link ObsidianMemService.sessionRegistry} sums across every session it
-     * knows. Before the events row wires a registry the view reports zero
-     * use (nothing has been injected since the last successful dream or
-     * host restart).
+     * GlobalMemoryIndex is Budget B's view (PLAN-budget-split TASK-009): the
+     * `budgets.globalMemoryTokens` cap against the turn-start-channel tokens
+     * the wired {@link ObsidianMemService.sessionRegistry} sums for the
+     * current development cycle. Report-only: nothing suppresses memory on
+     * this budget. Before the events row wires a registry the view reports
+     * zero use.
      */
     globalMemoryIndex() {
-        const budgetTokens = this.config.budgets.globalMemoryTokens;
-        const usedTokens = this.sessionRegistryValue?.totalRecallTokensUsed() ?? 0;
-        return {
-            budgetTokens,
-            usedTokens,
-            remainingTokens: Math.max(0, budgetTokens - usedTokens),
-            overBudget: isOverGlobalBudget(usedTokens, budgetTokens),
-        };
+        return budgetIndex(this.config.budgets.globalMemoryTokens, this.sessionRegistryValue?.turnStartTokensUsedTotal() ?? 0);
+    }
+    /**
+     * RecallSpendIndex is Budget A's view (PLAN-budget-split TASK-009): the
+     * `budgets.recallSpendTokens` cap against every recall token the wired
+     * registry sums across all four recall paths, measured on the window of
+     * the live counters since the last successful dream or host restart.
+     * Before the events row wires a registry the view reports zero use.
+     */
+    recallSpendIndex() {
+        return budgetIndex(this.config.budgets.recallSpendTokens, this.sessionRegistryValue?.totalRecallTokensUsed() ?? 0);
     }
     /**
      * SetSessionRegistry wires the events-owned SessionRegistry (TASK-040
@@ -974,9 +990,11 @@ export class ObsidianMemService extends Service {
                 // the launch text.
                 commitMemory: (message) => this.vaultGit.commitAllShared(message),
                 gitRoots: () => this.vaultGit.adoptedRoots(),
-                // Successful compaction rebaselines the global recall budget
+                // Successful compaction rebaselines Budget A's spend window
                 // (PLAN-budget-rebaseline TASK-002): the closure reads the wired
                 // registry at call time, and no-ops before the events row wires one.
+                // It zeroes Budget A only; Budget B's window belongs to the
+                // development cycle and events' root-registration reset (TASK-006).
                 onRunSucceeded: () => { this.sessionRegistryValue?.resetRecallUsage(); },
                 log: (message) => {
                     this.log.info(`dream: ${message}`);

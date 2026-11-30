@@ -110,7 +110,7 @@ each commit. Additional rules specific to this plan:
 
 ### Phase 3: Service and report surfaces
 
- - [ ] [TASK-009-service-budget-views](docs/PLAN-budget-split-TASK-009-service-budget-views.md)
+ - [x] [TASK-009-service-budget-views](docs/PLAN-budget-split-TASK-009-service-budget-views.md)
  - [ ] [TASK-010-audit-dream-wording](docs/PLAN-budget-split-TASK-010-audit-dream-wording.md)
  - [ ] [TASK-011-tools-renderer-wording](docs/PLAN-budget-split-TASK-011-tools-renderer-wording.md)
 

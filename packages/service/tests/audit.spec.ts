@@ -21,7 +21,7 @@ import { DEFAULT_BUDGETS, DEFAULT_READINESS_TIMEOUT_MS, resolveServiceConfig, va
 import type { ObsidianMemConfig } from '../src/config.ts'
 import { STATE_FILE_NAME } from '../src/indexer.ts'
 import { ObsidianMemService } from '../src/service.ts'
-import type { ObsidianMemStatus, ServiceFs, VaultEntry } from '../src/service.ts'
+import type { GlobalMemoryIndex, ObsidianMemStatus, ServiceFs, VaultEntry } from '../src/service.ts'
 
 /**
  * Report-shape tests for the TASK-034 read-only audit engine, run against
@@ -173,10 +173,21 @@ function statusFixture(over: Partial<ObsidianMemStatus> = {}): ObsidianMemStatus
     // it carries the shipped defaults so the echo cannot restate a stale
     // number. The budget math this spec pins comes from globalIndexFixture.
     budgets: { ...DEFAULT_BUDGETS },
+    // The live meter echo (PLAN-budget-split TASK-009) is inert for the
+    // audit engine too: both budgets report zero use at their shipped caps.
+    budgetUsage: {
+      recallSpend: zeroIndex(DEFAULT_BUDGETS.recallSpendTokens),
+      turnStart: zeroIndex(DEFAULT_BUDGETS.globalMemoryTokens),
+    },
     dreaming: { schedules: [], model: '', nearDuplicateThreshold: DREAM_NEAR_DUPLICATE_THRESHOLD },
     dream: { state: 'idle', blocked: null, lastDreamAt: null, lastRun: null },
   }
   return { ...base, ...over }
+}
+
+/** ZeroIndex pairs a cap with no recorded use: the inert status meter. */
+function zeroIndex(budgetTokens: number): GlobalMemoryIndex {
+  return { budgetTokens, usedTokens: 0, remainingTokens: budgetTokens, overBudget: false }
 }
 
 function globalIndexFixture(over: { budgetTokens?: number, usedTokens?: number, overBudget?: boolean } = {}) {

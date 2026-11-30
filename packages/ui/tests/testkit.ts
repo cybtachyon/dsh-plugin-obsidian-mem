@@ -14,7 +14,7 @@ import { Buffer } from 'node:buffer'
 import type { IncomingLike, OutgoingLike, ScheduleGateway, WebServerRoute } from '../src/host.ts'
 import { ROUTES } from '../src/index.ts'
 import { GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
-import type { CardEditablePartial, CardSettingsPatch, CardSettingsView, ObsidianMemStatus, RouteService, VaultEntry } from '../../service/lib/index.js'
+import type { CardEditablePartial, CardSettingsPatch, CardSettingsView, GlobalMemoryIndex, ObsidianMemStatus, RouteService, VaultEntry } from '../../service/lib/index.js'
 import type { AuditReport, AuditRequest } from '../../service/lib/audit.js'
 import type { DreamEngineResult, DreamRequest, DreamRunSummary } from '../../service/lib/dream.js'
 import type { MemorySearchResult, SearchRequest } from '../../service/lib/search.js'
@@ -189,6 +189,22 @@ export function makeRouteServiceWithCalls(options: RouteServiceOptions = {}): Fa
   return { service, calls }
 }
 
+/** BaseBudgets is the fixture budget group the status and card fakes share. */
+const BASE_BUDGETS = {
+  turnStartRecallTokens: 600,
+  globalMemoryTokens: 20_000,
+  recallSpendTokens: 40_000,
+  readSections: 4,
+  readSectionTokens: 250,
+  searchTopK: 6,
+  thinkShotsPerTurn: 1,
+}
+
+/** ZeroMeter pairs a cap with no recorded use: the status fake's inert meter. */
+function zeroMeter(budgetTokens: number): GlobalMemoryIndex {
+  return { budgetTokens, usedTokens: 0, remainingTokens: budgetTokens, overBudget: false }
+}
+
 /** Complete ObsidianMemStatus with the ready-state defaults every spec starts from. */
 export function baseStatus(overrides: Partial<ObsidianMemStatus> = {}): ObsidianMemStatus {
   return {
@@ -213,14 +229,12 @@ export function baseStatus(overrides: Partial<ObsidianMemStatus> = {}): Obsidian
       readinessTimeoutMs: 600_000,
     },
     indexer: { indexed: 12, pending: 0, errors: 0, llmErrors: 0 },
-    budgets: {
-      turnStartRecallTokens: 600,
-      globalMemoryTokens: 20_000,
-      recallSpendTokens: 40_000,
-      readSections: 4,
-      readSectionTokens: 250,
-      searchTopK: 6,
-      thinkShotsPerTurn: 1,
+    budgets: { ...BASE_BUDGETS },
+    // Live meter echo (PLAN-budget-split TASK-009): both budgets at rest,
+    // so a spec that wants a moving meter passes it in `overrides`.
+    budgetUsage: {
+      recallSpend: zeroMeter(BASE_BUDGETS.recallSpendTokens),
+      turnStart: zeroMeter(BASE_BUDGETS.globalMemoryTokens),
     },
     dreaming: {
       schedules: [{ id: 'nightly', label: 'Nightly sweep', everySeconds: 86_400 }],
@@ -239,15 +253,7 @@ export function baseCardSettings(): CardSettingsView {
       vectorDim: 384,
       model: { id: 'Xenova/multilingual-e5-small', cacheDir: '/home/u/.cache/dsh/models' },
       milvus: { dbPath: '/home/u/.dsh/obsidian-mem-db' },
-      budgets: {
-        turnStartRecallTokens: 600,
-        globalMemoryTokens: 20_000,
-        recallSpendTokens: 40_000,
-        readSections: 4,
-        readSectionTokens: 250,
-        searchTopK: 6,
-        thinkShotsPerTurn: 1,
-      },
+      budgets: { ...BASE_BUDGETS },
       llm: { enabled: false, baseUrl: '', model: '', apiKeyEnv: '' },
       git: { enabled: false, churnThresholdPercent: 50, churnWindowCommits: 8 },
     },

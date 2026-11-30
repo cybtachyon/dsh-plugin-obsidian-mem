@@ -12,6 +12,7 @@ import {
   GLOBAL_MEMORY_FILE_DEFAULT,
   GLOBAL_MEMORY_TOKENS,
   INTENTS_FILE,
+  RECALL_SPEND_TOKENS,
   VECTOR_DIM_DEFAULT,
   dbDir,
   defaultVaultPath,
@@ -21,7 +22,7 @@ import {
   serializeNoteWithRaw,
   stateDir,
 } from '../../core/lib/index.js'
-import type { GitRunner, NoteMeta } from '../../core/lib/index.js'
+import type { GitRunner, NoteMeta, SessionRegistryView } from '../../core/lib/index.js'
 import { fakeEmbedder } from '../src/embedder.ts'
 import type { Embedder } from '../src/embedder.ts'
 import {
@@ -423,6 +424,34 @@ function harness(options: HarnessOptions = {}) {
   }
   const service = new ObsidianMemService(ctx.ctx, config, hooks)
   return { fs, ctx, launcher, client, indexer, prewarm, order, service }
+}
+
+/**
+ * RegistryFake builds a structural SessionRegistryView whose two budget
+ * meters answer from the returned `state`, so a spec drives Budget A
+ * (`recallSpend`) and Budget B (`turnStart`) independently and mutates the
+ * readings mid-test. `state.resets` counts the Budget A zeroing the dream
+ * ok path drives.
+ */
+function registryFake(meters: { recallSpend?: number; turnStart?: number } = {}): {
+  registry: SessionRegistryView
+  state: { recallSpend: number; turnStart: number; resets: number }
+} {
+  const state = {
+    recallSpend: meters.recallSpend ?? 0,
+    turnStart: meters.turnStart ?? 0,
+    resets: 0,
+  }
+  const registry: SessionRegistryView = {
+    totalRecallTokensUsed: () => state.recallSpend,
+    turnStartTokensUsedTotal: () => state.turnStart,
+    resetRecallUsage: () => {
+      state.recallSpend = 0
+      state.resets += 1
+    },
+    setThinkShotsPerTurn: () => {},
+  }
+  return { registry, state }
 }
 
 function testMeta(overrides: Partial<NoteMeta> = {}): NoteMeta {
@@ -1543,35 +1572,41 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(status.budgets.recallSpendTokens).toBe(DEFAULT_BUDGETS.recallSpendTokens)
   })
 
-  it('globalMemoryIndex reports the configured budget with zero use until wired', () => {
-    const h = harness({ config: { budgets: { globalMemoryTokens: 2500 } } })
+  it('both budget indexes report their configured cap with zero use until wired', () => {
+    const h = harness({ config: { budgets: { globalMemoryTokens: 2500, recallSpendTokens: 20_000 } } })
     expect(h.service.globalMemoryIndex()).toEqual({
       budgetTokens: 2500,
       usedTokens: 0,
       remainingTokens: 2500,
       overBudget: false,
     })
-    expect(harness().service.globalMemoryIndex().budgetTokens).toBe(GLOBAL_MEMORY_TOKENS)
+    expect(h.service.recallSpendIndex()).toEqual({
+      budgetTokens: 20_000,
+      usedTokens: 0,
+      remainingTokens: 20_000,
+      overBudget: false,
+    })
+    const shipped = harness().service
+    expect(shipped.globalMemoryIndex().budgetTokens).toBe(GLOBAL_MEMORY_TOKENS)
+    expect(shipped.recallSpendIndex().budgetTokens).toBe(RECALL_SPEND_TOKENS)
   })
 
-  it('globalMemoryIndex echoes the wired registry with the flip at the cap', () => {
+  it('globalMemoryIndex echoes Budget B counter with the flip at the cap', () => {
     const h = harness({ config: { budgets: { globalMemoryTokens: 2500 } } })
-    let used = 2400
-    h.service.setSessionRegistry({
-      totalRecallTokensUsed: () => used,
-      resetRecallUsage: () => { used = 0 },
-      setThinkShotsPerTurn: () => {},
-    })
+    const { registry, state } = registryFake({ turnStart: 2400, recallSpend: 18_000 })
+    h.service.setSessionRegistry(registry)
     expect(h.service.globalMemoryIndex()).toEqual({
       budgetTokens: 2500,
       usedTokens: 2400,
       remainingTokens: 100,
       overBudget: false,
     })
+    // The A counter feeds this view no more than the B counter feeds A's.
+    expect(h.service.recallSpendIndex().usedTokens).toBe(18_000)
     // Exactly at the cap is not over; the flip happens at cap + 1.
-    used = 2500
+    state.turnStart = 2500
     expect(h.service.globalMemoryIndex().overBudget).toBe(false)
-    used = 2501
+    state.turnStart = 2501
     expect(h.service.globalMemoryIndex()).toEqual({
       budgetTokens: 2500,
       usedTokens: 2501,
@@ -1582,14 +1617,55 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(h.service.globalMemoryIndex().usedTokens).toBe(0)
   })
 
+  it('recallSpendIndex echoes Budget A counter with the flip at the cap', () => {
+    const h = harness({ config: { budgets: { recallSpendTokens: 20_000 } } })
+    const { registry, state } = registryFake({ turnStart: 2400, recallSpend: 19_999 })
+    h.service.setSessionRegistry(registry)
+    expect(h.service.recallSpendIndex()).toEqual({
+      budgetTokens: 20_000,
+      usedTokens: 19_999,
+      remainingTokens: 1,
+      overBudget: false,
+    })
+    expect(h.service.globalMemoryIndex().usedTokens).toBe(2400)
+    state.recallSpend = 20_000
+    expect(h.service.recallSpendIndex().overBudget).toBe(false)
+    state.recallSpend = 20_001
+    expect(h.service.recallSpendIndex()).toEqual({
+      budgetTokens: 20_000,
+      usedTokens: 20_001,
+      remainingTokens: 0,
+      overBudget: true,
+    })
+    h.service.setSessionRegistry(null)
+    expect(h.service.recallSpendIndex().usedTokens).toBe(0)
+  })
+
+  it('status().budgetUsage carries both live indexes without an audit pass', () => {
+    const h = harness({ config: { budgets: { globalMemoryTokens: 2500, recallSpendTokens: 20_000 } } })
+    const { registry, state } = registryFake({ turnStart: 2400, recallSpend: 18_000 })
+    h.service.setSessionRegistry(registry)
+    expect(h.service.status().budgetUsage).toEqual({
+      turnStart: { budgetTokens: 2500, usedTokens: 2400, remainingTokens: 100, overBudget: false },
+      recallSpend: { budgetTokens: 20_000, usedTokens: 18_000, remainingTokens: 2000, overBudget: false },
+    })
+    // Live meters: the next poll sees the move with no audit run in between.
+    state.turnStart = 2600
+    expect(h.service.status().budgetUsage.turnStart).toEqual({
+      budgetTokens: 2500,
+      usedTokens: 2600,
+      remainingTokens: 0,
+      overBudget: true,
+    })
+    expect(h.fs.mutations).toEqual([])
+  })
+
   it('audit echoes the wired registry budget numbers (TASK-045)', async () => {
     const h = harness({ config: { budgets: { globalMemoryTokens: 2500 } } })
     await h.service.ensureMemoryAccess()
-    h.service.setSessionRegistry({
-      totalRecallTokensUsed: () => 3200,
-      resetRecallUsage: () => {},
-      setThinkShotsPerTurn: () => {},
-    })
+    // The audit's budget lines read Budget B (PLAN-budget-split TASK-009):
+    // A's counter carries a far larger reading that must not reach the report.
+    h.service.setSessionRegistry(registryFake({ turnStart: 3200, recallSpend: 250_000 }).registry)
     const report = await h.service.audit()
     expect(report.budget.usedTokens).toBe(3200)
     expect(report.budget.budgetTokens).toBe(2500)
@@ -1597,26 +1673,27 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(report.budget.overBudget).toBe(true)
     const over = report.issues.find((entry) => entry.id === 'budget.over')
     expect(over?.detail).toContain('3200 of 2500 tokens used')
-    // TASK-002 wording: the line names the window the number covers.
+    // TASK-002 wording: the line names the window the number covers. The
+    // sentence still names Budget A's window; TASK-010 re-words it for the
+    // cycle.
     expect(over?.detail).toContain('injected since the last successful dream or host restart')
     expect(over?.remediation).toContain('memory_dream')
   })
 
-  it('setSessionRegistry wires the events-owned registry into the budget view', () => {
+  it('setSessionRegistry wires the events-owned registry into the budget views', () => {
     const h = harness()
     expect(h.service.sessionRegistry).toBeNull()
-    const registry = {
-      totalRecallTokensUsed: () => 42,
-      resetRecallUsage: () => {},
-      setThinkShotsPerTurn: () => {},
-    }
+    const { registry } = registryFake({ turnStart: 7, recallSpend: 42 })
     h.service.setSessionRegistry(registry)
     expect(h.service.sessionRegistry).toBe(registry)
-    // TASK-045: the wired registry's sums feed globalMemoryIndex directly.
-    expect(h.service.globalMemoryIndex().usedTokens).toBe(42)
+    // TASK-045: the wired registry's sums feed the two views directly, each
+    // reading its own counter.
+    expect(h.service.globalMemoryIndex().usedTokens).toBe(7)
+    expect(h.service.recallSpendIndex().usedTokens).toBe(42)
     h.service.setSessionRegistry(null)
     expect(h.service.sessionRegistry).toBeNull()
     expect(h.service.globalMemoryIndex().usedTokens).toBe(0)
+    expect(h.service.recallSpendIndex().usedTokens).toBe(0)
   })
 
   it('dream() defaults to the deterministic plan and seeds the prompt once', async () => {
@@ -1690,40 +1767,37 @@ describe('dream run launch wiring (TASK-002)', () => {
 // PLAN-budget-rebaseline TASK-002: a successful dream run rewires the
 // service-side DreamDeps.onRunSucceeded to the wired registry's
 // resetRecallUsage, so the over-budget view recovers without a restart.
+// PLAN-budget-split TASK-009: that reset zeroes Budget A only, so this
+// describe pins the recallSpendIndex view; Budget B's window belongs to the
+// development cycle.
 
 describe('dream budget rebaseline wiring', () => {
-  it('a successful dream run resets the wired registry so the budget view recovers', async () => {
+  it('a successful dream run resets Budget A so the spend view recovers', async () => {
     const agents = fakeGateway()
     const h = harness({
-      config: { budgets: { globalMemoryTokens: 2500 } },
+      config: { budgets: { recallSpendTokens: 2500 } },
       services: {
         agents: agents.gateway,
         agentDefaultModel: { currentSelection: () => ({ provider: 'p', model: 'm' }) },
       },
     })
-    let used = 3200
-    let resets = 0
-    h.service.setSessionRegistry({
-      totalRecallTokensUsed: () => used,
-      resetRecallUsage: () => {
-        used = 0
-        resets += 1
-      },
-      setThinkShotsPerTurn: () => {},
-    })
-    expect(h.service.globalMemoryIndex().overBudget).toBe(true)
+    const { registry, state } = registryFake({ recallSpend: 3200, turnStart: 2400 })
+    h.service.setSessionRegistry(registry)
+    expect(h.service.recallSpendIndex().overBudget).toBe(true)
     const result = await h.service.dream({ operation: 'run' })
     if (result.operation !== 'run') {
       throw new Error('expected the run operation')
     }
     expect((await result.done).ok).toBe(true)
-    expect(resets).toBe(1)
-    expect(h.service.globalMemoryIndex()).toEqual({
+    expect(state.resets).toBe(1)
+    expect(h.service.recallSpendIndex()).toEqual({
       budgetTokens: 2500,
       usedTokens: 0,
       remainingTokens: 2500,
       overBudget: false,
     })
+    // Budget B keeps its reading: only the cycle reset clears it (TASK-006).
+    expect(h.service.globalMemoryIndex().usedTokens).toBe(2400)
   })
 
   it('a refused run leaves the wired registry usage untouched', async () => {
@@ -1732,18 +1806,14 @@ describe('dream budget rebaseline wiring', () => {
       // Blocked: no agentDefaultModel service, so the run is refused.
       services: { agents: agents.gateway },
     })
-    let resets = 0
-    h.service.setSessionRegistry({
-      totalRecallTokensUsed: () => 9999,
-      resetRecallUsage: () => { resets += 1 },
-      setThinkShotsPerTurn: () => {},
-    })
+    const { registry, state } = registryFake({ recallSpend: 9999 })
+    h.service.setSessionRegistry(registry)
     await expect(h.service.dream({ operation: 'run' })).rejects.toThrow(
       'no provider/model can be resolved for the dream agent',
     )
     expect(agents.created).toEqual([])
-    expect(resets).toBe(0)
-    expect(h.service.globalMemoryIndex().usedTokens).toBe(9999)
+    expect(state.resets).toBe(0)
+    expect(h.service.recallSpendIndex().usedTokens).toBe(9999)
   })
 })
 
@@ -1829,11 +1899,7 @@ describe('card settings live apply (TASK-004)', () => {
     const h = harness(vaultSeeds)
     await h.service.ensureMemoryAccess()
     const setThinkShotsPerTurn = vi.fn()
-    h.service.setSessionRegistry({
-      totalRecallTokensUsed: () => 0,
-      resetRecallUsage: () => {},
-      setThinkShotsPerTurn,
-    })
+    h.service.setSessionRegistry({ ...registryFake().registry, setThinkShotsPerTurn })
     await h.service.updateCardSettings({ set: { budgets: { thinkShotsPerTurn: 5 } } })
     expect(h.service.config.budgets.thinkShotsPerTurn).toBe(5)
     expect(setThinkShotsPerTurn).toHaveBeenCalledWith(5)

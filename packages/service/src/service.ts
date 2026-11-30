@@ -197,14 +197,32 @@ export interface ObsidianMemWriteResult {
   relPath: string
 }
 
-/** The global recall-budget view (TASK-045): configured budget vs injected usage. */
+/**
+ * GlobalMemoryIndex is one budget's view: the configured cap against what
+ * the wired registry sums for that budget's channel (TASK-045; split in
+ * PLAN-budget-split TASK-009). Two instances ship:
+ * {@link ObsidianMemService.globalMemoryIndex} reports Budget B (the
+ * turn-start channel of the current development cycle) and
+ * {@link ObsidianMemService.recallSpendIndex} reports Budget A (every
+ * recall injection across all four recall paths).
+ */
 export interface GlobalMemoryIndex {
   budgetTokens: number
-  /** Recall tokens injected across every session the wired registry knows. */
+  /** Tokens the view's channel has injected for its window. */
   usedTokens: number
   remainingTokens: number
   /** True when usedTokens exceeds budgetTokens (strictly over). */
   overBudget: boolean
+}
+
+/** BudgetIndex pairs a cap with its meter reading into a GlobalMemoryIndex. */
+function budgetIndex(budgetTokens: number, usedTokens: number): GlobalMemoryIndex {
+  return {
+    budgetTokens,
+    usedTokens,
+    remainingTokens: Math.max(0, budgetTokens - usedTokens),
+    overBudget: isOverGlobalBudget(usedTokens, budgetTokens),
+  }
 }
 
 /**
@@ -241,6 +259,16 @@ export interface ObsidianMemStatus {
   }
   indexer: IndexProgress | null
   budgets: ResolvedObsidianMemConfig['budgets']
+  /**
+   * Live readings of both budget meters taken at this poll (PLAN-budget-
+   * split TASK-009), so the card shows the meters without an audit pass.
+   */
+  budgetUsage: {
+    /** Budget A: all four recall paths since the last dream or restart. */
+    recallSpend: GlobalMemoryIndex
+    /** Budget B: the turn-start channel of the current cycle. */
+    turnStart: GlobalMemoryIndex
+  }
   dreaming: ResolvedObsidianMemConfig['dreaming']
   /** DreamOrchestrator runtime view for the card Dreaming section. */
   dream: ObsidianMemDreamStatus
@@ -1128,6 +1156,10 @@ export class ObsidianMemService
       },
       indexer: this.indexer?.progress() ?? null,
       budgets: { ...this.config.budgets },
+      budgetUsage: {
+        recallSpend: this.recallSpendIndex(),
+        turnStart: this.globalMemoryIndex(),
+      },
       dreaming: {
         ...this.config.dreaming,
         schedules: this.config.dreaming.schedules.map((s) => ({ ...s })),
@@ -1229,22 +1261,32 @@ export class ObsidianMemService
   }
 
   /**
-   * GlobalMemoryIndex is the global recall-budget view (TASK-045): the
-   * configured budget against the recall tokens the wired
-   * {@link ObsidianMemService.sessionRegistry} sums across every session it
-   * knows. Before the events row wires a registry the view reports zero
-   * use (nothing has been injected since the last successful dream or
-   * host restart).
+   * GlobalMemoryIndex is Budget B's view (PLAN-budget-split TASK-009): the
+   * `budgets.globalMemoryTokens` cap against the turn-start-channel tokens
+   * the wired {@link ObsidianMemService.sessionRegistry} sums for the
+   * current development cycle. Report-only: nothing suppresses memory on
+   * this budget. Before the events row wires a registry the view reports
+   * zero use.
    */
   globalMemoryIndex(): GlobalMemoryIndex {
-    const budgetTokens = this.config.budgets.globalMemoryTokens
-    const usedTokens = this.sessionRegistryValue?.totalRecallTokensUsed() ?? 0
-    return {
-      budgetTokens,
-      usedTokens,
-      remainingTokens: Math.max(0, budgetTokens - usedTokens),
-      overBudget: isOverGlobalBudget(usedTokens, budgetTokens),
-    }
+    return budgetIndex(
+      this.config.budgets.globalMemoryTokens,
+      this.sessionRegistryValue?.turnStartTokensUsedTotal() ?? 0,
+    )
+  }
+
+  /**
+   * RecallSpendIndex is Budget A's view (PLAN-budget-split TASK-009): the
+   * `budgets.recallSpendTokens` cap against every recall token the wired
+   * registry sums across all four recall paths, measured on the window of
+   * the live counters since the last successful dream or host restart.
+   * Before the events row wires a registry the view reports zero use.
+   */
+  recallSpendIndex(): GlobalMemoryIndex {
+    return budgetIndex(
+      this.config.budgets.recallSpendTokens,
+      this.sessionRegistryValue?.totalRecallTokensUsed() ?? 0,
+    )
   }
 
   /**
@@ -1465,9 +1507,11 @@ export class ObsidianMemService
         // the launch text.
         commitMemory: (message) => this.vaultGit.commitAllShared(message),
         gitRoots: () => this.vaultGit.adoptedRoots(),
-        // Successful compaction rebaselines the global recall budget
+        // Successful compaction rebaselines Budget A's spend window
         // (PLAN-budget-rebaseline TASK-002): the closure reads the wired
         // registry at call time, and no-ops before the events row wires one.
+        // It zeroes Budget A only; Budget B's window belongs to the
+        // development cycle and events' root-registration reset (TASK-006).
         onRunSucceeded: () => { this.sessionRegistryValue?.resetRecallUsage() },
         log: (message) => {
           this.log.info(`dream: ${message}`)

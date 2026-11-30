@@ -2,19 +2,34 @@
  * The Index status section: the seam phase and the Milvus backend (mode,
  * address, version, degradation banner with the host's own error text), the
  * indexer progress counters, the embedder model and vectorDim readout, the
- * configured recall budgets, and the global-memory meter.
+ * configured recall budgets, and the two live budget meters.
  *
- * The meter visualizes the LAST audit pass's budget report (the same
- * globalMemoryIndex numbers the audit's budget lines name): used tokens
- * against `budgets.globalMemoryTokens`, filled red past the budget. Before
- * any audit ran this process it says so instead of drawing an empty bar.
+ * Both meters draw the status poll's live `budgetUsage` readings, so they
+ * are readable without running an audit (TASK-012 retired the audit-echo
+ * meter and its pre-audit hint): "Recall spend" is Budget A (all four recall
+ * paths since the last successful dream or host restart) and "Turn-start
+ * memory" is Budget B (the turn-start channel of one development cycle).
+ * Past the cap the fill goes red; the remedy pointer lives in the Audit
+ * section's callout.
  * @module dsh-plugin-obsidian-mem/client/sections/indexStatus
  */
 import { budgetPercent, formatAge, formatCount } from '../format.js';
 import { renderStateDot, renderTag } from '../primitives.js';
 import { react } from '../react.js';
 import { RowHint } from '../cardRoot.js';
-import { KEY_STYLE, METER_TRACK_STYLE, MONO_STYLE, ROW_STYLE, WARNING_BANNER_STYLE, meterFillStyle, } from '../styles.js';
+import { HINT_STYLE, KEY_STYLE, METER_TRACK_STYLE, MONO_STYLE, ROW_STYLE, WARNING_BANNER_STYLE, meterFillStyle, } from '../styles.js';
+// The meter window captions. Budget A counts every recall path until a
+// successful dream or a host restart zeroes the counters. Budget B counts
+// only turn-start injections for the current cycle: its clauses mirror the
+// window wording the service audit ships (indexStatus.spec.ts pins them
+// against BUDGET_CYCLE_WINDOW and BUDGET_CYCLE_RESET), and the tail states
+// the TASK-006 fact that every depth-0 root registration zeroes the summed
+// counter, so with several live roots the reading covers the last root, not
+// host uptime.
+const RECALL_SPEND_CAPTION = 'all recall paths, since the last successful dream or host restart';
+const TURN_START_CAPTION = 'turn start memory, in this development cycle; '
+    + 'a new root session starts a fresh cycle and a host restart clears the counter; '
+    + 'with several live roots the window covers since the last root session registered';
 export function IndexStatusSection(props) {
     const status = props.status;
     if (status === null) {
@@ -49,26 +64,24 @@ export function IndexStatusSection(props) {
             react.createElement("span", null, `turn recall ${formatCount(budgets.turnStartRecallTokens)} t · `
                 + `global ${formatCount(budgets.globalMemoryTokens)} t · `
                 + `topK ${String(budgets.searchTopK)}`)),
-        react.createElement(BudgetMeter, { budget: props.lastBudget, fallbackBudget: budgets.globalMemoryTokens }),
+        react.createElement(BudgetMeter, { label: "Recall spend", index: status.budgetUsage.recallSpend, caption: RECALL_SPEND_CAPTION }),
+        react.createElement(BudgetMeter, { label: "Turn-start memory", index: status.budgetUsage.turnStart, caption: TURN_START_CAPTION }),
         status.dream.lastDreamAt !== null && (react.createElement("div", { style: ROW_STYLE },
             react.createElement("span", { style: KEY_STYLE }, "Last dream"),
             react.createElement("span", null, formatAge(status.dream.lastDreamAt, Date.now()))))));
 }
-// The global-memory meter. The measured numbers only exist after an audit
-// pass (report.budget echoes the global budget index), so pre-audit the
-// section states that instead of drawing a zero bar that reads as "all
-// budget free" (it is not a measurement, and a false all-clear is worse than
-// none). Over budget fills the track red: the remedy pointer lives in the
-// Audit section's callout.
-function BudgetMeter(props) {
-    if (props.budget === null) {
-        return (react.createElement(RowHint, { text: `Global memory budget: ${formatCount(props.fallbackBudget)} tokens configured. Run an audit below to measure injected-token usage.` }));
-    }
-    const percent = budgetPercent(props.budget.usedTokens, props.budget.budgetTokens);
-    return (react.createElement("div", { style: ROW_STYLE },
-        react.createElement("span", { style: KEY_STYLE }, "Global memory"),
-        react.createElement("div", { style: METER_TRACK_STYLE, role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": percent },
-            react.createElement("div", { style: meterFillStyle(percent, props.budget.overBudget) })),
-        react.createElement("span", null, `${formatCount(props.budget.usedTokens)} / ${formatCount(props.budget.budgetTokens)} tokens injected`)));
+// BudgetMeter renders one live budget meter: the status poll's
+// GlobalMemoryIndex for one budget as a track filled by usage (red past the
+// cap) over its window caption. Over budget fills red; the compaction
+// remedy pointer lives in the Audit section's callout.
+export function BudgetMeter(props) {
+    const percent = budgetPercent(props.index.usedTokens, props.index.budgetTokens);
+    return (react.createElement(react.Fragment, null,
+        react.createElement("div", { style: ROW_STYLE },
+            react.createElement("span", { style: KEY_STYLE }, props.label),
+            react.createElement("div", { style: METER_TRACK_STYLE, role: "progressbar", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": percent },
+                react.createElement("div", { style: meterFillStyle(percent, props.index.overBudget) })),
+            react.createElement("span", null, `${formatCount(props.index.usedTokens)} / ${formatCount(props.index.budgetTokens)} tokens`)),
+        react.createElement("div", { style: HINT_STYLE }, props.caption)));
 }
 //# sourceMappingURL=indexStatus.js.map

@@ -4,8 +4,9 @@
  * severity above INFO, and the over-budget callout pointing at Dreaming.
  *
  * The audit runs only when the operator asks (it walks the vaults and probes
- * the collection once). Its budget report doubles as the Index section's
- * global-memory meter, so it travels up through onBudget.
+ * the collection once). Its budget report is Budget B's, so the callout
+ * names the turn-start cycle window; the report no longer travels anywhere
+ * (the Index section's meters read the live status poll since TASK-012).
  * @module dsh-plugin-obsidian-mem/client/sections/audit
  */
 import { errorText, fetchAudit } from '../api.js';
@@ -25,7 +26,7 @@ export const AUDIT_ISSUES_SHOWN = 8;
 export const AUDIT_ROWS_SHOWN = 10;
 // ISSUE before INFO: the operator reads what is wrong first.
 const SEVERITY_RANK = { ISSUE: 0, INFO: 1 };
-export function AuditSection(props) {
+export function AuditSection() {
     const [view, setView] = react.useState('full');
     const [report, setReport] = react.useState(null);
     const [busy, setBusy] = react.useState(false);
@@ -36,7 +37,6 @@ export function AuditSection(props) {
         fetchAudit(target).then((payload) => {
             setBusy(false);
             setReport(payload.report);
-            props.onBudget(payload.report.budget);
         }, (failure) => {
             setBusy(false);
             setError(errorText(failure));
@@ -78,7 +78,9 @@ export function AuditSection(props) {
                     + `${formatBytes(report.stats.totalBytes)}`),
                 report.issues.length > 0 && renderTag(report.ok ? 'info' : 'danger', `${String(report.issues.length)} issues`)),
             report.budget.overBudget && (react.createElement("div", { style: WARNING_BANNER_STYLE }, `Global memory index over budget: ${formatCount(report.budget.usedTokens)} of `
-                + `${formatCount(report.budget.budgetTokens)} injected tokens. Ask the agent to run memory_dream, `
+                + `${formatCount(report.budget.budgetTokens)} tokens injected by turn start `
+                + 'in this development cycle; a new root session starts a fresh cycle and a '
+                + 'host restart clears the counter. Ask the agent to run memory_dream, '
                 + 'or start a run from the Dreaming section below.')),
             issues.slice(0, AUDIT_ISSUES_SHOWN).map((issue) => (react.createElement("div", { key: issue.id, style: ROW_STYLE },
                 renderTag(issue.severity === 'ISSUE' ? 'danger' : 'info', issue.severity),

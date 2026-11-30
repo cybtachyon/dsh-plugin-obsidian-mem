@@ -23,6 +23,7 @@ import {
 } from '../../core/lib/index.js'
 import type { CardEditableConfig, CardSettingsView } from '../../service/lib/index.js'
 import { CARD_SETTINGS_KEYS, DEFAULT_BUDGETS } from '../../service/lib/index.js'
+import { BUDGET_CYCLE_RESET } from '../../service/lib/audit.js'
 import type { CardSettingsPayload } from '../src/api.ts'
 import { setPrimitivesModule } from '../src/primitives.tsx'
 import { setReactModule } from '../src/react.ts'
@@ -198,6 +199,32 @@ describe('whitelist and field table', () => {
     expect(placeholder('milvus.dbPath')).toBe(dbDir('~'))
     expect(placeholder('git.churnThresholdPercent')).toBe(String(DEFAULT_CHURN_THRESHOLD_PERCENT))
     expect(placeholder('git.churnWindowCommits')).toBe(String(DEFAULT_CHURN_WINDOW_COMMITS))
+  })
+
+  // The budget knob rows name their own windows (TASK-012): the B knob
+  // (budgets.globalMemoryTokens) describes the turn-start channel of one
+  // development cycle and ends with the service's shipped reset clause; the
+  // A knob (budgets.recallSpendTokens) describes the all-paths spend ceiling
+  // with the dream/restart window.
+  it('names the two budget knobs with their window copy', () => {
+    const turnStart = CONFIG_FIELDS.find((field) => field.path === 'budgets.globalMemoryTokens')!
+    expect(turnStart).toMatchObject({
+      group: 'Recall budgets',
+      kind: 'number',
+      label: 'Turn-start memory tokens',
+    })
+    expect(turnStart.tooltip).toContain('in one development cycle')
+    expect(turnStart.tooltip).toContain('never suppresses')
+    expect(turnStart.tooltip!.endsWith(BUDGET_CYCLE_RESET)).toBe(true)
+    const recallSpend = CONFIG_FIELDS.find((field) => field.path === 'budgets.recallSpendTokens')!
+    expect(recallSpend).toMatchObject({
+      group: 'Recall budgets',
+      kind: 'number',
+      label: 'Recall spend tokens',
+    })
+    expect(recallSpend.tooltip).toBe(
+      'Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters',
+    )
   })
 
   // The Git pane copy is requirement-locked (TASK-011): the checkbox

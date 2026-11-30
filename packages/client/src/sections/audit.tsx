@@ -4,13 +4,14 @@
  * severity above INFO, and the over-budget callout pointing at Dreaming.
  *
  * The audit runs only when the operator asks (it walks the vaults and probes
- * the collection once). Its budget report doubles as the Index section's
- * global-memory meter, so it travels up through onBudget.
+ * the collection once). Its budget report is Budget B's, so the callout
+ * names the turn-start cycle window; the report no longer travels anywhere
+ * (the Index section's meters read the live status poll since TASK-012).
  * @module dsh-plugin-obsidian-mem/client/sections/audit
  */
 
 import type { ReactNode } from 'react'
-import type { AuditReport, AuditView, GlobalBudgetReport } from '../../../service/lib/audit.js'
+import type { AuditReport, AuditView } from '../../../service/lib/audit.js'
 import { errorText, fetchAudit } from '../api.js'
 import { formatBytes, formatCount } from '../format.js'
 import {
@@ -46,11 +47,7 @@ export const AUDIT_ROWS_SHOWN = 10
 // ISSUE before INFO: the operator reads what is wrong first.
 const SEVERITY_RANK: Record<string, number> = { ISSUE: 0, INFO: 1 }
 
-export interface AuditSectionProps {
-  onBudget: (budget: GlobalBudgetReport) => void
-}
-
-export function AuditSection(props: AuditSectionProps): ReactNode {
+export function AuditSection(): ReactNode {
   const [view, setView] = react.useState<AuditView>('full')
   const [report, setReport] = react.useState<AuditReport | null>(null)
   const [busy, setBusy] = react.useState(false)
@@ -63,7 +60,6 @@ export function AuditSection(props: AuditSectionProps): ReactNode {
       (payload) => {
         setBusy(false)
         setReport(payload.report)
-        props.onBudget(payload.report.budget)
       },
       (failure: unknown) => {
         setBusy(false)
@@ -124,7 +120,9 @@ export function AuditSection(props: AuditSectionProps): ReactNode {
           {report.budget.overBudget && (
             <div style={WARNING_BANNER_STYLE}>
               {`Global memory index over budget: ${formatCount(report.budget.usedTokens)} of `
-                + `${formatCount(report.budget.budgetTokens)} injected tokens. Ask the agent to run memory_dream, `
+                + `${formatCount(report.budget.budgetTokens)} tokens injected by turn start `
+                + 'in this development cycle; a new root session starts a fresh cycle and a '
+                + 'host restart clears the counter. Ask the agent to run memory_dream, '
                 + 'or start a run from the Dreaming section below.'}
             </div>
           )}

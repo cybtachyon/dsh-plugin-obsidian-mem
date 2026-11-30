@@ -53,9 +53,11 @@ export const CONFIG_FIELDS = [
     {
         path: 'budgets.globalMemoryTokens',
         group: 'Recall budgets',
-        label: 'Global memory tokens',
+        label: 'Turn-start memory tokens',
         kind: 'number',
-        tooltip: 'Token ceiling for all recall injected across every live session until a dream run or restart zeroes it',
+        tooltip: 'Token budget for the memory a turn start injects in one development cycle '
+            + '(pinned global files, recall package, guidance line); over budget it recommends '
+            + 'compaction and never suppresses; a new root session starts a fresh cycle and a host restart clears the counter',
         placeholder: '2860',
     },
     {
@@ -63,7 +65,7 @@ export const CONFIG_FIELDS = [
         group: 'Recall budgets',
         label: 'Recall spend tokens',
         kind: 'number',
-        tooltip: 'Token ceiling for every recall token injected across all four recall paths until a dream run or restart zeroes it',
+        tooltip: 'Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters',
         placeholder: '40000',
     },
     {

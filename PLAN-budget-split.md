@@ -116,7 +116,7 @@ each commit. Additional rules specific to this plan:
 
 ### Phase 4: Card and docs
 
- - [ ] [TASK-012-card-two-meters](docs/PLAN-budget-split-TASK-012-card-two-meters.md)
+ - [x] [TASK-012-card-two-meters](docs/PLAN-budget-split-TASK-012-card-two-meters.md)
  - [ ] [TASK-013-readme-findings](docs/PLAN-budget-split-TASK-013-readme-findings.md)
 
 ### Phase 5: Refactor and sweep

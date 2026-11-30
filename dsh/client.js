@@ -557,7 +557,7 @@ var VIEW_OPTIONS = [
 var AUDIT_ISSUES_SHOWN = 8;
 var AUDIT_ROWS_SHOWN = 10;
 var SEVERITY_RANK = { ISSUE: 0, INFO: 1 };
-function AuditSection(props) {
+function AuditSection() {
   const [view, setView] = react.useState("full");
   const [report, setReport] = react.useState(null);
   const [busy, setBusy] = react.useState(false);
@@ -569,7 +569,6 @@ function AuditSection(props) {
       (payload) => {
         setBusy(false);
         setReport(payload.report);
-        props.onBudget(payload.report.budget);
       },
       (failure) => {
         setBusy(false);
@@ -599,7 +598,7 @@ function AuditSection(props) {
   })), error !== null && /* @__PURE__ */ react.createElement("div", { style: ERROR_BANNER_STYLE }, error), report === null && error === null && /* @__PURE__ */ react.createElement(RowHint, { text: "The audit reads vaults, index state, and budgets without writing anything." }), report !== null && /* @__PURE__ */ react.createElement(react.Fragment, null, /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, renderStateDot(report.ok ? "done" : "warning"), /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, `${formatCount(report.stats.noteCount)} notes in ${formatCount(report.stats.vaultCount)} vaults, ${formatBytes(report.stats.totalBytes)}`), report.issues.length > 0 && renderTag(
     report.ok ? "info" : "danger",
     `${String(report.issues.length)} issues`
-  )), report.budget.overBudget && /* @__PURE__ */ react.createElement("div", { style: WARNING_BANNER_STYLE }, `Global memory index over budget: ${formatCount(report.budget.usedTokens)} of ${formatCount(report.budget.budgetTokens)} injected tokens. Ask the agent to run memory_dream, or start a run from the Dreaming section below.`), issues.slice(0, AUDIT_ISSUES_SHOWN).map((issue) => /* @__PURE__ */ react.createElement("div", { key: issue.id, style: ROW_STYLE }, renderTag(issue.severity === "ISSUE" ? "danger" : "info", issue.severity), /* @__PURE__ */ react.createElement("span", { style: { flex: 1, minWidth: 240 } }, issue.detail, /* @__PURE__ */ react.createElement("div", { style: HINT_STYLE }, issue.remediation)))), issues.length > AUDIT_ISSUES_SHOWN && /* @__PURE__ */ react.createElement(RowHint, { text: `${String(issues.length - AUDIT_ISSUES_SHOWN)} more issues in the full report.` }), report.rows.slice(0, AUDIT_ROWS_SHOWN).map((row) => /* @__PURE__ */ react.createElement("div", { key: row.path, style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: MONO_STYLE, title: row.path }, row.path), renderTag("quiet", `reads ${String(row.readCount)}`), renderTag("quiet", formatBytes(row.sizeBytes)), row.archived && renderTag("neutral", "archived"))), report.totalRows > AUDIT_ROWS_SHOWN && /* @__PURE__ */ react.createElement(
+  )), report.budget.overBudget && /* @__PURE__ */ react.createElement("div", { style: WARNING_BANNER_STYLE }, `Global memory index over budget: ${formatCount(report.budget.usedTokens)} of ${formatCount(report.budget.budgetTokens)} tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter. Ask the agent to run memory_dream, or start a run from the Dreaming section below.`), issues.slice(0, AUDIT_ISSUES_SHOWN).map((issue) => /* @__PURE__ */ react.createElement("div", { key: issue.id, style: ROW_STYLE }, renderTag(issue.severity === "ISSUE" ? "danger" : "info", issue.severity), /* @__PURE__ */ react.createElement("span", { style: { flex: 1, minWidth: 240 } }, issue.detail, /* @__PURE__ */ react.createElement("div", { style: HINT_STYLE }, issue.remediation)))), issues.length > AUDIT_ISSUES_SHOWN && /* @__PURE__ */ react.createElement(RowHint, { text: `${String(issues.length - AUDIT_ISSUES_SHOWN)} more issues in the full report.` }), report.rows.slice(0, AUDIT_ROWS_SHOWN).map((row) => /* @__PURE__ */ react.createElement("div", { key: row.path, style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: MONO_STYLE, title: row.path }, row.path), renderTag("quiet", `reads ${String(row.readCount)}`), renderTag("quiet", formatBytes(row.sizeBytes)), row.archived && renderTag("neutral", "archived"))), report.totalRows > AUDIT_ROWS_SHOWN && /* @__PURE__ */ react.createElement(
     RowHint,
     {
       text: `${String(report.totalRows - AUDIT_ROWS_SHOWN)} more rows in the "${report.view}" view.`
@@ -653,9 +652,9 @@ var CONFIG_FIELDS = [
   {
     path: "budgets.globalMemoryTokens",
     group: "Recall budgets",
-    label: "Global memory tokens",
+    label: "Turn-start memory tokens",
     kind: "number",
-    tooltip: "Token ceiling for all recall injected across every live session until a dream run or restart zeroes it",
+    tooltip: "Token budget for the memory a turn start injects in one development cycle (pinned global files, recall package, guidance line); over budget it recommends compaction and never suppresses; a new root session starts a fresh cycle and a host restart clears the counter",
     placeholder: "2860"
   },
   {
@@ -663,7 +662,7 @@ var CONFIG_FIELDS = [
     group: "Recall budgets",
     label: "Recall spend tokens",
     kind: "number",
-    tooltip: "Token ceiling for every recall token injected across all four recall paths until a dream run or restart zeroes it",
+    tooltip: "Token ceiling for all recall injected across every live session until a dream run or restart zeroes the counters",
     placeholder: "40000"
   },
   {
@@ -1226,25 +1225,33 @@ function validateScheduleForm(form) {
 }
 
 // packages/client/src/sections/indexStatus.tsx
+var RECALL_SPEND_CAPTION = "all recall paths, since the last successful dream or host restart";
+var TURN_START_CAPTION = "turn start memory, in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter; with several live roots the window covers since the last root session registered";
 function IndexStatusSection(props) {
   const status = props.status;
   if (status === null) {
     return /* @__PURE__ */ react.createElement(RowHint, { text: "Reading the memory status\u2026" });
   }
   const { milvus, indexer, model, budgets } = status;
-  return /* @__PURE__ */ react.createElement(react.Fragment, null, (milvus.degraded || status.state === "degraded") && /* @__PURE__ */ react.createElement("div", { style: WARNING_BANNER_STYLE }, `Index degraded: ${milvus.error ?? "the Milvus backend reported no detail."}`), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Milvus"), renderStateDot(milvus.degraded ? "warning" : status.state === "ready" ? "done" : "idle"), renderTag("quiet", milvus.mode), /* @__PURE__ */ react.createElement("span", { style: MONO_STYLE }, milvus.address ?? `spawn ${milvus.dbPath}`), milvus.version !== null && renderTag("neutral", `v ${milvus.version}`)), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Indexer"), indexer === null ? /* @__PURE__ */ react.createElement("span", null, "not started") : /* @__PURE__ */ react.createElement(react.Fragment, null, renderTag("success", `${formatCount(indexer.indexed)} indexed`), renderTag("info", `${formatCount(indexer.pending)} pending`), indexer.errors > 0 ? renderTag("danger", `${formatCount(indexer.errors)} errors`) : renderTag("quiet", "0 errors"))), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Model"), /* @__PURE__ */ react.createElement("span", { style: MONO_STYLE }, `${model.id} (${model.dtype})`), /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "vectorDim"), /* @__PURE__ */ react.createElement("span", null, String(status.vectorDim))), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Budgets"), /* @__PURE__ */ react.createElement("span", null, `turn recall ${formatCount(budgets.turnStartRecallTokens)} t \xB7 global ${formatCount(budgets.globalMemoryTokens)} t \xB7 topK ${String(budgets.searchTopK)}`)), /* @__PURE__ */ react.createElement(BudgetMeter, { budget: props.lastBudget, fallbackBudget: budgets.globalMemoryTokens }), status.dream.lastDreamAt !== null && /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Last dream"), /* @__PURE__ */ react.createElement("span", null, formatAge(status.dream.lastDreamAt, Date.now()))));
+  return /* @__PURE__ */ react.createElement(react.Fragment, null, (milvus.degraded || status.state === "degraded") && /* @__PURE__ */ react.createElement("div", { style: WARNING_BANNER_STYLE }, `Index degraded: ${milvus.error ?? "the Milvus backend reported no detail."}`), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Milvus"), renderStateDot(milvus.degraded ? "warning" : status.state === "ready" ? "done" : "idle"), renderTag("quiet", milvus.mode), /* @__PURE__ */ react.createElement("span", { style: MONO_STYLE }, milvus.address ?? `spawn ${milvus.dbPath}`), milvus.version !== null && renderTag("neutral", `v ${milvus.version}`)), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Indexer"), indexer === null ? /* @__PURE__ */ react.createElement("span", null, "not started") : /* @__PURE__ */ react.createElement(react.Fragment, null, renderTag("success", `${formatCount(indexer.indexed)} indexed`), renderTag("info", `${formatCount(indexer.pending)} pending`), indexer.errors > 0 ? renderTag("danger", `${formatCount(indexer.errors)} errors`) : renderTag("quiet", "0 errors"))), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Model"), /* @__PURE__ */ react.createElement("span", { style: MONO_STYLE }, `${model.id} (${model.dtype})`), /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "vectorDim"), /* @__PURE__ */ react.createElement("span", null, String(status.vectorDim))), /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Budgets"), /* @__PURE__ */ react.createElement("span", null, `turn recall ${formatCount(budgets.turnStartRecallTokens)} t \xB7 global ${formatCount(budgets.globalMemoryTokens)} t \xB7 topK ${String(budgets.searchTopK)}`)), /* @__PURE__ */ react.createElement(
+    BudgetMeter,
+    {
+      label: "Recall spend",
+      index: status.budgetUsage.recallSpend,
+      caption: RECALL_SPEND_CAPTION
+    }
+  ), /* @__PURE__ */ react.createElement(
+    BudgetMeter,
+    {
+      label: "Turn-start memory",
+      index: status.budgetUsage.turnStart,
+      caption: TURN_START_CAPTION
+    }
+  ), status.dream.lastDreamAt !== null && /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Last dream"), /* @__PURE__ */ react.createElement("span", null, formatAge(status.dream.lastDreamAt, Date.now()))));
 }
 function BudgetMeter(props) {
-  if (props.budget === null) {
-    return /* @__PURE__ */ react.createElement(
-      RowHint,
-      {
-        text: `Global memory budget: ${formatCount(props.fallbackBudget)} tokens configured. Run an audit below to measure injected-token usage.`
-      }
-    );
-  }
-  const percent = budgetPercent(props.budget.usedTokens, props.budget.budgetTokens);
-  return /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, "Global memory"), /* @__PURE__ */ react.createElement(
+  const percent = budgetPercent(props.index.usedTokens, props.index.budgetTokens);
+  return /* @__PURE__ */ react.createElement(react.Fragment, null, /* @__PURE__ */ react.createElement("div", { style: ROW_STYLE }, /* @__PURE__ */ react.createElement("span", { style: KEY_STYLE }, props.label), /* @__PURE__ */ react.createElement(
     "div",
     {
       style: METER_TRACK_STYLE,
@@ -1253,8 +1260,8 @@ function BudgetMeter(props) {
       "aria-valuemax": 100,
       "aria-valuenow": percent
     },
-    /* @__PURE__ */ react.createElement("div", { style: meterFillStyle(percent, props.budget.overBudget) })
-  ), /* @__PURE__ */ react.createElement("span", null, `${formatCount(props.budget.usedTokens)} / ${formatCount(props.budget.budgetTokens)} tokens injected`));
+    /* @__PURE__ */ react.createElement("div", { style: meterFillStyle(percent, props.index.overBudget) })
+  ), /* @__PURE__ */ react.createElement("span", null, `${formatCount(props.index.usedTokens)} / ${formatCount(props.index.budgetTokens)} tokens`)), /* @__PURE__ */ react.createElement("div", { style: HINT_STYLE }, props.caption));
 }
 
 // packages/client/src/sections/search.tsx
@@ -1430,7 +1437,6 @@ var STATE_TONES = {
 function CardRoot() {
   const [status, setStatus] = react.useState(null);
   const [statusError, setStatusError] = react.useState(null);
-  const [lastBudget, setLastBudget] = react.useState(null);
   const [pollKey, setPollKey] = react.useState(0);
   react.useEffect(() => {
     let cancelled = false;
@@ -1458,7 +1464,7 @@ function CardRoot() {
   }, [pollKey]);
   const refresh = () => setPollKey((key) => key + 1);
   const state = status?.state ?? "inactive";
-  return /* @__PURE__ */ react.createElement("section", { style: CARD_STYLE }, /* @__PURE__ */ react.createElement("header", { style: HEADER_STYLE }, /* @__PURE__ */ react.createElement("span", null, "Obsidian Mem"), renderStateDot(STATE_DOTS[state]), renderTag(STATE_TONES[state], state)), statusError !== null && /* @__PURE__ */ react.createElement("div", { style: WARNING_BANNER_STYLE }, `Memory routes unreachable: ${statusError}`), /* @__PURE__ */ react.createElement(Section, { title: "Vaults", badge: countBadge(status === null ? null : String(status.vaults.length)), defaultOpen: true }, /* @__PURE__ */ react.createElement(VaultsSection, { status, refresh })), /* @__PURE__ */ react.createElement(Section, { title: "Configuration" }, /* @__PURE__ */ react.createElement(ConfigurationSection, null)), /* @__PURE__ */ react.createElement(Section, { title: "Index status", defaultOpen: true }, /* @__PURE__ */ react.createElement(IndexStatusSection, { status, lastBudget })), /* @__PURE__ */ react.createElement(Section, { title: "Audit" }, /* @__PURE__ */ react.createElement(AuditSection, { onBudget: setLastBudget })), /* @__PURE__ */ react.createElement(Section, { title: "Dreaming" }, /* @__PURE__ */ react.createElement(DreamingSection, { status, refresh })), /* @__PURE__ */ react.createElement(Section, { title: "Search test" }, /* @__PURE__ */ react.createElement(SearchSection, null)));
+  return /* @__PURE__ */ react.createElement("section", { style: CARD_STYLE }, /* @__PURE__ */ react.createElement("header", { style: HEADER_STYLE }, /* @__PURE__ */ react.createElement("span", null, "Obsidian Mem"), renderStateDot(STATE_DOTS[state]), renderTag(STATE_TONES[state], state)), statusError !== null && /* @__PURE__ */ react.createElement("div", { style: WARNING_BANNER_STYLE }, `Memory routes unreachable: ${statusError}`), /* @__PURE__ */ react.createElement(Section, { title: "Vaults", badge: countBadge(status === null ? null : String(status.vaults.length)), defaultOpen: true }, /* @__PURE__ */ react.createElement(VaultsSection, { status, refresh })), /* @__PURE__ */ react.createElement(Section, { title: "Configuration" }, /* @__PURE__ */ react.createElement(ConfigurationSection, null)), /* @__PURE__ */ react.createElement(Section, { title: "Index status", defaultOpen: true }, /* @__PURE__ */ react.createElement(IndexStatusSection, { status })), /* @__PURE__ */ react.createElement(Section, { title: "Audit" }, /* @__PURE__ */ react.createElement(AuditSection, null)), /* @__PURE__ */ react.createElement(Section, { title: "Dreaming" }, /* @__PURE__ */ react.createElement(DreamingSection, { status, refresh })), /* @__PURE__ */ react.createElement(Section, { title: "Search test" }, /* @__PURE__ */ react.createElement(SearchSection, null)));
 }
 function countBadge(text) {
   return text === null ? null : renderTag("quiet", text);

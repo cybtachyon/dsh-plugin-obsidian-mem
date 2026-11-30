@@ -5,9 +5,9 @@
  *
  * The poll owns the only shared data (GET /obsidian-mem/status; the interval
  * is cleared on unmount and a re-render after unmount never lands). Every
- * other fetch belongs to its section; the one cross-section flow is the
- * global-budget meter: the audit pass measures injected tokens, so the Audit
- * section hands its budget report up and the Index section displays it.
+ * other fetch belongs to its section, and the budget meters ride the poll's
+ * live `budgetUsage` readings, so nothing crosses sections any more (the
+ * Audit-to-Index budget hand-off was retired in TASK-012).
  * @module dsh-plugin-obsidian-mem/client/cardRoot
  */
 import type { ReactNode } from 'react';

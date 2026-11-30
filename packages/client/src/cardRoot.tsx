@@ -5,14 +5,13 @@
  *
  * The poll owns the only shared data (GET /obsidian-mem/status; the interval
  * is cleared on unmount and a re-render after unmount never lands). Every
- * other fetch belongs to its section; the one cross-section flow is the
- * global-budget meter: the audit pass measures injected tokens, so the Audit
- * section hands its budget report up and the Index section displays it.
+ * other fetch belongs to its section, and the budget meters ride the poll's
+ * live `budgetUsage` readings, so nothing crosses sections any more (the
+ * Audit-to-Index budget hand-off was retired in TASK-012).
  * @module dsh-plugin-obsidian-mem/client/cardRoot
  */
 
 import type { ReactNode } from 'react'
-import type { GlobalBudgetReport } from '../../service/lib/audit.js'
 import { errorText, fetchStatus, type StatusPayload } from './api.js'
 import { renderStateDot, renderTag, type StateDotState, type TagTone } from './primitives.js'
 import { react } from './react.js'
@@ -53,7 +52,6 @@ const STATE_TONES: Record<StatusPayload['state'], TagTone> = {
 export function CardRoot(): ReactNode {
   const [status, setStatus] = react.useState<StatusPayload | null>(null)
   const [statusError, setStatusError] = react.useState<string | null>(null)
-  const [lastBudget, setLastBudget] = react.useState<GlobalBudgetReport | null>(null)
   const [pollKey, setPollKey] = react.useState(0)
 
   // One poll per pollKey (mount) plus the fixed interval; the cleanup clears
@@ -105,10 +103,10 @@ export function CardRoot(): ReactNode {
         <ConfigurationSection />
       </Section>
       <Section title="Index status" defaultOpen>
-        <IndexStatusSection status={status} lastBudget={lastBudget} />
+        <IndexStatusSection status={status} />
       </Section>
       <Section title="Audit">
-        <AuditSection onBudget={setLastBudget} />
+        <AuditSection />
       </Section>
       <Section title="Dreaming">
         <DreamingSection status={status} refresh={refresh} />

@@ -33,8 +33,9 @@ import { MAX_FILES_PER_VAULT } from './indexer.js'
 // attacker-influenceable store the doctor flags such notes for. Archived
 // notes are excluded on purpose (63e7b0c): a retired note's legacy type
 // must not legitimize a new write. A malformed or vanished file is
-// skipped; the advisory never fails a write.
-function liveNoteTypes(vaultRoot: string, fs: AuditFs): string[] {
+// skipped; the advisory never fails a write. Exported for the module
+// spec; the seam consumes it only through writeAdvisoryWarnings.
+export function liveNoteTypes(vaultRoot: string, fs: AuditFs): string[] {
   const types: string[] = []
   let budget = MAX_FILES_PER_VAULT
   const stack: string[] = [vaultRoot]

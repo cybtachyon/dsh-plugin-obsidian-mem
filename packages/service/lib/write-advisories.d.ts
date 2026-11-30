@@ -8,6 +8,7 @@
  */
 import type { NoteMeta } from '../../core/lib/index.js';
 import type { AuditFs } from './audit.js';
+export declare function liveNoteTypes(vaultRoot: string, fs: AuditFs): string[];
 /**
  * WriteAdvisoryWarnings folds the write path's advisory families into the
  * one ordered warnings array that rides every applyWrite success value:

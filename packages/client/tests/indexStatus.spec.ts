@@ -8,7 +8,8 @@
  * renders each meter through the component for its markup. The Budget B
  * caption clauses are pinned against the service audit's shipped window
  * constants, and the tail names the TASK-006 multi-root fact (every depth-0
- * root registration zeroes the summed counter).
+ * root registration zeroes the summed counter). The inactive lazy-start hint
+ * (TASK-004) is pinned the same way, read off the recorded RowHint element.
  * @module dsh-plugin-obsidian-mem/client/tests/indexStatus
  */
 
@@ -18,6 +19,7 @@ import { DEFAULT_BUDGETS } from '../../service/lib/index.js'
 import type { GlobalMemoryIndex } from '../../service/lib/index.js'
 import { BUDGET_CYCLE_RESET, BUDGET_CYCLE_WINDOW } from '../../service/lib/audit.js'
 import type { StatusPayload } from '../src/api.ts'
+import { RowHint } from '../src/cardRoot.tsx'
 import { formatCount } from '../src/format.ts'
 import { setPrimitivesModule } from '../src/primitives.tsx'
 import { setReactModule } from '../src/react.ts'
@@ -88,6 +90,13 @@ function textsOf(root: unknown, type: string): unknown[] {
   return descendants(root)
     .filter((element) => element.type === type)
     .map((element) => element.children[0])
+}
+
+/** HintTexts returns the RowHint texts recorded in a render tree (RowHint stays an unrendered element under the recording fake). */
+function hintTexts(root: unknown): string[] {
+  return descendants(root)
+    .filter((element) => element.type === RowHint)
+    .map((element) => String(element.props['text']))
 }
 
 function track(root: unknown): Element {
@@ -172,5 +181,33 @@ describe('Budgets summary line', () => {
       + `recall spend ${formatCount(DEFAULT_BUDGETS.recallSpendTokens)} t · `
       + `topK ${String(DEFAULT_BUDGETS.searchTopK)}`,
     )
+  })
+})
+
+// The lazy-start explanation (PLAN-restart-vaults TASK-004, questionnaire
+// answer 1): the badge stays `inactive` until the first memory use, and the
+// hint line says so under the Indexer row, naming the restart fact. It shows
+// for `inactive` with a healthy Milvus only; the degraded banner already
+// carries its own explanation.
+describe('inactive lazy-start hint', () => {
+  const INACTIVE_HINT = 'Index idle: it starts on the first memory use. '
+    + 'A restart leaves vaults registered and the index idle; nothing is lost.'
+
+  it('explains the idle index for the inactive state', () => {
+    expect(hintTexts(render(statusFixture({ state: 'inactive', indexer: null }))))
+      .toContain(INACTIVE_HINT)
+  })
+
+  it('stays out of ready, provisioning, degraded, and a degraded Milvus', () => {
+    expect(hintTexts(render(statusFixture()))).not.toContain(INACTIVE_HINT)
+    expect(hintTexts(render(statusFixture({ state: 'provisioning', indexer: null }))))
+      .not.toContain(INACTIVE_HINT)
+    expect(hintTexts(render(statusFixture({ state: 'degraded', indexer: null }))))
+      .not.toContain(INACTIVE_HINT)
+    expect(hintTexts(render(statusFixture({
+      state: 'inactive',
+      indexer: null,
+      milvus: { ...statusFixture().milvus, degraded: true, error: 'milvus died' },
+    })))).not.toContain(INACTIVE_HINT)
   })
 })

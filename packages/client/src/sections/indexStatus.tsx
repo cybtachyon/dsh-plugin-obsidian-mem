@@ -11,6 +11,11 @@
  * memory" is Budget B (the turn-start channel of one development cycle).
  * Past the cap the fill goes red; the remedy pointer lives in the Audit
  * section's callout.
+ *
+ * While the badge reads `inactive` (the lazy-start decision: activation stays
+ * side-effect free until the first memory use), a hint line under the Indexer
+ * row says what the state means, so it is not mistaken for lost vaults
+ * (PLAN-restart-vaults TASK-004).
  * @module dsh-plugin-obsidian-mem/client/sections/indexStatus
  */
 
@@ -34,6 +39,13 @@ import {
 export interface IndexStatusSectionProps {
   status: StatusPayload | null
 }
+
+// The inactive-state explanation (PLAN-restart-vaults TASK-004, questionnaire
+// answer 1). The lazy-start badge says the index waits for the first memory
+// use; the second clause states the restart fact so the listed vaults are not
+// read as lost. indexStatus.spec.ts pins the copy.
+const INACTIVE_HINT = 'Index idle: it starts on the first memory use. '
+  + 'A restart leaves vaults registered and the index idle; nothing is lost.'
 
 // The meter window captions. Budget A counts every recall path until a
 // successful dream or a host restart zeroes the counters. Budget B counts
@@ -84,6 +96,9 @@ export function IndexStatusSection(props: IndexStatusSectionProps): ReactNode {
             </>
           )}
       </div>
+      {status.state === 'inactive' && !milvus.degraded && (
+        <RowHint text={INACTIVE_HINT} />
+      )}
       <div style={ROW_STYLE}>
         <span style={KEY_STYLE}>Model</span>
         <span style={MONO_STYLE}>{`${model.id} (${model.dtype})`}</span>

@@ -25,6 +25,21 @@ Client-bundle rules (AGENTS.md): keep core imports `import type` only
 configuration.tsx and must not spread); after `pnpm build`, verify
 `grep -c "node:" dsh/client.js` is exactly 1; commit `dsh/client.js`.
 
+As landed (`packages/client/src/sections/indexStatus.tsx`):
+
+- The hint is a module `INACTIVE_HINT` constant rendered as
+  `<RowHint text={INACTIVE_HINT} />` directly after the Indexer row, gated on
+  `status.state === 'inactive' && !milvus.degraded`.
+- Copy: "Index idle: it starts on the first memory use. A restart leaves
+  vaults registered and the index idle; nothing is lost." It names no vault
+  paths (TASK-003 carry-over: `status.defaultVaultPath` answers null while a
+  settings/card vault shadows the default).
+- Spec: `indexStatus.spec.ts` > "inactive lazy-start hint" pins the copy off
+  the recorded RowHint element (`hintTexts` helper) and asserts absence for
+  ready, provisioning, degraded, and inactive-with-degraded-Milvus.
+- Gates: `pnpm build` clean, `grep -c "node:" dsh/client.js` = 1, full
+  `pnpm vitest run` green, `pnpm lint` clean.
+
 Definition of Done: `pnpm test` green; `pnpm build` regenerates and the
 artifact + lib emit are committed; node: count is 1.
 

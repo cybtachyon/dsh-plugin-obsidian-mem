@@ -20,6 +20,23 @@ Watch specifically:
   both `loadRegistry()` inclusion and `provisionCore()` push.
 - `status()` default-entry lookup (`find(v => v.source === 'default')`)
   must not be duplicated.
+- TASK-002 carry-over (decide and resolve, do not wave): a hand-made or
+  half-provisioned default tree (root + `.obsidian-mem/metadata/` exist,
+  `.INTENTS.md` absent) now enters the registry as `source: 'default'`,
+  and `provisionCore()` skips its branch, so `.INTENTS.md` never seeds.
+  Prefer the small self-heal: in `provisionCore()`, when the first shared
+  vault is a `default`-source entry that this process did not newly
+  create, run the idempotent `seedIntentsFile` (no notice, no mkdirp, no
+  push) so the plugin-owned default vault always carries its intents
+  file. Pin the behavior with a service test. Update TASK-003's case
+  "provisioning after a restart-time status poll adds no second default
+  entry", which currently asserts no `.INTENTS.md` write on that path.
+- TASK-003 carry-over to triage (resolve or wave with a reason):
+  `addVault` mode `shared` runs `mkdirp` on the raw path + metadataDir
+  BEFORE its duplicate check, so a refused duplicate still mutates disk,
+  unlike the shape-refusal path's "refuses before touching disk"
+  contract. Decide: move the duplicate check ahead of the mkdirps, or
+  wave with a one-line reason in the commit body.
 - Commit messages in scope: the four preceding TASK commits.
 
 Definition of Done: risks triaged (resolved or explicitly waved with a

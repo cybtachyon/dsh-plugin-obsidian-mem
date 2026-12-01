@@ -978,6 +978,31 @@ describe('vault registry and vaults.json', () => {
       .rejects.toThrow(/auto-provisioned default vault/)
   })
 
+  // PLAN-restart-vaults TASK-003 (TASK-002 carry-over): the row discovered
+  // from disk before this process provisioned anything carries the same
+  // protections as a provisioned one, so the card can neither delete the
+  // plugin's default vault nor re-register over it.
+  it('the on-disk default vault refuses card-side mutation before provisioning', async () => {
+    const h = harness({ seedDirs: [DEFAULT_VAULT, metadataDir(DEFAULT_VAULT)] })
+    await expect(h.service.removeVault(DEFAULT_VAULT))
+      .rejects.toThrow(/auto-provisioned default vault/)
+    expect(() => h.service.addVault({ path: DEFAULT_VAULT }))
+      .toThrow(/already registered as the same mode by lazy provisioning/)
+    expect(() => h.service.addVault({ path: DEFAULT_VAULT, mode: 'read-only' }))
+      .toThrow(/already registered as mode shared by lazy provisioning/)
+    expect(h.service.listVaults()).toEqual([
+      {
+        path: DEFAULT_VAULT,
+        mode: 'shared',
+        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+        source: 'default',
+      },
+    ])
+    // The shared-mode add mkdirps the path before the duplicate check; the
+    // refusal still persists nothing, so vaults.json stays unwritten.
+    expect(h.fs.mutations.filter((entry) => entry.includes('vaults.json'))).toEqual([])
+  })
+
   it('addVault after provisioning re-forms the indexer over the new registry', async () => {
     const h = harness()
     await h.service.ensureMemoryAccess()
@@ -1784,6 +1809,8 @@ describe('search', () => {
 })
 
 describe('status, placeholders, and not-implemented seams', () => {
+  // The empty fs fake carries nothing the registry can surface: no settings
+  // rows, no vaults.json, and no default vault tree on disk.
   it('status is side-effect free before provisioning', () => {
     const h = harness()
     const status = h.service.status()
@@ -1792,6 +1819,41 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(status.milvus.address).toBeNull()
     expect(status.milvus.dbPath).toBe(DB_PATH)
     expect(status.indexer).toBeNull()
+    expect(h.fs.mutations).toEqual([])
+  })
+
+  // PLAN-restart-vaults TASK-003: the persisted registry is card-visible
+  // before the first memory tool call; only provisioning stays lazy.
+  it('status shows card and settings vaults before any provisioning', () => {
+    const h = harness({
+      config: { vaults: [{ path: '/settings-vault', mode: 'shared' }] },
+      seedDirs: ['/settings-vault', '/card-vault'],
+      seedFiles: {
+        [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [{ path: '/card-vault', mode: 'shared' }] }),
+      },
+    })
+    const status = h.service.status()
+    expect(status.state).toBe('inactive')
+    expect(status.vaults).toEqual([
+      {
+        path: '/settings-vault',
+        mode: 'shared',
+        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+        source: 'settings',
+      },
+      {
+        path: '/card-vault',
+        mode: 'shared',
+        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+        source: 'card',
+      },
+    ])
+    // A shared vault stands, and no default tree is on disk: nothing to
+    // surface as the plugin default, and nothing is quietly provisioned.
+    expect(status.defaultVaultPath).toBeNull()
+    expect(status.notice).toBeNull()
+    expect(h.order).toEqual([])
+    expect(h.launcher.start).not.toHaveBeenCalled()
     expect(h.fs.mutations).toEqual([])
   })
 
@@ -1823,6 +1885,77 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(h.service.listVaults().filter((v) => v.source === 'default')).toHaveLength(1)
     expect(h.service.status().notice).toBeNull()
     expect(h.service.status().defaultVaultPath).toBe(DEFAULT_VAULT)
+  })
+
+  // A card row registered at the default path is the user taking that
+  // directory over: the registry answers it once as `card`, never alongside a
+  // second `default` row. The read-only shape is the one that reaches
+  // loadRegistry's `seen` belt; a shared row already satisfies the
+  // firstSharedVault gate upstream of it.
+  it('a card vault shadowing the default path suppresses the default row', () => {
+    const shadowFile = JSON.stringify({
+      version: 1,
+      vaults: [{ path: DEFAULT_VAULT, mode: 'shared' }],
+    })
+    const sharedShadow = harness({
+      seedDirs: [DEFAULT_VAULT, metadataDir(DEFAULT_VAULT)],
+      seedFiles: { [VAULTS_JSON]: shadowFile },
+    })
+    expect(sharedShadow.service.status().vaults).toEqual([
+      {
+        path: DEFAULT_VAULT,
+        mode: 'shared',
+        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+        source: 'card',
+      },
+    ])
+    expect(sharedShadow.fs.mutations).toEqual([])
+
+    const readOnlyShadow = harness({
+      seedDirs: [DEFAULT_VAULT, metadataDir(DEFAULT_VAULT)],
+      seedFiles: {
+        [VAULTS_JSON]: JSON.stringify({
+          version: 1,
+          vaults: [{ path: DEFAULT_VAULT, mode: 'read-only' }],
+        }),
+      },
+    })
+    const status = readOnlyShadow.service.status()
+    expect(status.vaults).toEqual([
+      {
+        path: DEFAULT_VAULT,
+        mode: 'read-only',
+        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+        source: 'card',
+      },
+    ])
+    // defaultVaultPath names the plugin's own default vault, and a card row
+    // is not one: the shadowed directory is the user's, so the card shows no
+    // default path.
+    expect(status.defaultVaultPath).toBeNull()
+    expect(readOnlyShadow.fs.mutations).toEqual([])
+  })
+
+  // The restart order the card actually produces: a status poll first builds
+  // the registry view, and the later provisioning pass reuses that cached
+  // registry instead of pushing a second default entry.
+  it('provisioning after a restart-time status poll adds no second default entry', async () => {
+    const h = harness({ seedDirs: [DEFAULT_VAULT, metadataDir(DEFAULT_VAULT)] })
+    expect(h.service.status().state).toBe('inactive')
+    expect(h.service.status().vaults).toHaveLength(1)
+
+    const notice = await h.service.ensureMemoryAccess()
+    expect(notice).toBeUndefined()
+    expect(h.service.listVaults().filter((entry) => entry.source === 'default')).toHaveLength(1)
+    expect(h.service.status().notice).toBeNull()
+    expect(h.service.status().defaultVaultPath).toBe(DEFAULT_VAULT)
+    expect(h.service.status().state).toBe('ready')
+    // No default-tree re-provisioning either: the pass found a shared vault.
+    expect(h.fs.mutations.filter((entry) => (
+      entry === `mkdirp ${DEFAULT_VAULT}`
+      || entry === `mkdirp ${metadataDir(DEFAULT_VAULT)}`
+      || entry.includes(join(DEFAULT_VAULT, INTENTS_FILE))
+    ))).toEqual([])
   })
 
   it('status reports the live index once ready', async () => {

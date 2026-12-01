@@ -44,3 +44,42 @@ one-line reason in the commit body); full `pnpm test` + `pnpm build` +
 `pnpm lint` green; lib/client emit committed together.
 
 Dependencies: TASK-001..TASK-004.
+
+## Triage as landed
+
+- Default-vault existence evidence: RESOLVED. The root +
+  `.obsidian-mem/metadata/` pair now lives in the one private seam
+  `ObsidianMemService.provisionedDefaultPath()` (canonicalizes on the way
+  out); `loadRegistry()` is its only caller and holds no inline
+  `fs.exists` pair.
+- `source: 'default'` entry construction: RESOLVED. The one shape is
+  `ObsidianMemService.defaultVaultEntry(path)`, feeding both the
+  `provisionCore()` fresh push and the `loadRegistry()` on-disk inclusion.
+- `status()` default-entry lookup: RESOLVED (no duplication existed, and
+  the self-heal would have created one). The one home is the module
+  function `findDefaultVault(vaults)`; `status()` and `provisionCore()`
+  ride it.
+- TASK-002 carry-over, intents self-heal: RESOLVED as decided. When the
+  provisionCore branch finds a default-source entry instead of a fresh
+  tree, it runs the idempotent `seedIntentsFile` (seed-only-when-absent;
+  no notice, no mkdirp, no push). Pinned by the updated "provisioning
+  after a restart-time status poll adds no second default entry" case
+  (seed write present, default-tree mkdirps absent, one default entry, no
+  notice) plus the new "the provisioning self-heal never overwrites a
+  user-edited .INTENTS.md" case. The TASK-003 doc carries the refinement.
+- TASK-003 carry-over, addVault mkdirp-before-duplicate: RESOLVED. The
+  duplicate decision (canonicalize + registry find) now runs before the
+  mode branches touch disk, so a refused duplicate leaves zero
+  mutations; the accepted-add entry path re-canonicalizes after the
+  mkdirps so fresh trees still store the realpath. The TASK-003 pin
+  "the on-disk default vault refuses card-side mutation before
+  provisioning" tightened back to `h.fs.mutations` empty.
+- Wave: the pre-check dedups a brand-new path on its raw spelling only
+  (before the mkdirp that makes it realpathable); a re-add of a
+  deleted-but-registered tree through a symlinked parent is the one
+  spelling the pre-check cannot see, judged negligible against keeping
+  every refusal disk-free.
+- Other risk classes over the four commits (bloaters, data clumps, magic
+  numbers, overengineering): nothing else to fix. The client TASK-004
+  hint constant is re-spelled in its spec by the established
+  copy-pinning idiom (same as the Budget B caption pins); kept.

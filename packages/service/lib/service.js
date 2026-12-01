@@ -60,6 +60,15 @@ const SETTINGS_FILE_VERSION = 1;
 const EMBEDDER_CARD_SETTINGS_KEYS = ['vectorDim', 'model.id', 'model.cacheDir'];
 /** Milliseconds teardown waits for unsettled memory follow-ups before it proceeds (PLAN-async-writes Q3). */
 export const TEARDOWN_FLUSH_TIMEOUT_MS = 60_000;
+// FindDefaultVault returns the auto-provisioned default vault's
+// source-'default' row, or null. The one default-entry lookup:
+// status()'s defaultVaultPath and provisionCore's intents self-heal both
+// ride it (PLAN-restart-vaults TASK-005). loadRegistry admits a default row
+// only with zero other shared vaults, so a found entry IS the first shared
+// vault whenever it exists.
+function findDefaultVault(vaults) {
+    return vaults.find((entry) => entry.source === 'default') ?? null;
+}
 /** BudgetIndex pairs a cap with its meter reading into a GlobalMemoryIndex. */
 function budgetIndex(budgetTokens, usedTokens) {
     return {
@@ -338,13 +347,13 @@ export class ObsidianMemService extends Service {
         return sources;
     }
     /**
-     * AddVault registers a card-side vault: `shared` paths are created
-     * (root + `.obsidian-mem/metadata/`), `read-only` paths must already
-     * exist, duplicates are refused with the current registration named, and
-     * settings-managed paths cannot be shadowed. `globalFile` is resolved
-     * through core resolveGlobalFile (blank or omitted → the layout default)
-     * and refused when it is absolute or climbs with `..`. New card vaults
-     * persist to <stateDir>/vaults.json atomically.
+     * AddVault registers a card-side vault: duplicates are refused with the
+     * current registration named before any disk touch, then `shared` paths
+     * are created (root + `.obsidian-mem/metadata/`) and `read-only` paths
+     * must already exist, and settings-managed paths cannot be shadowed.
+     * `globalFile` is resolved through core resolveGlobalFile (blank or
+     * omitted → the layout default) and refused when it is absolute or climbs
+     * with `..`. New card vaults persist to <stateDir>/vaults.json atomically.
      */
     addVault(request) {
         const mode = request.mode ?? VAULT_MODE_SHARED;
@@ -358,6 +367,16 @@ export class ObsidianMemService extends Service {
         }
         const rawPath = expandHomePath(request.path, this.homedir());
         const registry = this.loadRegistry();
+        // The duplicate decision runs before any disk touch (PLAN-restart-vaults
+        // TASK-005, TASK-003 carry-over): a refused add must not mkdirp the tree
+        // it was refused for, the contract the shape refusals above already
+        // meet. canonicalize realpaths an existing path, so a duplicate add of
+        // a present vault dedups against the same canonical path as always.
+        const candidate = this.canonicalize(rawPath);
+        const existing = registry.vaults.find((entry) => this.canonicalize(entry.path) === candidate);
+        if (existing !== undefined) {
+            throw new Error(this.duplicateVaultMessage(existing, mode));
+        }
         if (mode === VAULT_MODE_SHARED) {
             // The vault root IS the note root: provisioning creates root +
             // .obsidian-mem/metadata only, never a markdown/ dir.
@@ -368,13 +387,11 @@ export class ObsidianMemService extends Service {
             throw new Error(`obsidian-mem addVault: read-only vault ${rawPath} does not exist; `
                 + 'read-only mode indexes an existing vault, it does not create one');
         }
-        const canonical = this.canonicalize(rawPath);
-        const existing = registry.vaults.find((entry) => this.canonicalize(entry.path) === canonical);
-        if (existing !== undefined) {
-            throw new Error(this.duplicateVaultMessage(existing, mode));
-        }
+        // The entry path stays canonical: the fresh shared tree now exists, so
+        // realpath resolves it where `candidate` held only the raw spelling
+        // before provisioning.
         const entry = {
-            path: canonical,
+            path: this.canonicalize(rawPath),
             mode,
             globalFile,
             source: 'card',
@@ -386,7 +403,7 @@ export class ObsidianMemService extends Service {
         // manager's own gate makes a read-only add or a disabled git config a
         // no-op, and it owns every failure; addVault stays sync and the
         // adoption promise never rejects, so nothing here awaits or throws.
-        void this.vaultGit.ensureVault(canonical);
+        void this.vaultGit.ensureVault(entry.path);
         return { ...entry };
     }
     /**
@@ -731,7 +748,7 @@ export class ObsidianMemService extends Service {
             // before this process provisioned anything; this.defaultVault only
             // names a tree this process created fresh.
             defaultVaultPath: this.defaultVault?.path
-                ?? registry.vaults.find((entry) => entry.source === 'default')?.path
+                ?? findDefaultVault(registry.vaults)?.path
                 ?? null,
             vaults: registry.vaults.map((entry) => ({ ...entry })),
             vectorDim: this.config.vectorDim,
@@ -1252,13 +1269,24 @@ export class ObsidianMemService extends Service {
             // realpath so the registry stays canonical like resolveVaults output.
             fresh.path = this.canonicalize(fresh.path);
             seedIntentsFile(this.vaultFs(), fresh.path);
-            const entry = { ...fresh, source: 'default' };
-            registry.vaults.push(entry);
+            registry.vaults.push(this.defaultVaultEntry(fresh.path));
             this.defaultVault = fresh;
             notice = `Obsidian Mem is using the default memory vault at ${fresh.path}. `
                 + 'Add your own vaults in the Obsidian Mem settings card to override.';
             this.noticeText = notice;
             this.log.info(`provisioned default vault ${fresh.path}`);
+        }
+        else {
+            // Self-heal (PLAN-restart-vaults TASK-005, the TASK-002 carry-over):
+            // an entry loadRegistry admitted from disk may come from a hand-made
+            // or half-provisioned tree whose .INTENTS.md no pass ever seeded,
+            // because this branch skips provisioning for it. seedIntentsFile
+            // seeds only when absent (a user's intents survive), and the plugin
+            // owns this tree's protocol files: no notice, no mkdirp, no push.
+            const onDisk = findDefaultVault(registry.vaults);
+            if (onDisk !== null) {
+                seedIntentsFile(this.vaultFs(), onDisk.path);
+            }
         }
         // 2. dbDir + state dir for vaults.json and the lite data dir.
         this.fs.mkdirp(this.config.milvus.dbPath);
@@ -1384,26 +1412,41 @@ export class ObsidianMemService extends Service {
         }
         // An already-provisioned default vault stays visible across restarts:
         // provisionCore pushes it only for a fresh tree and persistVaultsFile
-        // deliberately never stores source 'default' entries. Same gate and
-        // entry shape as that fresh push; the seen set covers a card or
-        // settings vault registered at the default path as read-only.
+        // deliberately never stores source 'default' entries. The seen set
+        // covers a card or settings vault registered at the default path.
         if (firstSharedVault(vaults) === null) {
-            const onDiskPath = defaultVaultPath(this.homedir());
-            if (this.fs.exists(onDiskPath) && this.fs.exists(metadataDir(onDiskPath))) {
-                const canonical = this.canonicalize(onDiskPath);
-                if (!seen.has(canonical)) {
-                    vaults.push({
-                        path: canonical,
-                        mode: VAULT_MODE_SHARED,
-                        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
-                        source: 'default',
-                    });
-                    seen.add(canonical);
-                }
+            const provisioned = this.provisionedDefaultPath();
+            if (provisioned !== null && !seen.has(provisioned)) {
+                vaults.push(this.defaultVaultEntry(provisioned));
+                seen.add(provisioned);
             }
         }
         this.registry = { vaults };
         return this.registry;
+    }
+    // ProvisionedDefaultPath returns the canonical default-vault path when
+    // provisionedDefaultVault's tree evidence is on disk (root AND
+    // `.obsidian-mem/metadata/` exist), else null. The one naming of that
+    // evidence; loadRegistry uses it to keep the plugin's default visible
+    // across restarts, and a hand-made tree of the same shape qualifies.
+    provisionedDefaultPath() {
+        const path = defaultVaultPath(this.homedir());
+        if (!this.fs.exists(path) || !this.fs.exists(metadataDir(path))) {
+            return null;
+        }
+        return this.canonicalize(path);
+    }
+    // DefaultVaultEntry is the one shape of the auto-provisioned default
+    // vault's registry row, mirroring core provisionDefaultVault's
+    // VaultConfig. It feeds both provisionCore's fresh push and loadRegistry's
+    // on-disk inclusion, so the two can never drift.
+    defaultVaultEntry(path) {
+        return {
+            path,
+            mode: VAULT_MODE_SHARED,
+            globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+            source: 'default',
+        };
     }
     // Card vaults from <stateDir>/vaults.json; a corrupt file is logged and
     // treated as empty (self-healing persistence), never a dead plugin.

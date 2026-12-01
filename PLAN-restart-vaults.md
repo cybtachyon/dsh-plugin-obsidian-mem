@@ -70,5 +70,5 @@ Resolution (decided with the user 2026-11-30):
  - [x] [TASK-002-registry-includes-on-disk-default](docs/PLAN-restart-vaults-TASK-002-registry-includes-on-disk-default.md)
  - [x] [TASK-003-service-restart-tests](docs/PLAN-restart-vaults-TASK-003-service-restart-tests.md)
  - [x] [TASK-004-client-inactive-hint](docs/PLAN-restart-vaults-TASK-004-client-inactive-hint.md)
- - [ ] [TASK-005-refactor-pass](docs/PLAN-restart-vaults-TASK-005-refactor-pass.md)
+ - [x] [TASK-005-refactor-pass](docs/PLAN-restart-vaults-TASK-005-refactor-pass.md)
  - [ ] [TASK-006-verify-gates](docs/PLAN-restart-vaults-TASK-006-verify-gates.md)

@@ -49,6 +49,12 @@ Coverage as landed (`packages/service/tests/service.spec.ts`):
   once ready" stayed green.
 - Case 6: `vault registry and vaults.json` > "the on-disk default vault
   refuses card-side mutation before provisioning".
+- TASK-005 refinement of cases 4 and 6: case 4 now pins the provisionCore
+  intents self-heal (the hand-made tree's missing `.INTENTS.md` gets seeded
+  once, still no default-tree mkdirp, still one default entry, still no
+  notice) plus "the provisioning self-heal never overwrites a user-edited
+  .INTENTS.md"; case 6 tightened to `h.fs.mutations` empty, because the
+  duplicate decision now precedes every mkdirp.
 - Case 7: no existing pin needed changing. Only the two TASK-002 cases seed
   the default root plus its metadata dir; every other `listVaults()` /
   `status().vaults` / `defaultVaultPath` pin runs on a harness with no

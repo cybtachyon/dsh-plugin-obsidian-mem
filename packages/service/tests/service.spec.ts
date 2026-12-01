@@ -998,9 +998,9 @@ describe('vault registry and vaults.json', () => {
         source: 'default',
       },
     ])
-    // The shared-mode add mkdirps the path before the duplicate check; the
-    // refusal still persists nothing, so vaults.json stays unwritten.
-    expect(h.fs.mutations.filter((entry) => entry.includes('vaults.json'))).toEqual([])
+    // TASK-005: the duplicate decision runs before any mkdirp, so a refused
+    // add touches no disk at all and nothing is registered.
+    expect(h.fs.mutations).toEqual([])
   })
 
   it('addVault after provisioning re-forms the indexer over the new registry', async () => {
@@ -1938,7 +1938,9 @@ describe('status, placeholders, and not-implemented seams', () => {
 
   // The restart order the card actually produces: a status poll first builds
   // the registry view, and the later provisioning pass reuses that cached
-  // registry instead of pushing a second default entry.
+  // registry instead of pushing a second default entry. TASK-005 refines the
+  // pass: it re-provisions nothing of the default tree, but it self-heals
+  // the intents seed the hand-made tree lacks (seed-only, no notice).
   it('provisioning after a restart-time status poll adds no second default entry', async () => {
     const h = harness({ seedDirs: [DEFAULT_VAULT, metadataDir(DEFAULT_VAULT)] })
     expect(h.service.status().state).toBe('inactive')
@@ -1950,12 +1952,30 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(h.service.status().notice).toBeNull()
     expect(h.service.status().defaultVaultPath).toBe(DEFAULT_VAULT)
     expect(h.service.status().state).toBe('ready')
-    // No default-tree re-provisioning either: the pass found a shared vault.
+    // No default-tree re-provisioning: the pass found a shared vault, so
+    // it never mkdirps the tree it refused to push.
     expect(h.fs.mutations.filter((entry) => (
       entry === `mkdirp ${DEFAULT_VAULT}`
       || entry === `mkdirp ${metadataDir(DEFAULT_VAULT)}`
-      || entry.includes(join(DEFAULT_VAULT, INTENTS_FILE))
     ))).toEqual([])
+    // The self-heal: the tree lacked .INTENTS.md, and the seeded file is
+    // the only write into the default tree.
+    expect(h.fs.mutations).toContain(`writeFile ${join(DEFAULT_VAULT, INTENTS_FILE)}`)
+    expect(h.fs.content(join(DEFAULT_VAULT, INTENTS_FILE))).toContain('## investigate')
+  })
+
+  // TASK-005 self-heal half two: seed-only-when-absent. A restart whose
+  // default tree already carries a user-edited .INTENTS.md gets no write to
+  // it, so the seed can never clobber recorded intents.
+  it('the provisioning self-heal never overwrites a user-edited .INTENTS.md', async () => {
+    const intentsPath = join(DEFAULT_VAULT, INTENTS_FILE)
+    const h = harness({
+      seedDirs: [metadataDir(DEFAULT_VAULT)],
+      seedFiles: { [intentsPath]: '# my intents\n' },
+    })
+    await h.service.ensureMemoryAccess()
+    expect(h.fs.content(intentsPath)).toBe('# my intents\n')
+    expect(h.fs.mutations).not.toContain(`writeFile ${intentsPath}`)
   })
 
   it('status reports the live index once ready', async () => {

@@ -450,13 +450,13 @@ export declare class ObsidianMemService extends Service implements MemoryService
      */
     globalMemorySources(): GlobalMemorySource[];
     /**
-     * AddVault registers a card-side vault: `shared` paths are created
-     * (root + `.obsidian-mem/metadata/`), `read-only` paths must already
-     * exist, duplicates are refused with the current registration named, and
-     * settings-managed paths cannot be shadowed. `globalFile` is resolved
-     * through core resolveGlobalFile (blank or omitted → the layout default)
-     * and refused when it is absolute or climbs with `..`. New card vaults
-     * persist to <stateDir>/vaults.json atomically.
+     * AddVault registers a card-side vault: duplicates are refused with the
+     * current registration named before any disk touch, then `shared` paths
+     * are created (root + `.obsidian-mem/metadata/`) and `read-only` paths
+     * must already exist, and settings-managed paths cannot be shadowed.
+     * `globalFile` is resolved through core resolveGlobalFile (blank or
+     * omitted → the layout default) and refused when it is absolute or climbs
+     * with `..`. New card vaults persist to <stateDir>/vaults.json atomically.
      */
     addVault(request: VaultAddRequest): VaultEntry;
     /**
@@ -726,6 +726,8 @@ export declare class ObsidianMemService extends Service implements MemoryService
     private provisionCore;
     private startIndexStack;
     private loadRegistry;
+    private provisionedDefaultPath;
+    private defaultVaultEntry;
     private readVaultsFile;
     private persistVaultsFile;
     /**

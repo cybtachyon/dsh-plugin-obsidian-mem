@@ -720,14 +720,15 @@ export class ObsidianMemService extends Service {
         }
         return client;
     }
-    /** Status answers the card and audit without triggering provisioning. */
+    /** Status answers the card and audit, reading the persisted registry
+     * through the read-only loadRegistry seam; it never provisions. */
     status() {
-        const registry = this.registry;
+        const registry = this.loadRegistry();
         return {
             state: this.phase,
             notice: this.defaultVault === null ? null : this.noticeText,
             defaultVaultPath: this.defaultVault?.path ?? null,
-            vaults: registry === null ? [] : registry.vaults.map((entry) => ({ ...entry })),
+            vaults: registry.vaults.map((entry) => ({ ...entry })),
             vectorDim: this.config.vectorDim,
             model: { ...this.config.model },
             milvus: {

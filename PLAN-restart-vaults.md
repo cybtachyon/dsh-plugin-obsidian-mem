@@ -66,7 +66,7 @@ Resolution (decided with the user 2026-11-30):
 
 ## Tasks
 
- - [ ] [TASK-001-status-via-load-registry](docs/PLAN-restart-vaults-TASK-001-status-via-load-registry.md)
+ - [x] [TASK-001-status-via-load-registry](docs/PLAN-restart-vaults-TASK-001-status-via-load-registry.md)
  - [ ] [TASK-002-registry-includes-on-disk-default](docs/PLAN-restart-vaults-TASK-002-registry-includes-on-disk-default.md)
  - [ ] [TASK-003-service-restart-tests](docs/PLAN-restart-vaults-TASK-003-service-restart-tests.md)
  - [ ] [TASK-004-client-inactive-hint](docs/PLAN-restart-vaults-TASK-004-client-inactive-hint.md)

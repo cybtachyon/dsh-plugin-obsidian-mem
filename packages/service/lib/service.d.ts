@@ -574,7 +574,8 @@ export declare class ObsidianMemService extends Service implements MemoryService
      */
     searchExactSections(request: ExactSectionRequest): Promise<MemorySearchResult[]>;
     private searchClient;
-    /** Status answers the card and audit without triggering provisioning. */
+    /** Status answers the card and audit, reading the persisted registry
+     * through the read-only loadRegistry seam; it never provisions. */
     status(): ObsidianMemStatus;
     private dreamStatus;
     /**

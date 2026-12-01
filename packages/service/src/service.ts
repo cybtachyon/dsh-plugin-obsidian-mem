@@ -50,9 +50,11 @@ import {
   createGitRunner,
   datedCommitMessage,
   dbStateDir,
+  defaultVaultPath,
   firstSharedVault,
   formatLocalDate,
   globalFilePath,
+  GLOBAL_MEMORY_FILE_DEFAULT,
   INTENTS_FILE,
   isOverGlobalBudget,
   isReservedVaultFile,
@@ -1248,7 +1250,12 @@ export class ObsidianMemService
     return {
       state: this.phase,
       notice: this.defaultVault === null ? null : this.noticeText,
-      defaultVaultPath: this.defaultVault?.path ?? null,
+      // An on-disk default discovered by loadRegistry answers the card even
+      // before this process provisioned anything; this.defaultVault only
+      // names a tree this process created fresh.
+      defaultVaultPath: this.defaultVault?.path
+        ?? registry.vaults.find((entry) => entry.source === 'default')?.path
+        ?? null,
       vaults: registry.vaults.map((entry) => ({ ...entry })),
       vectorDim: this.config.vectorDim,
       model: { ...this.config.model },
@@ -1800,6 +1807,9 @@ export class ObsidianMemService
     const registry = this.loadRegistry()
 
     // 1. Zero shared vaults -> provision the default vault + seed .INTENTS.
+    // loadRegistry already admits an on-disk default as a shared entry, so
+    // this branch only runs for a genuinely fresh tree: the notice and
+    // this.defaultVault name a provisioning that happened in this process.
     let notice: string | undefined
     if (firstSharedVault(registry.vaults) === null) {
       const fresh = provisionDefaultVault(this.vaultFs(), this.homedir())
@@ -1944,6 +1954,26 @@ export class ObsidianMemService
     }
     for (const rejection of [...settings.rejected, ...card.rejected]) {
       this.log.warn(`vault ${rejection.config.path} rejected (${rejection.kind}); not registered`)
+    }
+    // An already-provisioned default vault stays visible across restarts:
+    // provisionCore pushes it only for a fresh tree and persistVaultsFile
+    // deliberately never stores source 'default' entries. Same gate and
+    // entry shape as that fresh push; the seen set covers a card or
+    // settings vault registered at the default path as read-only.
+    if (firstSharedVault(vaults) === null) {
+      const onDiskPath = defaultVaultPath(this.homedir())
+      if (this.fs.exists(onDiskPath) && this.fs.exists(metadataDir(onDiskPath))) {
+        const canonical = this.canonicalize(onDiskPath)
+        if (!seen.has(canonical)) {
+          vaults.push({
+            path: canonical,
+            mode: VAULT_MODE_SHARED,
+            globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+            source: 'default',
+          })
+          seen.add(canonical)
+        }
+      }
     }
     this.registry = { vaults }
     return this.registry

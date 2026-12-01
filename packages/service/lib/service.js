@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync
 import { homedir as osHomedir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { classifyPath, contentHash, createGitRunner, datedCommitMessage, dbStateDir, firstSharedVault, formatLocalDate, globalFilePath, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isRootIntentsFile, isVaultMode, metadataDir, MemoryGit, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, createGitRunner, datedCommitMessage, dbStateDir, defaultVaultPath, firstSharedVault, formatLocalDate, globalFilePath, GLOBAL_MEMORY_FILE_DEFAULT, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isRootIntentsFile, isVaultMode, metadataDir, MemoryGit, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
@@ -727,7 +727,12 @@ export class ObsidianMemService extends Service {
         return {
             state: this.phase,
             notice: this.defaultVault === null ? null : this.noticeText,
-            defaultVaultPath: this.defaultVault?.path ?? null,
+            // An on-disk default discovered by loadRegistry answers the card even
+            // before this process provisioned anything; this.defaultVault only
+            // names a tree this process created fresh.
+            defaultVaultPath: this.defaultVault?.path
+                ?? registry.vaults.find((entry) => entry.source === 'default')?.path
+                ?? null,
             vaults: registry.vaults.map((entry) => ({ ...entry })),
             vectorDim: this.config.vectorDim,
             model: { ...this.config.model },
@@ -1238,6 +1243,9 @@ export class ObsidianMemService extends Service {
         this.phase = 'provisioning';
         const registry = this.loadRegistry();
         // 1. Zero shared vaults -> provision the default vault + seed .INTENTS.
+        // loadRegistry already admits an on-disk default as a shared entry, so
+        // this branch only runs for a genuinely fresh tree: the notice and
+        // this.defaultVault name a provisioning that happened in this process.
         let notice;
         if (firstSharedVault(registry.vaults) === null) {
             const fresh = provisionDefaultVault(this.vaultFs(), this.homedir());
@@ -1373,6 +1381,26 @@ export class ObsidianMemService extends Service {
         }
         for (const rejection of [...settings.rejected, ...card.rejected]) {
             this.log.warn(`vault ${rejection.config.path} rejected (${rejection.kind}); not registered`);
+        }
+        // An already-provisioned default vault stays visible across restarts:
+        // provisionCore pushes it only for a fresh tree and persistVaultsFile
+        // deliberately never stores source 'default' entries. Same gate and
+        // entry shape as that fresh push; the seen set covers a card or
+        // settings vault registered at the default path as read-only.
+        if (firstSharedVault(vaults) === null) {
+            const onDiskPath = defaultVaultPath(this.homedir());
+            if (this.fs.exists(onDiskPath) && this.fs.exists(metadataDir(onDiskPath))) {
+                const canonical = this.canonicalize(onDiskPath);
+                if (!seen.has(canonical)) {
+                    vaults.push({
+                        path: canonical,
+                        mode: VAULT_MODE_SHARED,
+                        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+                        source: 'default',
+                    });
+                    seen.add(canonical);
+                }
+            }
         }
         this.registry = { vaults };
         return this.registry;

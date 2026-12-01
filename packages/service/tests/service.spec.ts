@@ -1795,6 +1795,36 @@ describe('status, placeholders, and not-implemented seams', () => {
     expect(h.fs.mutations).toEqual([])
   })
 
+  // PLAN-restart-vaults TASK-002: a restart whose default vault tree is
+  // already on disk shows the default row and path with no writes and no
+  // notice; the notice stays a fresh-provisioning event.
+  it('status shows an on-disk default vault before provisioning, writing nothing', () => {
+    const h = harness({ seedDirs: [DEFAULT_VAULT, metadataDir(DEFAULT_VAULT)] })
+    const status = h.service.status()
+    expect(status.state).toBe('inactive')
+    expect(status.notice).toBeNull()
+    expect(status.defaultVaultPath).toBe(DEFAULT_VAULT)
+    expect(status.vaults).toEqual([
+      {
+        path: DEFAULT_VAULT,
+        mode: 'shared',
+        globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+        source: 'default',
+      },
+    ])
+    expect(h.fs.mutations).toEqual([])
+  })
+
+  it('ensureMemoryAccess neither double-pushes nor re-notices an on-disk default', async () => {
+    const h = harness({ seedDirs: [DEFAULT_VAULT, metadataDir(DEFAULT_VAULT)] })
+    const before = h.service.listVaults().length
+    await expect(h.service.ensureMemoryAccess()).resolves.toBeUndefined()
+    expect(h.service.listVaults()).toHaveLength(before)
+    expect(h.service.listVaults().filter((v) => v.source === 'default')).toHaveLength(1)
+    expect(h.service.status().notice).toBeNull()
+    expect(h.service.status().defaultVaultPath).toBe(DEFAULT_VAULT)
+  })
+
   it('status reports the live index once ready', async () => {
     const h = harness()
     await h.service.ensureMemoryAccess()

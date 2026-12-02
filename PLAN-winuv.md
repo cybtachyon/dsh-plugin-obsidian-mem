@@ -80,6 +80,7 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [x] [TASK-007-windows-tree-kill](docs/PLAN-winuv-TASK-007-windows-tree-kill.md)
  - [x] [TASK-008-prewarm-shared-resolver](docs/PLAN-winuv-TASK-008-prewarm-shared-resolver.md)
  - [x] [TASK-009-refactor-phase-2](docs/PLAN-winuv-TASK-009-refactor-phase-2.md)
+ - [ ] [TASK-012-dispose-inflight-orphan](docs/PLAN-winuv-TASK-012-dispose-inflight-orphan.md)
 
 ## Phase 3, Verification and documentation
 
@@ -152,11 +153,11 @@ rules stay in [AGENTS.md](AGENTS.md).
   95.39 / functions 93.85 / branches 89.11 / statements 95.2 against the
   85/85/78/85 floors; `launcher.ts` per-file branches 76.97% (was 77.62), the
   new `options.hostFacts ?? defaultHostFacts()` fallback unit-uncovered by the
-  same design as `defaultSpawner`. Pre-existing lifecycle observation
-  (recorded, not fixed here): `dispose()` during an in-flight `attachOrSpawn`
-  sees a null `this.child` and returns, and the success path assigns
-  `this.child` without a `disposed` check, so that child is neither killed nor
-  reaped.
+  same design as `defaultSpawner`. Pre-existing lifecycle observation, given its
+  own task: `dispose()` during an in-flight `attachOrSpawn` sees a null
+  `this.child` and returns, and the success path assigns `this.child` without a
+  `disposed` check, so that child is neither killed nor reaped. TASK-012 owns
+  the fix.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.
@@ -170,7 +171,8 @@ rules stay in [AGENTS.md](AGENTS.md).
 - TASK-006 blocks TASK-007.
 - TASK-007 blocks TASK-008.
 - TASK-008 blocks TASK-009.
-- TASK-009 blocks TASK-010, TASK-011.
+- TASK-009 blocks TASK-012.
+- TASK-012 blocks TASK-010, TASK-011.
 - TASK-011 blocks TASK-010.
 
 # Answers (Step 4, 2026-12-02)

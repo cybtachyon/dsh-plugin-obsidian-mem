@@ -13,7 +13,8 @@ Changes in `packages/service/src/milvus/launcher.ts`:
   records the first `error` message into it.
 - `waitForReady()` bails as soon as `watch.error` is non-null, throwing an error
   that names the unresolved program and the host OS (today a bad `uvxPath` burns
-  the whole `readinessTimeoutMs`, 600 s by default).
+  the whole `readinessTimeoutMs` (the launcher's own default is 90 s; the
+  service config hands it 600 s).
 - `installUv()` settles on `error` as well as `exit` (whichever lands first),
   logs the failure through `this.log`, and returns `null` so `ensureUvx()`
   raises the actionable uvx-not-found error.

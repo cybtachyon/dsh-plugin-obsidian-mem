@@ -290,7 +290,7 @@ export class MilvusLauncher implements MilvusLauncherLike {
    */
   start(): Promise<MilvusStartResult> {
     if (this.disposed) {
-      return Promise.reject(new Error('milvus launcher: already disposed'))
+      return Promise.reject(alreadyDisposedError())
     }
     if (this.activeResult) {
       return Promise.resolve(this.activeResult)
@@ -305,7 +305,10 @@ export class MilvusLauncher implements MilvusLauncherLike {
    * Dispose stops respawns, tears down an owned child through the
    * processKiller seam (a taskkill tree kill on Windows; SIGTERM then
    * SIGKILL after the grace window elsewhere; lite has no shutdown RPC),
-   * waits the grace window for its exit, and clears the port file.
+   * waits the grace window for its exit, and clears the port file. A
+   * dispose that lands while a start is still polling for readiness owns
+   * no child yet and tears down nothing itself: the adoption guard in
+   * attachOrSpawn kills that child instead (TASK-012).
    */
   async dispose(): Promise<void> {
     this.disposed = true
@@ -368,7 +371,9 @@ export class MilvusLauncher implements MilvusLauncherLike {
   /**
    * AttachOrSpawn follows findings §5.2: legacy-layout check, port file,
    * attach-if-ours probe, uvx resolution, the pinned spawn command,
-   * readiness, and the lock-owner path.
+   * readiness, and the lock-owner path. Readiness that answers after a
+   * dispose landed refuses adoption: the child goes through killChild and
+   * start rejects with the already-disposed error (TASK-012).
    */
   private async attachOrSpawn(): Promise<MilvusStartResult> {
     const dataDir = this.config.dataDir ?? dbDir(this.hostFacts.home)
@@ -391,18 +396,13 @@ export class MilvusLauncher implements MilvusLauncherLike {
     const watch: ChildWatch = { command: uvxPath, exit: null, error: null, stderrText: '' }
     const child = this.spawnLite(uvxPath, dataDir, port, watch)
 
+    let version: string
     try {
       if (child.pid !== undefined) {
         writePortFile(portFile, { port, pid: child.pid })
         this.ownedPortFile = portFile
       }
-      const version = await this.waitForReady(address, watch)
-      const result: MilvusStartResult = { address, version, spawned: true }
-      this.child = child
-      this.activeResult = result
-      this.degradedState = false
-      this.respawnAttempt = 0
-      return result
+      version = await this.waitForReady(address, watch)
     } catch (error) {
       if (error instanceof MilvusDataDirLockedError) {
         return await this.attachLockedOwner(dataDir, portFile, recorded)
@@ -415,6 +415,22 @@ export class MilvusLauncher implements MilvusLauncherLike {
       this.ownedPortFile = null
       throw error
     }
+    // The dispose-during-readiness race (TASK-012): dispose() saw no owned
+    // child yet and returned, so a child that finished starting afterwards
+    // must never be adopted by a disposed launcher. Check and adoption sit
+    // in one synchronous block: no dispose can interleave between them.
+    if (this.disposed) {
+      this.killChild(child)
+      this.removePortFile(portFile)
+      this.ownedPortFile = null
+      throw alreadyDisposedError()
+    }
+    const result: MilvusStartResult = { address, version, spawned: true }
+    this.child = child
+    this.activeResult = result
+    this.degradedState = false
+    this.respawnAttempt = 0
+    return result
   }
 
   /**
@@ -832,6 +848,15 @@ async function freePort(): Promise<number> {
 /** LoopbackAddress builds the loopback host:port the launcher binds and probes. */
 function loopbackAddress(port: number | string): string {
   return `${LOOPBACK_HOST}:${port}`
+}
+
+/**
+ * AlreadyDisposedError is the one already-disposed refusal, thrown by
+ * start() on a disposed launcher and by the attachOrSpawn adoption guard
+ * when dispose won the race against readiness.
+ */
+function alreadyDisposedError(): Error {
+  return new Error('milvus launcher: already disposed')
 }
 
 /** ReadPortFile parses <dataDir>/.memlite.json; unreadable files are absent. */

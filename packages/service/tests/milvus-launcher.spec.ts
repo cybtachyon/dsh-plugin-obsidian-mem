@@ -747,6 +747,71 @@ describe('MilvusLauncher teardown', () => {
     expect(launcher.degraded).toBe(false)
   })
 
+  it('kills a child whose readiness answers after dispose already landed', async () => {
+    const dataDir = tempDataDir()
+    let alive = false
+    const { calls, spawner } = recordingSpawner()
+    const killCalls: Array<{ child: unknown; platform: string }> = []
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir, uvxPath: '/fake/uvx' },
+      spawner,
+      processKiller: (child, platform) => {
+        killCalls.push({ child, platform })
+      },
+      probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
+    })
+
+    const starting = launcher.start()
+    await vi.waitFor(() => expect(calls.length).toBe(1))
+    const child = calls[0]!.child
+    // Readiness is still pending: dispose owns no child and kills nothing.
+    await launcher.dispose()
+    // The server comes up after dispose landed: the adoption guard must
+    // reject the child instead of adopting it into a disposed launcher.
+    alive = true
+    await expect(starting).rejects.toThrow(/already disposed/)
+
+    // One teardown through the seam, its port file cleared.
+    expect(killCalls).toHaveLength(1)
+    expect(killCalls[0]!.child).toBe(child)
+    expect(() => readFileSync(join(dataDir, PORT_FILE_NAME), 'utf8')).toThrow()
+    // The killed booking absorbs the exit: no degraded flip, no respawn.
+    child.emitExit(null, 'SIGKILL')
+    await sleepMs(50)
+    expect(calls).toHaveLength(1)
+    expect(launcher.degraded).toBe(false)
+  })
+
+  it('kills exactly once on a normal dispose after a completed start', async () => {
+    const dataDir = tempDataDir()
+    let alive = false
+    const { calls, spawner } = recordingSpawner(() => {
+      alive = true
+    })
+    const killed: unknown[] = []
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir, uvxPath: '/fake/uvx' },
+      spawner,
+      processKiller: (child) => {
+        killed.push(child)
+      },
+      probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
+    })
+
+    await launcher.start()
+    const child = calls[0]!.child
+    const disposal = launcher.dispose()
+    child.emitExit(0, null)
+    await disposal
+
+    expect(killed).toEqual([child])
+    expect(child.killSignals).toEqual([])
+    expect(() => readFileSync(join(dataDir, PORT_FILE_NAME), 'utf8')).toThrow()
+    expect(launcher.degraded).toBe(false)
+  })
+
   it('an attached (not owned) child is left running and its port file kept', async () => {
     const dataDir = tempDataDir()
     writeFileSync(join(dataDir, PORT_FILE_NAME), JSON.stringify({ port: 54_321, pid: 999 }))

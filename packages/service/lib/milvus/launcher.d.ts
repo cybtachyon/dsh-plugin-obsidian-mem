@@ -173,7 +173,10 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
      * Dispose stops respawns, tears down an owned child through the
      * processKiller seam (a taskkill tree kill on Windows; SIGTERM then
      * SIGKILL after the grace window elsewhere; lite has no shutdown RPC),
-     * waits the grace window for its exit, and clears the port file.
+     * waits the grace window for its exit, and clears the port file. A
+     * dispose that lands while a start is still polling for readiness owns
+     * no child yet and tears down nothing itself: the adoption guard in
+     * attachOrSpawn kills that child instead (TASK-012).
      */
     dispose(): Promise<void>;
     /**
@@ -190,7 +193,9 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     /**
      * AttachOrSpawn follows findings §5.2: legacy-layout check, port file,
      * attach-if-ours probe, uvx resolution, the pinned spawn command,
-     * readiness, and the lock-owner path.
+     * readiness, and the lock-owner path. Readiness that answers after a
+     * dispose landed refuses adoption: the child goes through killChild and
+     * start rejects with the already-disposed error (TASK-012).
      */
     private attachOrSpawn;
     /**

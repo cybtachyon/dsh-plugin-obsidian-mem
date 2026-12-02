@@ -80,7 +80,7 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [x] [TASK-007-windows-tree-kill](docs/PLAN-winuv-TASK-007-windows-tree-kill.md)
  - [x] [TASK-008-prewarm-shared-resolver](docs/PLAN-winuv-TASK-008-prewarm-shared-resolver.md)
  - [x] [TASK-009-refactor-phase-2](docs/PLAN-winuv-TASK-009-refactor-phase-2.md)
- - [ ] [TASK-012-dispose-inflight-orphan](docs/PLAN-winuv-TASK-012-dispose-inflight-orphan.md)
+ - [x] [TASK-012-dispose-inflight-orphan](docs/PLAN-winuv-TASK-012-dispose-inflight-orphan.md)
 
 ## Phase 3, Verification and documentation
 
@@ -158,6 +158,26 @@ rules stay in [AGENTS.md](AGENTS.md).
   `this.child` and returns, and the success path assigns `this.child` without a
   `disposed` check, so that child is neither killed nor reaped. TASK-012 owns
   the fix.
+- TASK-012: the adoption-guard shape landed (the doc's first option): after
+  `waitForReady` resolves, `attachOrSpawn` checks `this.disposed` in the same
+  synchronous block that adopts, and on a set flag runs `killChild`, clears
+  the port file, and throws the shared `alreadyDisposedError` (now one
+  factory behind `start()`'s refusal too). The drain-a-field shape was
+  rejected: `dispose()` would wait on a child it just booked, and the
+  adoption site would still need the same flag check to keep a post-kill
+  ready answer from re-adopting. The readiness success/adoption lines moved
+  out of the `catch`-wrapped `try` so the guard's throw cannot reach the
+  catch's `watch.exit === null` kill (the race test asserts the kill seam
+  fires exactly once). `killChild` stays the only teardown entry,
+  `killedChildren` re-seats as before, `attachLockedOwner` stays kill-free,
+  and the guard books the child as killed so its late exit cannot flip
+  degraded or respawn. Pre-existing blemish left as-is (out of scope,
+  child-free): `tryAttach` and `startExternal` assign `activeResult` with no
+  `disposed` check, so a dispose landing mid-attach lets a disposed
+  launcher's `address` getter report the address it just connected to.
+  Runner-independence for TASK-010: the two new teardown specs inject a
+  `processKiller` and pin no platform; the two known host-dependent
+  candidates are unchanged.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

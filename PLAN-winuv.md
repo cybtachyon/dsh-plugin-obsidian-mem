@@ -178,6 +178,12 @@ rules stay in [AGENTS.md](AGENTS.md).
   Runner-independence for TASK-010: the two new teardown specs inject a
   `processKiller` and pin no platform; the two known host-dependent
   candidates are unchanged.
+- Unscheduled residuals to carry into the final report (no task owns them):
+  `dispose()` never awaits an in-flight `start()`, so a late kill is issued only
+  when readiness answers, and `tryAttach`/`startExternal` set `activeResult`
+  without a `disposed` check, so a disposed launcher's `address` getter can
+  report an address it just connected to. Both are child-free and neither can
+  strand a process.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

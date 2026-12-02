@@ -150,6 +150,12 @@ and the profile value returns. A blank number field sends nothing, and a
 cleared override never writes an empty string, because an empty string
 is the built-in default for a path knob.
 
+The `uvxPath` override named in the plugin's uvx error copy skips the
+toolchain search and uses the given program verbatim. It is currently a
+Milvus-launcher option with no profile-row or card config key; the
+supported user route is to have `uvx` on `PATH` or in one of the
+directories listed in Technical Background.
+
 ### Git versioning
 
 While `git.enabled` is on, every shared vault is a git repository
@@ -185,11 +191,29 @@ Step 0 pre-sync uses it before the run touches any memory.
 ## Technical Background
 
 The plugin manages its own vector database on-demand:
-1. Ensures a `uv`/`uvx` toolchain (auto-installing `uv` when absent)
-2. Spawns a local `milvus-lite` server bound to a localhost port with data under
-   `$HOME/.dsh/obsidian-mem-db/`
+1. Ensures a `uv`/`uvx` toolchain. The first executable `uvx` (`uvx.exe` on
+   Windows) found on the `PATH` entries, then the uv installer target
+   `~/.local/bin`, then (Windows only) `~\scoop\shims` and
+   `%LOCALAPPDATA%\Microsoft\WinGet\Links`, wins. When nothing resolves, the
+   plugin runs the OS-native uv installer:
+
+   | Host | Installer the plugin runs | Installs into |
+   | ---- | --------------------------- | ------------- |
+   | Linux, macOS | `sh -c 'curl -LsSf https://astral.sh/uv/install.sh \| sh'` | `~/.local/bin` |
+   | Windows | `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 \| iex"` | `%USERPROFILE%\.local\bin` |
+
+   Both installers need network access; if uv stays uninstalled, the plugin's
+   error copy names a manual install command for your host OS
+   ([uv installation](https://docs.astral.sh/uv/getting-started/installation/)).
+2. Spawns a local `milvus-lite` server (pinned `milvus-lite==3.2.2`) bound to
+   a localhost port with data under `$HOME/.dsh/obsidian-mem-db/`
 
 There is no user-facing Python, Milvus install step, or external Milvus.
+
+Windows runs natively: `milvus-lite` is pure Python with wheels for its
+dependencies ([Milvus Lite](https://milvus.io/docs/milvus_lite.md)), so WSL is
+not required. Spawn-mode teardown tree-kills the whole `uvx` process tree on
+Windows, so no orphaned Python process keeps the data directory locked.
 
 RAG is a Hybrid search with both dense (HNSW/COSINE) search and sparse BM25
 search powered by a local ONNX model. `chunk_text` is stored without embed-time

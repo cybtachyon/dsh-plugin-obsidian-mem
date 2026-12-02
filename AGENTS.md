@@ -4,6 +4,19 @@
   shared agent memory. User-facing behavior (install, use, vaults, backends) is
   documented in [README.md](README.md); this file covers how the code is built
   and verified.
+- Cross-platform prerequisites (PLAN-winuv): `core/lib/host-platform.js` is
+  the OS-keyed prerequisite table (the Node-platform osMap to `linux` /
+  `windows` / `macos`, the PATH delimiter, the `uvx` / `uvx.exe` executable
+  names, the per-OS uv installer command, and the `uvx` candidate-directory
+  order). The service composes one `HostFacts` record (`platform` + `env` +
+  `home`, `service/lib/host-facts.js`) and hands it to the Milvus launcher
+  and the resolver; `uvx` resolution has one home (`resolveUvx` in
+  `service/lib/milvus/uv.js`). Teardown runs through the launcher's one kill
+  seam: the `taskkill /PID <pid> /T /F` tree kill on Windows (plain
+  `child.kill` reaches `uvx.exe` alone and the Python milvus-lite grandchild
+  survives holding the data-dir LOCK) and the SIGTERM then SIGKILL ladder
+  elsewhere. Prove new platform behavior by injecting `platform` (or a whole
+  `HostFacts`) into a unit test, never with a host-gated test.
 
 # Architecture
 
@@ -184,6 +197,12 @@
   `git clean`, `pnpm install` is still required; the entry points came from
   git, so `pnpm build` must leave the tree clean rather than create missing
   outputs.
+- **A bare `pnpm typecheck` dirties the tree** (PLAN-winuv TASK-001
+  carry-over). It runs `tsc -b` incrementally and skips
+  `scripts/build-format.mjs`, so it rewrites the tracked
+  `packages/*/lib/**/*.d.ts.map` files across every dependent package.
+  `pnpm build` is what re-normalizes them: run it before any `git add` so
+  no raw-map diff is ever staged.
 - A bundle with a client half needs a bare-package carrier row: a no-op
   `dsh/host.js` module, a root `.` export, and a bundle row named after the
   bare package. The client-module scan keys `dsh.client` on a bare

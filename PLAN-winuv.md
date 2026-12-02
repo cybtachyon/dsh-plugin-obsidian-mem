@@ -85,7 +85,7 @@ rules stay in [AGENTS.md](AGENTS.md).
 ## Phase 3, Verification and documentation
 
  - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
- - [ ] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
+ - [x] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
 
 # Carry-over notes from completed tasks
 
@@ -178,12 +178,30 @@ rules stay in [AGENTS.md](AGENTS.md).
   Runner-independence for TASK-010: the two new teardown specs inject a
   `processKiller` and pin no platform; the two known host-dependent
   candidates are unchanged.
+- TASK-011: the docs now mirror the shipped code. README Technical Background
+  carries the `uvx` probe order (PATH entries, `~/.local/bin`, the
+  Windows-only scoop and WinGet shim directories), the per-OS installer
+  table with its install targets (`%USERPROFILE%\.local\bin` on Windows),
+  and the native-Windows/WSL-not-required note against the
+  `milvus-lite==3.2.2` pin; README Configuration names `uvxPath` as a
+  launcher override that is not a config key. AGENTS.md gained the
+  Cross-platform prerequisites bullet and the TASK-001 bare `pnpm typecheck`
+  tip. The `uvxPath` wiring gap this task found is recorded under
+  Unscheduled residuals.
 - Unscheduled residuals to carry into the final report (no task owns them):
   `dispose()` never awaits an in-flight `start()`, so a late kill is issued only
   when readiness answers, and `tryAttach`/`startExternal` set `activeResult`
   without a `disposed` check, so a disposed launcher's `address` getter can
   report an address it just connected to. Both are child-free and neither can
   strand a process.
+- Unscheduled residual (found by TASK-011): the `uvxPath` override the
+  launcher error copy names is a `MilvusLauncherConfig` option reachable only
+  through the service's `launcherFactory` test seam: `validateConfig`'s
+  `milvus` group admits only `mode`/`address`/`dbPath`/`readinessTimeoutMs`
+  (unknown keys warn-don't-die and drop), and `startIndexStack` forwards no
+  `uvxPath`, so the "set the uvxPath config" error copy is not user-actionable
+  today. The README documents the status; wiring the key or rewording the
+  copy has no owner.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

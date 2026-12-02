@@ -1,0 +1,6 @@
+custom rules
+.obsidian-mem/
+# Ignored sidecar directories (a configured path inside the vault root):
+/sidecar/
+# Ignored sidecar directories (a configured path inside the vault root):
+/later/

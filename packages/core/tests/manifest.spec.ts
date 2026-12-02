@@ -138,7 +138,8 @@ describe('scanManifest: ecosystem detection', () => {
     })
     const broken: ManifestFs = {
       listDirectory(path: string) {
-        return path === '/repo/src' ? null : fs.listDirectory(path)
+        // posixKey: the scanned src dir arrives in the runner's join form.
+        return posixKey(path) === '/repo/src' ? null : fs.listDirectory(path)
       },
       readFile: (path) => fs.readFile(path),
     }

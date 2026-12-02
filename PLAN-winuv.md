@@ -71,7 +71,7 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [x] [TASK-001-host-platform-core](docs/PLAN-winuv-TASK-001-host-platform-core.md)
  - [x] [TASK-002-uvx-resolver](docs/PLAN-winuv-TASK-002-uvx-resolver.md)
  - [x] [TASK-003-launcher-uvx-resolution](docs/PLAN-winuv-TASK-003-launcher-uvx-resolution.md)
- - [ ] [TASK-004-uv-install-per-os](docs/PLAN-winuv-TASK-004-uv-install-per-os.md)
+ - [x] [TASK-004-uv-install-per-os](docs/PLAN-winuv-TASK-004-uv-install-per-os.md)
  - [ ] [TASK-005-spawn-error-safety](docs/PLAN-winuv-TASK-005-spawn-error-safety.md)
  - [ ] [TASK-006-refactor-phase-1](docs/PLAN-winuv-TASK-006-refactor-phase-1.md)
 
@@ -92,9 +92,9 @@ rules stay in [AGENTS.md](AGENTS.md).
   repo-wide; only `pnpm build` re-normalizes them. Scheduled into TASK-011 as an
   AGENTS.md Dev Environment Tips line, so no separate task exists.
 - TASK-001 (b): the launcher carried POSIX-only uv facts. The `findUvx` probe
-  and the curl-only error copy went with TASK-003. `UV_INSTALL_SCRIPT` and
-  `installUv`'s `sh -c 'curl | sh'` spawn remain until TASK-004, which is the
-  task that owns the `spawner('sh')` grep gate.
+  and the curl-only error copy went with TASK-003; `UV_INSTALL_SCRIPT` and
+  `installUv`'s `sh -c 'curl | sh'` spawn went with TASK-004. Both plan grep
+  gates over `packages/service/src` now run clean.
 - TASK-003: resolution now has one path (`resolveUvx` through the launcher's
   private seam), so TASK-008's gate that no second candidate list exists in
   `packages/service/src` is already satisfiable.

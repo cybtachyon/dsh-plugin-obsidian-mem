@@ -472,7 +472,7 @@ describe('MilvusLauncher uvx resolution', () => {
 
   it('names install.ps1 and the uvxPath knob when uvx is absent on a win32 host', async () => {
     const dataDir = tempDataDir()
-    const { spawner } = recordingSpawner((call) => {
+    const { calls, spawner } = recordingSpawner((call) => {
       // The installer exits nonzero: resolution afterwards still finds nothing.
       setImmediate(() => call.child.emitExit(127, null))
     })
@@ -498,6 +498,19 @@ describe('MilvusLauncher uvx resolution', () => {
     expect(message).toContain('uvxPath')
     // A Windows host never sees the POSIX recipe.
     expect(message).not.toContain('install.sh')
+    // The installer call is the PowerShell argv, never a shell line.
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.command).toBe('powershell.exe')
+    expect(calls[0]!.args).toEqual([
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-Command',
+      'irm https://astral.sh/uv/install.ps1 | iex',
+    ])
+    expect(calls.some((call) => call.command === 'sh')).toBe(false)
+    expect(calls.some((call) => call.args.includes('-c'))).toBe(false)
   })
 
   it('auto-installs uv when uvx is absent and reports offline on failure', async () => {
@@ -516,8 +529,9 @@ describe('MilvusLauncher uvx resolution', () => {
     })
 
     await expect(launcher.start()).rejects.toThrow(/uvx not found[\s\S]*offline/)
+    // The Linux installer call stays the sh argv with the install.sh URL.
     const installer = calls.find((call) => call.command === 'sh')
-    expect(installer?.args).toEqual(['-c', expect.stringContaining('astral.sh/uv/install.sh')])
+    expect(installer?.args).toEqual(['-c', 'curl -LsSf https://astral.sh/uv/install.sh | sh'])
   })
 })
 

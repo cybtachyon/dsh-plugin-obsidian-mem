@@ -55,9 +55,6 @@ function isLiteVersion(version: string): boolean {
 /** PortFileName is the port/pid record under dataDir; lite itself writes none. */
 export const PORT_FILE_NAME = '.memlite.json'
 
-/** UvInstallScript is the official installer used when uvx is absent. */
-export const UV_INSTALL_SCRIPT = 'https://astral.sh/uv/install.sh'
-
 // milvus-lite prints this exception name on stderr when another process
 // owns the data-dir LOCK file (findings §2.3); it is the already-running
 // signal.
@@ -593,13 +590,18 @@ export class MilvusLauncher implements MilvusLauncherLike {
   }
 
   /**
-   * InstallUv runs the official astral installer through the spawner. It
-   * needs network; offline it fails and resolution still returns null, which
-   * turns into the actionable uvx-not-found error.
+   * InstallUv spawns the OS-native astral installer through the spawner,
+   * taking command and argv from core's per-OS uvInstallCommand table. The
+   * blocks are keyed per OS because `sh` is not a binary on Windows; the
+   * PowerShell installer lays `uvx.exe` into %USERPROFILE%\.local\bin, which
+   * resolveInstalledUvx probes without PATH surgery. Either installer needs
+   * network; offline it fails and resolution still returns null, which turns
+   * into the actionable uvx-not-found error.
    */
   private async installUv(): Promise<string | null> {
+    const install = uvInstallCommand(this.platform)
     try {
-      const child = this.spawner('sh', ['-c', `curl -LsSf ${UV_INSTALL_SCRIPT} | sh`], {
+      const child = this.spawner(install.command, [...install.args], {
         env: { ...this.env },
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: false,
@@ -610,6 +612,9 @@ export class MilvusLauncher implements MilvusLauncherLike {
       if (code !== 0) {
         this.log(`uv installer exited with code ${code}`)
       }
+      // Clean or failed exit both re-resolve: a fresh install lands in a
+      // candidate directory either way, and a failed run may have been a
+      // re-install over a working uv.
       return this.resolveInstalledUvx()
     } catch (error) {
       this.log(`uv auto-install failed: ${describeError(error)}`)

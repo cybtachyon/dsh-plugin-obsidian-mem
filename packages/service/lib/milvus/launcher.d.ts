@@ -22,8 +22,6 @@ export declare const MILVUS_LITE_VERSION = "3.2.2";
 export declare const LITE_VERSION_PREFIX = "milvus_lite";
 /** PortFileName is the port/pid record under dataDir; lite itself writes none. */
 export declare const PORT_FILE_NAME = ".memlite.json";
-/** UvInstallScript is the official installer used when uvx is absent. */
-export declare const UV_INSTALL_SCRIPT = "https://astral.sh/uv/install.sh";
 /** Launcher mode: 'spawn' owns a child; 'external' only connects. */
 export type MilvusLauncherMode = 'spawn' | 'external';
 /** Config for the Milvus-Lite backend. */
@@ -201,9 +199,13 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
      */
     private resolveInstalledUvx;
     /**
-     * InstallUv runs the official astral installer through the spawner. It
-     * needs network; offline it fails and resolution still returns null, which
-     * turns into the actionable uvx-not-found error.
+     * InstallUv spawns the OS-native astral installer through the spawner,
+     * taking command and argv from core's per-OS uvInstallCommand table. The
+     * blocks are keyed per OS because `sh` is not a binary on Windows; the
+     * PowerShell installer lays `uvx.exe` into %USERPROFILE%\.local\bin, which
+     * resolveInstalledUvx probes without PATH surgery. Either installer needs
+     * network; offline it fails and resolution still returns null, which turns
+     * into the actionable uvx-not-found error.
      */
     private installUv;
     /**

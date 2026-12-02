@@ -98,6 +98,14 @@ rules stay in [AGENTS.md](AGENTS.md).
 - TASK-003: resolution now has one path (`resolveUvx` through the launcher's
   private seam), so TASK-008's gate that no second candidate list exists in
   `packages/service/src` is already satisfiable.
+- TASK-004: `resolveUvx` reads `env.PATH` and `env.LOCALAPPDATA`
+  case-sensitively. That is safe against production `process.env` on Windows
+  (a case-insensitive view) but not against an injected env spelling them
+  `Path`/`LocalAppData`. Scheduled into TASK-006 as a named carry-in with its
+  own test requirement; no separate task exists.
+- Activation state: the profile install is a symlink to this checkout, so each
+  landed commit's `lib` emit is already on disk, but the running host keeps the
+  pre-plan launcher in memory. One host restart before final verification.
 
 # Task dependencies
 

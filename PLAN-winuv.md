@@ -84,7 +84,7 @@ rules stay in [AGENTS.md](AGENTS.md).
 
 ## Phase 3, Verification and documentation
 
- - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
+ - [x] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
  - [x] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
  - [x] [TASK-013-wire-uvx-path-config](docs/PLAN-winuv-TASK-013-wire-uvx-path-config.md)
  - [x] [TASK-014-prewarm-uvx-path-override](docs/PLAN-winuv-TASK-014-prewarm-uvx-path-override.md)
@@ -258,6 +258,29 @@ rules stay in [AGENTS.md](AGENTS.md).
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.
+- TASK-010: `ci.yml` gained `unit-windows` and `unit-macos` jobs running the
+  unit tier only (`pnpm test`, `lint`, `build`); the existing `verify` job and
+  every pinned action SHA are unchanged, and `jactionlint` is clean. Unit-tier
+  spots that had POSIX-only expectations now ride runner-neutral flavors
+  instead of being gated or deleted: `packages/core/tests/host-path.ts`
+  exports `hostPath()` (identity on posix, `/` to `\` on win32) and specs pin
+  host-flavored expectations through it; in-memory fakes canonicalize lookups
+  so '/'-spelled and join-form keys both resolve (audit, indexer, dream,
+  service, manifest, write-advisories); audit and dream message pins mirror
+  production's `quoted()` (JSON.stringify) and `join()` construction instead
+  of restating a literal flavor; the launcher harness defaults
+  `processKiller` to a no-op so the Windows `taskkill` branch is only reached
+  by the three kill specs that inject it. A local win32 rig (a `node:path`
+  shim alias plus a `process.platform` override under vitest) exercised the
+  ported suites: all fake-backed specs pass under both flavors; the remaining
+  rig failures are the real-`fs`/real-git specs (`memory-git`, `vault-git`,
+  `turnStart`, `write.spec`, `stale-lib-artifacts`, mkdtemp cases in
+  `milvus-launcher`/`service`) where posix `node:fs` treats `\` literally and
+  the shim has no meaning, and they are argued consistent on a real win32
+  host where `join` and `fs` agree. No assertion here was executed on a real
+  Windows or macOS host. Known pre-existing gaps surfaced: the `config.ts`
+  globalFile absolute check is `'/'`-literal only (a Windows-spelled absolute
+  passes validation today), and `classifyPath` never normalizes `vault.path`.
 
 # Task dependencies
 

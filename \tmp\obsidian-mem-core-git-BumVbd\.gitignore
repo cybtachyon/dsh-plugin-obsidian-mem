@@ -1,5 +1,0 @@
-# Written by dsh-plugin-obsidian-mem. The plugin keeps its per-vault
-# sidecar (indexer state, the DREAMS.md diary) inside this directory
-# under the vault root; the pattern keeps that machinery out of the
-# memory history.
-.obsidian-mem/

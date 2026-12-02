@@ -77,7 +77,7 @@ rules stay in [AGENTS.md](AGENTS.md).
 
 ## Phase 2, Process lifecycle and service wiring
 
- - [ ] [TASK-007-windows-tree-kill](docs/PLAN-winuv-TASK-007-windows-tree-kill.md)
+ - [x] [TASK-007-windows-tree-kill](docs/PLAN-winuv-TASK-007-windows-tree-kill.md)
  - [ ] [TASK-008-prewarm-shared-resolver](docs/PLAN-winuv-TASK-008-prewarm-shared-resolver.md)
  - [ ] [TASK-009-refactor-phase-2](docs/PLAN-winuv-TASK-009-refactor-phase-2.md)
 
@@ -117,6 +117,17 @@ rules stay in [AGENTS.md](AGENTS.md).
   address into `LOOPBACK_HOST` with `loopbackAddress()`. For TASK-007: the two
   signal-kill sites the kill seam must take over are `dispose()` and the
   `attachOrSpawn` catch.
+- TASK-007: the one kill seam is the launcher's `processKiller` option,
+  defaulting to `defaultProcessKiller(killGraceMs)`: `taskkill /PID <pid> /T /F`
+  on Windows with a defined pid (pid-less Windows and POSIX take the SIGTERM
+  then SIGKILL ladder inside the killer), `dispose()` and the `attachOrSpawn`
+  catch its only call sites, and `attachLockedOwner` still reaps nothing. The
+  kill-reachable specs now inject `platform: 'linux'` and the win32 failed-start
+  spec injects a no-op `processKiller`, because the default killer's Windows
+  branch really spawns `taskkill`: any test injecting `platform: 'win32'` that
+  can reach teardown must inject a `processKiller` or a `TaskkillSpawn`
+  recorder. TASK-010's known host-dependent candidates are unchanged:
+  `'auto-installs uv when uvx is absent'` and the chmod-dependent PATH probe.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

@@ -2,7 +2,10 @@
  * Launcher owns the Milvus-Lite child process: uvx resolution, the verified
  * spawn command, the <dataDir>/.memlite.json port/pid file,
  * attach-before-spawn, readiness polling, lock-owner handling, degraded-mode
- * respawn with backoff, and SIGTERM/SIGKILL teardown.
+ * respawn with backoff, and teardown through one kill seam: on Windows a
+ * `taskkill /PID <pid> /T /F` tree kill, because Node's `child.kill` reaches
+ * only `uvx.exe` and leaves the Python milvus-lite grandchild holding the
+ * data-dir LOCK; elsewhere the SIGTERM then SIGKILL ladder.
  *
  * Start is lazy by contract: only `ensureMemoryAccess()` (TASK-030) calls
  * start(), so an unconfigured install spawns no child process. The bootstrap
@@ -10,6 +13,7 @@
  * docs/research/milvus-transformers-findings.md §5.1-5.2; do not re-derive.
  * @module dsh-plugin-obsidian-mem/service/milvus/launcher
  */
+import { type HostPlatform } from '../../../core/lib/index.js';
 import type { ProbeFactory } from './client.js';
 /**
  * MilvusLiteVersion pins the certified milvus-lite release passed to
@@ -55,6 +59,22 @@ export interface LiteSpawnOptions {
 }
 /** LiteSpawner injects the process factory; tests stub it, production spawns. */
 export type LiteSpawner = (command: string, args: readonly string[], options: LiteSpawnOptions) => LiteChild;
+/**
+ * ProcessKiller terminates one owned child. Every launcher teardown call
+ * site routes through this one seam (TASK-007): the default
+ * {@link defaultProcessKiller} tree-kills the process on Windows and applies
+ * the SIGTERM then SIGKILL ladder elsewhere.
+ */
+export type ProcessKiller = (child: LiteChild, platform: HostPlatform) => void;
+/**
+ * TaskkillSpawn is the narrow spawn view {@link defaultProcessKiller} uses
+ * for the Windows tree kill; tests inject a recorder so the `taskkill` argv
+ * is asserted without a Windows host. The returned handle only owes an
+ * 'error' listener.
+ */
+export type TaskkillSpawn = (command: string, args: readonly string[]) => {
+    once(event: 'error', listener: (error: Error) => void): unknown;
+};
 /** Seeded constructor options; every process/client touch point is injectable. */
 export interface MilvusLauncherOptions {
     config?: MilvusLauncherConfig;
@@ -77,6 +97,12 @@ export interface MilvusLauncherOptions {
     readinessIntervalMs?: number;
     probeTimeoutMs?: number;
     killGraceMs?: number;
+    /**
+     * The one process-kill seam; default {@link defaultProcessKiller} with
+     * this killGraceMs: a `taskkill /PID <pid> /T /F` tree kill on Windows,
+     * the SIGTERM then SIGKILL ladder elsewhere.
+     */
+    processKiller?: ProcessKiller;
     respawnBaseDelayMs?: number;
     respawnMaxDelayMs?: number;
 }
@@ -124,6 +150,7 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     private readonly readinessIntervalMs;
     private readonly probeTimeoutMs;
     private readonly killGraceMs;
+    private readonly processKiller;
     private readonly respawnBaseDelayMs;
     private readonly respawnMaxDelayMs;
     private startPromise;
@@ -148,8 +175,10 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
      */
     start(): Promise<MilvusStartResult>;
     /**
-     * Dispose stops respawns, kills an owned child SIGTERM then SIGKILL after
-     * the grace window (lite has no shutdown RPC), and clears the port file.
+     * Dispose stops respawns, tears down an owned child through the
+     * processKiller seam (a taskkill tree kill on Windows; SIGTERM then
+     * SIGKILL after the grace window elsewhere; lite has no shutdown RPC),
+     * waits the grace window for its exit, and clears the port file.
      */
     dispose(): Promise<void>;
     private runStart;
@@ -183,7 +212,8 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
      * ChildSpawnOptions builds the spawn options shared by the lite child and
      * the uv installer: piped stdio keeps stderr and exit observable, the env
      * copy keeps children from mutating the host's, and no detach keeps the
-     * child in the host's process group (TASK-007 owns the Windows kill tree).
+     * child in the host's process group; on Windows the whole uvx process
+     * tree is instead reaped by the taskkill /T seam (TASK-007).
      */
     private childSpawnOptions;
     /**
@@ -233,4 +263,13 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     private childExitAfterKill;
     private removePortFile;
 }
+/**
+ * DefaultProcessKiller is the production kill seam. On Windows a defined pid
+ * is tree-killed with `taskkill /PID <pid> /T /F`, because uvx.exe is a
+ * launcher and only a /T tree kill reaches the Python milvus-lite grandchild
+ * that holds the data-dir LOCK. A pid-less child and every POSIX child get
+ * the SIGTERM then SIGKILL ladder: the escalation is scheduled at
+ * killGraceMs and cancelled when the child reports its own exit.
+ */
+export declare function defaultProcessKiller(killGraceMs: number, spawn?: TaskkillSpawn): ProcessKiller;
 //# sourceMappingURL=launcher.d.ts.map

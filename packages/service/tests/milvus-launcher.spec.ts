@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  defaultProcessKiller,
   MILVUS_LITE_VERSION,
   MilvusDataDirLockedError,
   MilvusForeignServerError,
@@ -11,6 +12,7 @@ import {
   PORT_FILE_NAME,
   type LiteSpawnOptions,
   type MilvusLauncherOptions,
+  type TaskkillSpawn,
 } from '../src/milvus/launcher.ts'
 import type { MilvusProbe } from '../src/milvus/client.ts'
 
@@ -42,7 +44,7 @@ class FakeChild {
     },
   }
 
-  constructor(pid: number) {
+  constructor(pid: number | undefined) {
     this.pid = pid
   }
 
@@ -278,6 +280,8 @@ describe('MilvusLauncher spawn mode', () => {
       dataDir,
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
+      // Pin the ladder: the default processKiller's kill path is platform-keyed.
+      platform: 'linux',
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
       readinessTimeoutMs: 60,
     })
@@ -298,6 +302,8 @@ describe('MilvusLauncher spawn mode', () => {
       config: { dataDir, uvxPath: '/no/such/uvx' },
       spawner,
       platform: 'win32',
+      // A win32 failed start reaches the kill seam; keep the tier spawn-free.
+      processKiller: () => undefined,
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
       // Far beyond the vitest timeout: only the early bail settles start().
       readinessTimeoutMs: 30_000,
@@ -318,6 +324,8 @@ describe('MilvusLauncher spawn mode', () => {
       dataDir,
       config: { dataDir, uvxPath: 'uvx' },
       spawner,
+      // Pin the ladder: the default processKiller's kill path is platform-keyed.
+      platform: 'linux',
       probeFactory: () => {
         probes += 1
         return new FakeProbe({ isAlive: () => false, version: LITE_VERSION })
@@ -660,6 +668,8 @@ describe('MilvusLauncher teardown', () => {
       dataDir,
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
+      // Pin the ladder: the default processKiller's kill path is platform-keyed.
+      platform: 'linux',
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
     })
 
@@ -687,6 +697,8 @@ describe('MilvusLauncher teardown', () => {
       dataDir,
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
+      // Pin the ladder: the default processKiller's kill path is platform-keyed.
+      platform: 'linux',
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
       killGraceMs: 10,
     })
@@ -695,6 +707,41 @@ describe('MilvusLauncher teardown', () => {
     await launcher.dispose() // child never emits exit -> escalation
 
     expect(calls[0]!.child.killSignals).toEqual(['SIGTERM', 'SIGKILL'])
+  })
+
+  it('routes a win32 dispose through processKiller and sends no signals', async () => {
+    const dataDir = tempDataDir()
+    let alive = false
+    const { calls, spawner } = recordingSpawner(() => {
+      alive = true
+    })
+    const killCalls: Array<{ child: unknown; platform: string }> = []
+    const logs: string[] = []
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir, uvxPath: '/fake/uvx' },
+      spawner,
+      platform: 'win32',
+      log: (message) => logs.push(message),
+      processKiller: (child, platform) => {
+        killCalls.push({ child, platform })
+      },
+      probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
+    })
+
+    await launcher.start()
+    const child = calls[0]!.child
+    await launcher.dispose() // fake child never exits -> windows logs, never escalates
+
+    expect(killCalls).toHaveLength(1)
+    expect(killCalls[0]!.child).toBe(child)
+    expect(killCalls[0]!.platform).toBe('windows')
+    expect(child.killSignals).toEqual([])
+    expect(logs.some((line) => line.includes('taskkill tree kill'))).toBe(true)
+    expect(() => readFileSync(join(dataDir, PORT_FILE_NAME), 'utf8')).toThrow()
+    // The tree-killed child is a killed child: no degraded flip, no respawn.
+    child.emitExit(null, 'SIGKILL')
+    expect(launcher.degraded).toBe(false)
   })
 
   it('an attached (not owned) child is left running and its port file kept', async () => {
@@ -715,7 +762,65 @@ describe('MilvusLauncher teardown', () => {
   })
 })
 
+describe('defaultProcessKiller', () => {
+  it('tree-kills a win32 child with taskkill /PID /T /F and an error listener', () => {
+    const spawns: Array<{ command: string; args: readonly string[] }> = []
+    const handledEvents: string[] = []
+    const spawn: TaskkillSpawn = (command, args) => {
+      spawns.push({ command, args })
+      return {
+        once: (event: string): undefined => {
+          handledEvents.push(event)
+          return undefined
+        },
+      }
+    }
+    const child = new FakeChild(41_234)
+
+    defaultProcessKiller(5, spawn)(child, 'windows')
+
+    // /T is the whole-tree kill: uvx.exe's python milvus-lite grandchild
+    // must die too, or it keeps the data-dir LOCK.
+    expect(spawns).toEqual([{ command: 'taskkill', args: ['/PID', '41234', '/T', '/F'] }])
+    expect(handledEvents).toEqual(['error'])
+    expect(child.killSignals).toEqual([])
+  })
+
+  it('falls back to the signal ladder for a win32 child with no pid', () => {
+    const child = new FakeChild(undefined)
+
+    defaultProcessKiller(60_000)(child, 'windows') // no spawn: the pid-less branch
+
+    expect(child.killSignals).toEqual(['SIGTERM'])
+  })
+
+  it('sends SIGTERM then escalates to SIGKILL after the grace window', async () => {
+    const child = new FakeChild(41_999)
+
+    defaultProcessKiller(5)(child, 'linux')
+    expect(child.killSignals).toEqual(['SIGTERM'])
+    await vi.waitFor(() => expect(child.killSignals).toEqual(['SIGTERM', 'SIGKILL']), {
+      timeout: 2_000,
+    })
+  })
+
+  it('cancels the SIGKILL escalation when the child exits in time', async () => {
+    const child = new FakeChild(42_000)
+
+    defaultProcessKiller(20)(child, 'macos')
+    child.emitExit(0, null)
+    await sleepMs(60)
+
+    expect(child.killSignals).toEqual(['SIGTERM'])
+  })
+})
+
 /** ReaddirNames lists directory entry names. */
 function readdirNames(dir: string): string[] {
   return readdirSync(dir)
+}
+
+/** SleepMs resolves after ms; used to prove a cancelled timer stays cancelled. */
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }

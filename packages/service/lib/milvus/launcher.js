@@ -2,7 +2,10 @@
  * Launcher owns the Milvus-Lite child process: uvx resolution, the verified
  * spawn command, the <dataDir>/.memlite.json port/pid file,
  * attach-before-spawn, readiness polling, lock-owner handling, degraded-mode
- * respawn with backoff, and SIGTERM/SIGKILL teardown.
+ * respawn with backoff, and teardown through one kill seam: on Windows a
+ * `taskkill /PID <pid> /T /F` tree kill, because Node's `child.kill` reaches
+ * only `uvx.exe` and leaves the Python milvus-lite grandchild holding the
+ * data-dir LOCK; elsewhere the SIGTERM then SIGKILL ladder.
  *
  * Start is lazy by contract: only `ensureMemoryAccess()` (TASK-030) calls
  * start(), so an unconfigured install spawns no child process. The bootstrap
@@ -76,6 +79,7 @@ export class MilvusLauncher {
     readinessIntervalMs;
     probeTimeoutMs;
     killGraceMs;
+    processKiller;
     respawnBaseDelayMs;
     respawnMaxDelayMs;
     startPromise = null;
@@ -100,6 +104,7 @@ export class MilvusLauncher {
         this.probeFactory = options.probeFactory
             ?? ((address) => probeFor(address, this.probeTimeoutMs));
         this.killGraceMs = options.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
+        this.processKiller = options.processKiller ?? defaultProcessKiller(this.killGraceMs);
         this.respawnBaseDelayMs = options.respawnBaseDelayMs ?? DEFAULT_RESPAWN_BASE_DELAY_MS;
         this.respawnMaxDelayMs = options.respawnMaxDelayMs ?? DEFAULT_RESPAWN_MAX_DELAY_MS;
     }
@@ -132,8 +137,10 @@ export class MilvusLauncher {
         return this.startPromise;
     }
     /**
-     * Dispose stops respawns, kills an owned child SIGTERM then SIGKILL after
-     * the grace window (lite has no shutdown RPC), and clears the port file.
+     * Dispose stops respawns, tears down an owned child through the
+     * processKiller seam (a taskkill tree kill on Windows; SIGTERM then
+     * SIGKILL after the grace window elsewhere; lite has no shutdown RPC),
+     * waits the grace window for its exit, and clears the port file.
      */
     async dispose() {
         this.disposed = true;
@@ -148,10 +155,13 @@ export class MilvusLauncher {
             return;
         }
         this.killedChildren.add(child);
-        child.kill('SIGTERM');
+        this.processKiller(child, this.platform);
         const exited = await this.childExitAfterKill(child);
-        if (!exited) {
-            child.kill('SIGKILL');
+        if (!exited && this.platform === 'windows') {
+            // taskkill /F is terminal, so no escalation is owed here; a child
+            // that never reports exit only means its death went unobserved.
+            this.log(`milvus-lite child (pid ${child.pid ?? '?'}) did not report exit `
+                + `within ${this.killGraceMs} ms of the taskkill tree kill`);
         }
         this.removePortFile(this.ownedPortFile);
         this.ownedPortFile = null;
@@ -216,7 +226,7 @@ export class MilvusLauncher {
             if (watch.exit === null) {
                 // The child never exited on its own: it may still hold the port.
                 this.killedChildren.add(child);
-                child.kill('SIGTERM');
+                this.processKiller(child, this.platform);
             }
             this.removePortFile(portFile);
             this.ownedPortFile = null;
@@ -312,7 +322,8 @@ export class MilvusLauncher {
      * ChildSpawnOptions builds the spawn options shared by the lite child and
      * the uv installer: piped stdio keeps stderr and exit observable, the env
      * copy keeps children from mutating the host's, and no detach keeps the
-     * child in the host's process group (TASK-007 owns the Windows kill tree).
+     * child in the host's process group; on Windows the whole uvx process
+     * tree is instead reaped by the taskkill /T seam (TASK-007).
      */
     childSpawnOptions() {
         return { env: { ...this.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: false };
@@ -537,6 +548,40 @@ export class MilvusLauncher {
 }
 /** DefaultSpawner is the production LiteSpawner over node:child_process. */
 const defaultSpawner = (command, args, options) => nodeSpawn(command, [...args], options);
+/**
+ * DefaultProcessKiller is the production kill seam. On Windows a defined pid
+ * is tree-killed with `taskkill /PID <pid> /T /F`, because uvx.exe is a
+ * launcher and only a /T tree kill reaches the Python milvus-lite grandchild
+ * that holds the data-dir LOCK. A pid-less child and every POSIX child get
+ * the SIGTERM then SIGKILL ladder: the escalation is scheduled at
+ * killGraceMs and cancelled when the child reports its own exit.
+ */
+export function defaultProcessKiller(killGraceMs, spawn = nodeTaskkill) {
+    return (child, platform) => {
+        if (platform === 'windows' && child.pid !== undefined) {
+            // The error listener matters: a host without taskkill (not a real
+            // Windows install) would otherwise rethrow the 'error' event as an
+            // uncaughtException through the host.
+            const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F']);
+            killer.once('error', () => undefined);
+            return;
+        }
+        child.kill('SIGTERM');
+        let exited = false;
+        const escalate = setTimeout(() => {
+            if (!exited) {
+                child.kill('SIGKILL');
+            }
+        }, killGraceMs);
+        escalate.unref?.();
+        child.once('exit', () => {
+            exited = true;
+            clearTimeout(escalate);
+        });
+    };
+}
+/** NodeTaskkill is the production TaskkillSpawn; nothing to read back. */
+const nodeTaskkill = (command, args) => nodeSpawn(command, [...args], { stdio: 'ignore' });
 /** FreePort asks the OS for an unused ephemeral TCP port on loopback. */
 async function freePort() {
     const server = createServer();

@@ -86,6 +86,15 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
  - [ ] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
 
+# Carry-over notes from completed tasks
+
+- TASK-001 (a): a bare `pnpm typecheck` dirties tracked `lib` `.d.ts.map` files
+  repo-wide; only `pnpm build` re-normalizes them. Scheduled into TASK-011 as an
+  AGENTS.md Dev Environment Tips line, so no separate task exists.
+- TASK-001 (b): the launcher still carries `UV_INSTALL_SCRIPT`, the `curl | sh`
+  recipe, and the POSIX `findUvx`. That is TASK-003 and TASK-004 scope; the plan
+  grep gates are written to pass only after those two land.
+
 # Task dependencies
 
 - TASK-001 blocks TASK-002, TASK-004, TASK-007, TASK-011.

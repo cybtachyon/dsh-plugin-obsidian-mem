@@ -20,6 +20,11 @@ Changes:
   `taskkill /T /F` on Windows and the SIGTERM ladder elsewhere, and new platform
   behavior is proven by injecting `platform` in a unit test, never by a
   host-gated test.
+- `AGENTS.md` (Dev Environment Tips, carry-over from TASK-001): record that a
+  bare `pnpm typecheck` (`tsc -b` incremental, without `build-format.mjs`)
+  rewrites tracked `packages/*/lib/**/*.d.ts.map` across every dependent
+  package, so a dev must run `pnpm build` and stage nothing raw-map before any
+  `git add`; the full build is what leaves the tree clean.
 - Rebuild so the tracked `packages/*/lib` matches `src` (`pnpm build`), and run
   `prek run --files` on every touched path before committing.
 

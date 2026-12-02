@@ -2585,7 +2585,10 @@ function defaultUvxPrewarm(command: string, args: readonly string[]): void {
   // own ensureUvx path is unchanged; this only shaves the first-start wait.
   const child = spawn(command, [...args], { stdio: 'ignore', detached: false })
   child.on('error', () => {
-    // no uvx yet; nothing warmed
+    // This listener is the guarantee that keeps a missing uvx off the host's
+    // uncaught channel: an 'error' event with no listener is rethrown as an
+    // uncaughtException through Node (TASK-005). Nothing warmed; the
+    // launcher's own ensureUvx path is unchanged.
   })
   child.unref()
 }

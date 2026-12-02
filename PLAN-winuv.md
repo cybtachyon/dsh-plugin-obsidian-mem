@@ -72,7 +72,7 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [x] [TASK-002-uvx-resolver](docs/PLAN-winuv-TASK-002-uvx-resolver.md)
  - [x] [TASK-003-launcher-uvx-resolution](docs/PLAN-winuv-TASK-003-launcher-uvx-resolution.md)
  - [x] [TASK-004-uv-install-per-os](docs/PLAN-winuv-TASK-004-uv-install-per-os.md)
- - [ ] [TASK-005-spawn-error-safety](docs/PLAN-winuv-TASK-005-spawn-error-safety.md)
+ - [x] [TASK-005-spawn-error-safety](docs/PLAN-winuv-TASK-005-spawn-error-safety.md)
  - [ ] [TASK-006-refactor-phase-1](docs/PLAN-winuv-TASK-006-refactor-phase-1.md)
 
 ## Phase 2, Process lifecycle and service wiring

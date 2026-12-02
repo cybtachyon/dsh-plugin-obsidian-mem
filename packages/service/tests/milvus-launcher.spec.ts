@@ -23,11 +23,15 @@ import type { MilvusProbe } from '../src/milvus/client.ts'
  * lives in milvus-live.spec.ts (RUN_LIVE=1 only).
  */
 
-/** FakeChild is a LiteChild test double: signals, stderr, and exit are manual. */
+type ExitListener = (code: number | null, signal: NodeJS.Signals | null) => void
+type ErrorListener = (error: Error) => void
+
+/** FakeChild is a LiteChild test double: signals, stderr, error, exit are manual. */
 class FakeChild {
   readonly pid: number | undefined
   readonly killSignals: string[] = []
-  private readonly exitListeners: Array<(code: number | null, signal: NodeJS.Signals | null) => void> = []
+  private readonly exitListeners: ExitListener[] = []
+  private readonly errorListeners: ErrorListener[] = []
   private readonly stderrListeners: Array<(chunk: string | Buffer) => void> = []
   readonly stderr = {
     on: (event: string, listener: (chunk: string | Buffer) => void): unknown => {
@@ -47,11 +51,20 @@ class FakeChild {
     return true
   }
 
-  once(event: string, listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown {
+  once(event: string, listener: ExitListener | ErrorListener): unknown {
     if (event === 'exit') {
-      this.exitListeners.push(listener)
+      this.exitListeners.push(listener as ExitListener)
+    } else if (event === 'error') {
+      this.errorListeners.push(listener as ErrorListener)
     }
     return this
+  }
+
+  /** emitError replays a child 'error' event (e.g. spawn ENOENT). */
+  emitError(message: string): void {
+    for (const listener of [...this.errorListeners]) {
+      listener(new Error(message))
+    }
   }
 
   emitStderr(text: string): void {
@@ -273,6 +286,50 @@ describe('MilvusLauncher spawn mode', () => {
     // The failed startup must not leave a child or a stale port file.
     expect(calls[0]!.child.killSignals).toContain('SIGTERM')
     expect(() => readFileSync(join(dataDir, PORT_FILE_NAME), 'utf8')).toThrow()
+  })
+
+  it('rejects start naming the program and host when the lite child emits error', async () => {
+    const dataDir = tempDataDir()
+    const { spawner } = recordingSpawner((call) => {
+      setImmediate(() => call.child.emitError('spawn /no/such/uvx ENOENT'))
+    })
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir, uvxPath: '/no/such/uvx' },
+      spawner,
+      platform: 'win32',
+      probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
+      // Far beyond the vitest timeout: only the early bail settles start().
+      readinessTimeoutMs: 30_000,
+    })
+
+    await expect(launcher.start()).rejects.toThrow(
+      /\/no\/such\/uvx failed to start on this windows host: spawn \/no\/such\/uvx ENOENT/,
+    )
+  })
+
+  it('stops readiness polling early when the spawn errored', async () => {
+    const dataDir = tempDataDir()
+    let probes = 0
+    const { spawner } = recordingSpawner((call) => {
+      setImmediate(() => call.child.emitError('spawn uvx ENOENT'))
+    })
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir, uvxPath: 'uvx' },
+      spawner,
+      probeFactory: () => {
+        probes += 1
+        return new FakeProbe({ isAlive: () => false, version: LITE_VERSION })
+      },
+      readinessTimeoutMs: 1_000,
+      readinessIntervalMs: 5,
+    })
+
+    await expect(launcher.start()).rejects.toThrow(/failed to start/)
+    // The full budget is ~200 probes at 1000 ms / 5 ms; the bail lands after
+    // the single in-flight attempt.
+    expect(probes).toBeLessThan(10)
   })
 
   it('classifies a DataDirLockedError exit and attaches to the owner', async () => {
@@ -532,6 +589,31 @@ describe('MilvusLauncher uvx resolution', () => {
     // The Linux installer call stays the sh argv with the install.sh URL.
     const installer = calls.find((call) => call.command === 'sh')
     expect(installer?.args).toEqual(['-c', 'curl -LsSf https://astral.sh/uv/install.sh | sh'])
+  })
+
+  it('raises the uvx-not-found error when the installer child emits error', async () => {
+    const dataDir = tempDataDir()
+    const logs: string[] = []
+    const { calls, spawner } = recordingSpawner((call) => {
+      // The installer program itself is missing: 'error' lands, 'exit' never.
+      setImmediate(() => call.child.emitError('spawn sh ENOENT'))
+    })
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir },
+      spawner,
+      platform: 'linux',
+      env: { PATH: '' },
+      homedir: () => dataDir, // no .local/bin/uvx inside
+      log: (message) => logs.push(message),
+      probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
+    })
+
+    await expect(launcher.start()).rejects.toThrow(/uvx not found[\s\S]*offline/)
+    // Only the installer spawn happened; no lite child was attempted.
+    expect(calls).toHaveLength(1)
+    expect(logs.some((line) => line.includes('uv installer failed to start: spawn sh ENOENT')))
+      .toBe(true)
   })
 })
 

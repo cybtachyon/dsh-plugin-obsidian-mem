@@ -96,6 +96,10 @@ export interface LiteChild {
     event: 'exit',
     listener: (code: number | null, signal: NodeJS.Signals | null) => void,
   ): unknown
+  // The launcher listens for 'error' on every child it spawns: a child that
+  // fails to start (a missing program) emits an unlistened 'error', which
+  // Node rethrows as an uncaughtException through the host.
+  once(event: 'error', listener: (error: Error) => void): unknown
   readonly stderr: {
     on(event: 'data', listener: (chunk: string | Buffer) => void): unknown
   } | null
@@ -158,7 +162,11 @@ export class MilvusDataDirLockedError extends Error {}
 export class MilvusForeignServerError extends Error {}
 
 interface ChildWatch {
+  /** Spawned program; named in the spawn-error bail message. */
+  command: string
   exit: { code: number | null; signal: NodeJS.Signals | null } | null
+  /** Message of the first child 'error' event; null until one lands. */
+  error: string | null
   stderrText: string
 }
 
@@ -327,7 +335,7 @@ export class MilvusLauncher implements MilvusLauncherLike {
     const uvxPath = await this.ensureUvx()
     const port = candidatePort ?? await freePort()
     const address = `127.0.0.1:${port}`
-    const watch: ChildWatch = { exit: null, stderrText: '' }
+    const watch: ChildWatch = { command: uvxPath, exit: null, error: null, stderrText: '' }
     const child = this.spawnLite(uvxPath, dataDir, port, watch)
 
     try {
@@ -438,6 +446,10 @@ export class MilvusLauncher implements MilvusLauncherLike {
     child.stderr?.on('data', (chunk) => {
       watch.stderrText = (watch.stderrText + chunk.toString()).slice(-STDERR_TAIL_CHARS)
     })
+    child.once('error', (error) => {
+      // First error wins: a later exit or error must not mask the cause.
+      watch.error ??= error.message
+    })
     child.once('exit', (code, signal) => {
       watch.exit = { code, signal }
       this.onChildExit(child, code, signal)
@@ -460,6 +472,15 @@ export class MilvusLauncher implements MilvusLauncherLike {
     for (;;) {
       if (watch?.exit) {
         throw this.childDiedError(address, watch)
+      }
+      if (watch?.error) {
+        // The child never started (a missing or bad uvxPath): polling can
+        // never succeed, so bail now instead of burning readinessTimeoutMs.
+        throw new Error(
+          `milvus launcher: ${watch.command} failed to start on this ${this.platform} host: `
+          + `${watch.error}. Fix or unset config.uvxPath, or install uv `
+          + `(${uvInstallCommand(this.platform).manualHint}).`,
+        )
       }
       try {
         const version = await this.withProbe(address, async (probe) => {
@@ -504,6 +525,7 @@ export class MilvusLauncher implements MilvusLauncherLike {
     return new Error(
       `milvus-lite for ${address} exited before ready `
       + `(code=${watch.exit?.code} signal=${watch.exit?.signal}). `
+      + (watch.error === null ? '' : `spawn error: ${watch.error}. `)
       + `stderr tail: ${tail || '(empty)'}`,
     )
   }
@@ -606,11 +628,20 @@ export class MilvusLauncher implements MilvusLauncherLike {
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: false,
       })
-      const code = await new Promise<number | null>((resolve) => {
-        child.once('exit', (exitCode) => resolve(exitCode))
+      // Whichever event lands first settles the run; a spawn that fails to
+      // start emits 'error' and never emits 'exit'. Without the error
+      // listener, Node rethrows that event as an uncaughtException through
+      // the host.
+      const outcome = await new Promise<{ code: number | null } | { error: string }>((resolve) => {
+        child.once('exit', (exitCode) => resolve({ code: exitCode }))
+        child.once('error', (error) => resolve({ error: error.message }))
       })
-      if (code !== 0) {
-        this.log(`uv installer exited with code ${code}`)
+      if ('error' in outcome) {
+        this.log(`uv installer failed to start: ${outcome.error}`)
+        return null
+      }
+      if (outcome.code !== 0) {
+        this.log(`uv installer exited with code ${outcome.code}`)
       }
       // Clean or failed exit both re-resolve: a fresh install lands in a
       // candidate directory either way, and a failed run may have been a

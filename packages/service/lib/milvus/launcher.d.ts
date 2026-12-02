@@ -42,6 +42,7 @@ export interface LiteChild {
     readonly pid?: number | undefined;
     kill(signal?: NodeJS.Signals | number): boolean;
     once(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
+    once(event: 'error', listener: (error: Error) => void): unknown;
     readonly stderr: {
         on(event: 'data', listener: (chunk: string | Buffer) => void): unknown;
     } | null;

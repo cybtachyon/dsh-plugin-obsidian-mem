@@ -125,6 +125,7 @@ same key in the profile row; "Reset all to profile settings" clears them.
 | `model.id` | `Xenova/multilingual-e5-small` | ONNX q8 embedder, `passage:` / `query:` prefixes; changing it re-embeds every note. |
 | `model.cacheDir` | `$HOME/.dsh/obsidian-mem-db/models` | transformers.js download cache; first use of a new directory re-downloads the model. |
 | `milvus.dbPath` | `$HOME/.dsh/obsidian-mem-db` | Milvus-Lite data directory; a change applies on the next host restart and rebuilds the search index at the new location. |
+| `milvus.uvxPath` | unset (auto-resolve) | Profile-row config only, not card-editable. Spawn-mode toolchain override: the named `uvx` (Windows: `uvx.exe`) program is used verbatim instead of the probe order in Technical Background; a `~` leading path expands against the home. Set it when uv lives outside `PATH` and the probe directories. |
 | `llm.enabled` / `llm.baseUrl` / `llm.model` / `llm.apiKeyEnv` | off | Optional OpenAI-compatible endpoint that augments the heuristic wake-keyword extraction. `llm.apiKeyEnv` names the environment variable holding the API key; the key value itself is never stored or logged. |
 | `llm.timeoutMs` | `45000` | Wall clock budget one keyword-LLM chat request gets before it is aborted; raise it for slow endpoints. |
 | `budgets.turnStartRecallTokens` | `1200` | Whole-token budget (a positive integer) one turn-start recall injection may spend. |
@@ -149,12 +150,6 @@ row, blank the overridden text field: blanking deletes the override key
 and the profile value returns. A blank number field sends nothing, and a
 cleared override never writes an empty string, because an empty string
 is the built-in default for a path knob.
-
-The `uvxPath` override named in the plugin's uvx error copy skips the
-toolchain search and uses the given program verbatim. It is currently a
-Milvus-launcher option with no profile-row or card config key; the
-supported user route is to have `uvx` on `PATH` or in one of the
-directories listed in Technical Background.
 
 ### Git versioning
 
@@ -194,8 +189,9 @@ The plugin manages its own vector database on-demand:
 1. Ensures a `uv`/`uvx` toolchain. The first executable `uvx` (`uvx.exe` on
    Windows) found on the `PATH` entries, then the uv installer target
    `~/.local/bin`, then (Windows only) `~\scoop\shims` and
-   `%LOCALAPPDATA%\Microsoft\WinGet\Links`, wins. When nothing resolves, the
-   plugin runs the OS-native uv installer:
+   `%LOCALAPPDATA%\Microsoft\WinGet\Links`, wins. A configured
+   `milvus.uvxPath` skips this probe and uses the named program verbatim.
+   When nothing resolves, the plugin runs the OS-native uv installer:
 
    | Host | Installer the plugin runs | Installs into |
    | ---- | --------------------------- | ------------- |

@@ -86,7 +86,7 @@ rules stay in [AGENTS.md](AGENTS.md).
 
  - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
  - [x] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
- - [ ] [TASK-013-wire-uvx-path-config](docs/PLAN-winuv-TASK-013-wire-uvx-path-config.md)
+ - [x] [TASK-013-wire-uvx-path-config](docs/PLAN-winuv-TASK-013-wire-uvx-path-config.md)
 
 # Carry-over notes from completed tasks
 
@@ -189,6 +189,36 @@ rules stay in [AGENTS.md](AGENTS.md).
   Cross-platform prerequisites bullet and the TASK-001 bare `pnpm typecheck`
   tip. The `uvxPath` wiring gap this task found is scheduled as TASK-013
   (user decision: wire the `milvus.uvxPath` key rather than reword the copy).
+- TASK-013: the `milvus.uvxPath` key is wired end to end (the Q6 decision).
+  `validateConfig` admits it as a `milvus` known leaf through the shared
+  `stringOr` rule, `defaults()` seeds `uvxPath: ''` (the same unset sentinel
+  as `dbPath`/`model.cacheDir`, so the schema stays idempotent when cordis
+  re-validates a resolved row), `resolveServiceConfig` home-expands a
+  non-empty value (`''` passes through), and `startIndexStack` forwards it
+  to the launcher config with a conditional spread (key omitted at `''`,
+  the launcher's resolveUvx sweep then runs). `launcher.ts` is unchanged:
+  its truthy-gated override branch was already verbatim. The
+  `CARD_SETTINGS_KEYS` comment now enumerates `uvxPath` among the
+  profile-row-only infra knobs. README Configuration carries a
+  `milvus.uvxPath` table row (the status-quo paragraph is gone) and the
+  Technical Background probe step points at the override; the AGENTS.md
+  Cross-platform bullet names the escape hatch. Runner-independence for
+  TASK-010: the new config-spec absolute pass-through case pins the
+  runner's own path flavor (a posix `/srv/uv/uvx`), and the new
+  `~`-expansion cases in config.spec.ts and service.spec.ts ride node:path
+  `join`/`resolve`, which is posix on Linux and win32 on a
+  `windows-latest` runner. That host dependence is pre-existing (the
+  dbPath/cacheDir expansion pins share it, plus their `dbDir('/home/tester')`
+  expectations); add the path-expansion pins of `config.spec.ts` and
+  `service.spec.ts` to TASK-010's known host-dependent candidate list
+  beside the two launcher-spec cases.
+- Unscheduled residual (found by TASK-013): the spawn-mode uvx pre-warm
+  (`service.ts`, the step-4 block of the provisioning pass) resolves through
+  `resolveUvx(this.hostFacts)` alone and never consults
+  `config.milvus.uvxPath`, so a host whose uvx is reachable only through the
+  new override gets no cache warm and pays the full G13 cold-start latency on
+  first spawn. Correctness is unaffected (the launcher takes the override and
+  spawns); only the warm is missed.
 - Unscheduled residuals to carry into the final report (no task owns them):
   `dispose()` never awaits an in-flight `start()`, so a late kill is issued only
   when readiness answers, and `tryAttach`/`startExternal` set `activeResult`

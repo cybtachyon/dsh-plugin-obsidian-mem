@@ -123,6 +123,8 @@ export interface ObsidianMemConfig {
         address?: string;
         dbPath?: string;
         readinessTimeoutMs?: number;
+        /** spawn mode: uvx program used verbatim instead of the resolveUvx sweep; '' (the default) resolves. */
+        uvxPath?: string;
     };
     budgets?: {
         turnStartRecallTokens?: number;
@@ -159,6 +161,7 @@ export interface ObsidianMemResolvedConfig {
         address: string;
         dbPath: string;
         readinessTimeoutMs: number;
+        uvxPath: string;
     };
     budgets: {
         turnStartRecallTokens: number;
@@ -209,8 +212,8 @@ export type ObsidianMemConfigValidation = {
  * may edit and persist to settings.json (the README Configuration table).
  * The service override filter, the ui route descriptions, and the tests all
  * read this one list, so the card cannot drift from what is persistable.
- * milvus.mode/address/readinessTimeoutMs and model.dtype are infra knobs
- * and stay profile-row-config only.
+ * milvus.mode/address/readinessTimeoutMs/uvxPath and model.dtype are infra
+ * knobs and stay profile-row-config only.
  */
 export declare const CARD_SETTINGS_KEYS: readonly string[];
 /**
@@ -282,10 +285,11 @@ export declare const ObsidianMemConfigSchema: ConfigSchema;
  */
 export declare function globalFileShapeIssue(resolved: string): string | null;
 /**
- * ResolveServiceConfig expands `~`, absolutizes every vault path against the
- * home, and fills the dbPath and model.cacheDir defaults from core dbDir and
- * modelCacheDir. It is the only place $HOME enters the config (mirrors core's
- * homedir-argument discipline).
+ * ResolveServiceConfig expands `~`, absolutizes every vault path,
+ * milvus.uvxPath, and relative knob value against the home, and fills the
+ * dbPath and model.cacheDir defaults from core dbDir and modelCacheDir. It
+ * is the only place $HOME enters the config (mirrors core's homedir-argument
+ * discipline).
  */
 export declare function resolveServiceConfig(config: ObsidianMemResolvedConfig, homedir: string): ResolvedObsidianMemConfig;
 /**

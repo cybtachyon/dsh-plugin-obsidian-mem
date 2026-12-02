@@ -184,7 +184,7 @@ function configFixture(overrides: Partial<ResolvedObsidianMemConfig> = {}): Reso
     vaults: [],
     vectorDim: 384,
     model: { id: 'model', dtype: 'q8', cacheDir: `${DB}/models` },
-    milvus: { mode: 'spawn', address: '', dbPath: DB, readinessTimeoutMs: 1 },
+    milvus: { mode: 'spawn', address: '', dbPath: DB, readinessTimeoutMs: 1, uvxPath: '' },
     // The dream path reads budgets.globalMemoryTokens for the prompt tunable
     // only, so it carries the shipped default. The sibling knobs stay inert
     // fixture values, kept off the defaults so a wrong-key substitution in
@@ -685,7 +685,7 @@ describe('run: single flight and the launch sequence', () => {
     // bucket off meta.cwd, and its absence is why dream transcripts 404 in
     // the GUI (PLAN-dream-meta-cwd TASK-001).
     const recorder = fakeGateway()
-    const config = configFixture({ milvus: { mode: 'spawn', address: '', dbPath: '/srv/other-mem-db', readinessTimeoutMs: 1 } })
+    const config = configFixture({ milvus: { mode: 'spawn', address: '', dbPath: '/srv/other-mem-db', readinessTimeoutMs: 1, uvxPath: '' } })
     await new DreamOrchestrator(deps({ gateway: recorder.gateway, config })).startRun().done
     expect(recorder.created).toHaveLength(1)
     expect(recorder.created[0]?.meta).toEqual({ cwd: '/srv/other-mem-db' })

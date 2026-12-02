@@ -606,7 +606,7 @@ describe('config schema', () => {
     vaults: [],
     vectorDim: 384,
     model: { id: 'Xenova/multilingual-e5-small', dtype: 'q8', cacheDir: '' },
-    milvus: { mode: 'spawn', address: '', dbPath: '', readinessTimeoutMs: 600_000 },
+    milvus: { mode: 'spawn', address: '', dbPath: '', readinessTimeoutMs: 600_000, uvxPath: '' },
     budgets: {
       // From the source so the fixture asserts the resolver's shape, not
       // restated values: the core-backed knobs pin their magnitudes in
@@ -773,6 +773,23 @@ describe('ensureMemoryAccess', () => {
     const h = harness({ config: { milvus: { readinessTimeoutMs: 123456 } } })
     await h.service.ensureMemoryAccess()
     expect(h.launcher.factoryOptions[0]?.readinessTimeoutMs).toBe(123456)
+  })
+
+  it('forwards a configured milvus.uvxPath to the launcher, home-expanded, and omits the "" sentinel (TASK-013)', async () => {
+    const h = harness({ config: { milvus: { uvxPath: '~/tools/uv/uvx' } } })
+    await h.service.ensureMemoryAccess()
+    expect(h.launcher.factoryOptions[0]?.config).toMatchObject({
+      mode: 'spawn',
+      dataDir: DB_PATH,
+      uvxPath: `${HOME}/tools/uv/uvx`,
+    })
+
+    // The unset default never reaches the launcher options: the key stays
+    // out (exactOptionalPropertyTypes) so the launcher runs its resolveUvx
+    // sweep instead of spawning an empty command.
+    const unset = harness()
+    await unset.service.ensureMemoryAccess()
+    expect(unset.launcher.factoryOptions[0]?.config).not.toHaveProperty('uvxPath')
   })
 
   it('concurrent calls converge on one pass and one notice', async () => {

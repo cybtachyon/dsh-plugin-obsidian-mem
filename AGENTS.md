@@ -11,7 +11,9 @@
   order). The service composes one `HostFacts` record (`platform` + `env` +
   `home`, `service/lib/host-facts.js`) and hands it to the Milvus launcher
   and the resolver; `uvx` resolution has one home (`resolveUvx` in
-  `service/lib/milvus/uv.js`). Teardown runs through the launcher's one kill
+  `service/lib/milvus/uv.js`), with the profile-row-only `milvus.uvxPath`
+  config key (default `''` = unset) as the escape hatch that names the
+  program verbatim. Teardown runs through the launcher's one kill
   seam: the `taskkill /PID <pid> /T /F` tree kill on Windows (plain
   `child.kill` reaches `uvx.exe` alone and the Python milvus-lite grandchild
   survives holding the data-dir LOCK) and the SIGTERM then SIGKILL ladder

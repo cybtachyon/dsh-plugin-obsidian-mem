@@ -1943,6 +1943,10 @@ export class ObsidianMemService
         mode: this.config.milvus.mode,
         ...(this.config.milvus.address === '' ? {} : { address: this.config.milvus.address }),
         dataDir: this.config.milvus.dbPath,
+        // TASK-013: '' is the unset sentinel, so the key is omitted and the
+        // launcher's resolveUvx sweep runs; a configured path is already
+        // home-expanded and is taken verbatim by the launcher.
+        ...(this.config.milvus.uvxPath === '' ? {} : { uvxPath: this.config.milvus.uvxPath }),
       },
       // One host fact set drives the launcher's resolution, install, and
       // kill path too (TASK-009): it never reads process facts on its own.

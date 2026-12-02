@@ -50,8 +50,8 @@ const TOP_KEYS = ['vaults', 'vectorDim', 'model', 'milvus', 'budgets', 'llm', 'd
  * may edit and persist to settings.json (the README Configuration table).
  * The service override filter, the ui route descriptions, and the tests all
  * read this one list, so the card cannot drift from what is persistable.
- * milvus.mode/address/readinessTimeoutMs and model.dtype are infra knobs
- * and stay profile-row-config only.
+ * milvus.mode/address/readinessTimeoutMs/uvxPath and model.dtype are infra
+ * knobs and stay profile-row-config only.
  */
 export const CARD_SETTINGS_KEYS = [
     'vectorDim',
@@ -111,6 +111,11 @@ export function defaults() {
             // the only place $HOME enters (keeps core env-free).
             dbPath: '',
             readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
+            // '' = unset (TASK-013): the launcher runs the resolveUvx candidate
+            // sweep. A mounted path is home-expanded by resolveServiceConfig and
+            // taken verbatim by the launcher, the same sentinel idempotence rule
+            // as dbPath and model.cacheDir.
+            uvxPath: '',
         },
         budgets: { ...DEFAULT_BUDGETS },
         llm: { ...DEFAULT_LLM_GROUP },
@@ -197,7 +202,7 @@ function validateConfig(value) {
             issues.push({ message: 'milvus must be an object', path: ['milvus'] });
         }
         else {
-            collectUnknown(value.milvus, ['milvus'], ['mode', 'address', 'dbPath', 'readinessTimeoutMs'], unknownKeys);
+            collectUnknown(value.milvus, ['milvus'], ['mode', 'address', 'dbPath', 'readinessTimeoutMs', 'uvxPath'], unknownKeys);
             const mode = value.milvus.mode === undefined ? 'spawn' : value.milvus.mode;
             if (mode !== 'spawn' && mode !== 'external') {
                 issues.push({ message: 'milvus.mode must be spawn or external', path: ['milvus', 'mode'] });
@@ -214,6 +219,10 @@ function validateConfig(value) {
                 address: stringOr(value.milvus.address, resolved.milvus.address, ['milvus', 'address'], issues),
                 dbPath: stringOr(value.milvus.dbPath, resolved.milvus.dbPath, ['milvus', 'dbPath'], issues),
                 readinessTimeoutMs: timeout ?? resolved.milvus.readinessTimeoutMs,
+                // Plain stringOr, not the model.id non-empty rule: '' is the unset
+                // sentinel and cordis re-validates the resolved row through this
+                // same schema (the cacheDir/dbPath idempotence argument).
+                uvxPath: stringOr(value.milvus.uvxPath, resolved.milvus.uvxPath, ['milvus', 'uvxPath'], issues),
             };
         }
     }
@@ -438,10 +447,11 @@ function validateGit(given, fallback, unknownKeys, issues) {
     };
 }
 /**
- * ResolveServiceConfig expands `~`, absolutizes every vault path against the
- * home, and fills the dbPath and model.cacheDir defaults from core dbDir and
- * modelCacheDir. It is the only place $HOME enters the config (mirrors core's
- * homedir-argument discipline).
+ * ResolveServiceConfig expands `~`, absolutizes every vault path,
+ * milvus.uvxPath, and relative knob value against the home, and fills the
+ * dbPath and model.cacheDir defaults from core dbDir and modelCacheDir. It
+ * is the only place $HOME enters the config (mirrors core's homedir-argument
+ * discipline).
  */
 export function resolveServiceConfig(config, homedir) {
     return {
@@ -457,6 +467,12 @@ export function resolveServiceConfig(config, homedir) {
             dbPath: config.milvus.dbPath === ''
                 ? dbDir(homedir)
                 : expandHome(config.milvus.dbPath, homedir),
+            // Same path discipline as dbPath: this function is the only place
+            // $HOME enters, and '' passes through as the launcher's unset
+            // sentinel (its override branch is truthy-gated).
+            uvxPath: config.milvus.uvxPath === ''
+                ? ''
+                : expandHome(config.milvus.uvxPath, homedir),
         },
         model: {
             ...config.model,

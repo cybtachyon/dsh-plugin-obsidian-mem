@@ -80,6 +80,7 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
         address: '',
         dbPath: '',
         readinessTimeoutMs: DEFAULT_READINESS_TIMEOUT_MS,
+        uvxPath: '',
       })
       // toStrictEqual, not toEqual: vitest's toEqual ignores a comparison
       // value that is undefined, so a broken DEFAULT_LLM_TIMEOUT_MS binding
@@ -289,6 +290,33 @@ describe('validateObsidianMemConfig: whole-config defaults', () => {
     expect(sentinel.model.cacheDir).toBe('')
   })
 
+  it('keeps a mounted milvus.uvxPath, the "" and omitted sentinels included (TASK-013)', () => {
+    // A mounted path is a known leaf: it resolves verbatim (resolution is
+    // resolveServiceConfig's job) and never lands on UNKNOWN_CONFIG_KEYS,
+    // the drift this task fixes (the key used to be dropped as unknown).
+    const custom = validate({ milvus: { uvxPath: '/opt/uv/bin/uvx' } })
+    expect(issuesOf(custom)).toEqual([])
+    expect(unknownKeysOf(custom)).toEqual([])
+    const mounted = (custom as { value: ResolvedObsidianMemConfig }).value
+    expect(mounted.milvus.uvxPath).toBe('/opt/uv/bin/uvx')
+
+    // '' is the unset sentinel (the dbPath/cacheDir rule): validation
+    // accepts it because cordis re-validates the resolved row where '' is
+    // the stored default.
+    const sentinelResult = validate({ milvus: { uvxPath: '' } })
+    expect(issuesOf(sentinelResult)).toEqual([])
+    const sentinel = (sentinelResult as { value: ResolvedObsidianMemConfig }).value
+    expect(sentinel.milvus.uvxPath).toBe('')
+
+    // Omitted takes the same sentinel default, and a non-string reports
+    // alone at the leaf through the shared stringOr rule.
+    const omitted = (validate({ milvus: { mode: 'spawn' } }) as { value: ResolvedObsidianMemConfig }).value
+    expect(omitted.milvus.uvxPath).toBe('')
+    const failed = validate({ milvus: { uvxPath: 42 } })
+    expect(paths(issuesOf(failed))).toEqual(['milvus.uvxPath'])
+    expect('value' in failed).toBe(false)
+  })
+
   it('re-validates a fully resolved default config without issues (idempotent sentinels)', () => {
     const first = validate({})
     expect(first.issues).toBeUndefined()
@@ -328,6 +356,7 @@ describe('validateObsidianMemConfig: rejection table', () => {
     ['milvus.mode not in enum', { milvus: { mode: 'remote' } }, ['milvus.mode']],
     ['milvus.readinessTimeoutMs not positive', { milvus: { readinessTimeoutMs: 0 } }, ['milvus.readinessTimeoutMs']],
     ['milvus.address not a string', { milvus: { address: 42 } }, ['milvus.address']],
+    ['milvus.uvxPath not a string', { milvus: { uvxPath: 42 } }, ['milvus.uvxPath']],
     ['budgets not an object', { budgets: 10 }, ['budgets']],
     ['budget not a positive integer', { budgets: { searchTopK: -1 } }, ['budgets.searchTopK']],
     ['budget recallSpendTokens not a positive integer', { budgets: { recallSpendTokens: 0 } }, ['budgets.recallSpendTokens']],
@@ -476,6 +505,22 @@ describe('resolveServiceConfig and path helpers', () => {
     const config = (validated as { value: ResolvedObsidianMemConfig }).value
 
     expect(resolveServiceConfig(config, '/home/tester').milvus.dbPath).toBe('/home/tester/mem-db')
+  })
+
+  it('expands a configured milvus.uvxPath and keeps "" as the unset sentinel (TASK-013)', () => {
+    const tilde = (validate({ milvus: { uvxPath: '~/bin/uvx.exe' } }) as { value: ResolvedObsidianMemConfig }).value
+    expect(resolveServiceConfig(tilde, '/home/tester').milvus.uvxPath).toBe('/home/tester/bin/uvx.exe')
+
+    // Absolute pass-through is pinned on the runner's own path flavor (the
+    // dbPath tests' discipline): a Windows host classifies `C:\uv\uvx.exe`
+    // absolute through the same isAbsolute call.
+    const absolute = (validate({ milvus: { uvxPath: '/srv/uv/uvx' } }) as { value: ResolvedObsidianMemConfig }).value
+    expect(resolveServiceConfig(absolute, '/home/tester').milvus.uvxPath).toBe('/srv/uv/uvx')
+
+    // '' passes through: it is the launcher's "run resolveUvx" sentinel,
+    // never home-expanded into a path that cannot exist.
+    const unset = (validate({}) as { value: ResolvedObsidianMemConfig }).value
+    expect(resolveServiceConfig(unset, '/home/tester').milvus.uvxPath).toBe('')
   })
 
   it('fills model.cacheDir: the "" default takes core modelCacheDir, custom paths expand', () => {

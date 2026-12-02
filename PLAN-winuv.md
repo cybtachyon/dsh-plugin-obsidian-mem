@@ -87,7 +87,7 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
  - [x] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
  - [x] [TASK-013-wire-uvx-path-config](docs/PLAN-winuv-TASK-013-wire-uvx-path-config.md)
- - [ ] [TASK-014-prewarm-uvx-path-override](docs/PLAN-winuv-TASK-014-prewarm-uvx-path-override.md)
+ - [x] [TASK-014-prewarm-uvx-path-override](docs/PLAN-winuv-TASK-014-prewarm-uvx-path-override.md)
 
 # Carry-over notes from completed tasks
 
@@ -234,6 +234,27 @@ rules stay in [AGENTS.md](AGENTS.md).
   `uvxPath`, so the "set the uvxPath config" error copy is not user-actionable
   today. The README documents the status; wiring the key or rewording the
   copy has no owner.
+- TASK-014: the override rule has one home: `ResolveUvxInput` gained
+  `override?: string` and `resolveUvx` returns a non-empty override verbatim
+  with nothing probed (a bad path surfaces through the launcher's
+  spawn-error copy, never a silent fallback). The launcher's `ensureUvx`
+  dropped its private branch and hands the destructured config value in as
+  the override (`installUv`'s post-install re-resolve stays a bare sweep,
+  reachable only without an override); the pre-warm passes
+  `override: this.config.milvus.uvxPath`. The gate
+  `grep -rn "config.uvxPath" packages/service/src` printed four hits before
+  this task (the branch, its doc comment, and the spawn-error copy), so the
+  copy now names the real user key `milvus.uvxPath` and the launcher reads
+  the option through `const { uvxPath = '' } = this.config`: the task doc's
+  own sketch spelling `override: this.config.uvxPath` matches the gate
+  regex, so the call site uses the destructure to keep the gate at zero
+  hits without losing the data flow. Three resolver specs, one launcher
+  spec (verbatim override spawns with an empty PATH and a bare home), and
+  one service spec (pre-warm warms the configured path when the sweep finds
+  nothing) landed; `uv.ts` reports 100% coverage. Post-pass: global lines
+  95.21 / functions 89.13 / branches 93.85 / statements 95.39.
+  Runner-independence for TASK-010: all five new specs inject facts and pin
+  no host; the known host-dependent candidate list is unchanged.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

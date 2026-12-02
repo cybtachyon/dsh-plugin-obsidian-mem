@@ -39,6 +39,55 @@ afterEach(() => {
   }
 })
 
+describe('resolveUvx override (TASK-014)', () => {
+  it('returns a non-empty override verbatim without probing anything', () => {
+    // The PATH hit is executable on purpose: the named path must win even
+    // over a discovered binary, and the probe must never be consulted.
+    const pathHit = join('/opt/uv/bin', 'uvx')
+    const probe = probeStub([pathHit])
+
+    const found = resolveUvx({
+      platform: 'linux',
+      env: { PATH: '/opt/uv/bin:/usr/bin' },
+      home: '/home/u',
+      isExecutable: probe.isExecutable,
+      override: '/custom/place/uvx',
+    })
+
+    expect(found).toBe('/custom/place/uvx')
+    expect(probe.probed).toEqual([])
+  })
+
+  it('falls through to the sweep for the empty-string unset sentinel', () => {
+    const pathHit = join('/opt/uv/bin', 'uvx')
+    const probe = probeStub([pathHit])
+
+    const found = resolveUvx({
+      platform: 'linux',
+      env: { PATH: '/opt/uv/bin:/usr/bin' },
+      home: '/home/u',
+      isExecutable: probe.isExecutable,
+      override: '',
+    })
+
+    expect(found).toBe(pathHit)
+  })
+
+  it('falls through to the sweep when the override is omitted', () => {
+    const pathHit = join('/opt/uv/bin', 'uvx')
+    const probe = probeStub([pathHit])
+
+    const found = resolveUvx({
+      platform: 'linux',
+      env: { PATH: '/opt/uv/bin:/usr/bin' },
+      home: '/home/u',
+      isExecutable: probe.isExecutable,
+    })
+
+    expect(found).toBe(pathHit)
+  })
+})
+
 describe('resolveUvx PATH order', () => {
   it('prefers a PATH hit over ~/.local/bin on Linux', () => {
     const home = '/home/u'

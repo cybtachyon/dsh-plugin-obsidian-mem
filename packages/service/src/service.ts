@@ -1897,13 +1897,18 @@ export class ObsidianMemService
     })
 
     // 4. Best-effort background uvx warm (G13 cold starts run into minutes).
-    // Resolution runs through the one shared resolver (milvus/uv.ts), so a
-    // uv the plugin's own auto-install laid into the installer-target
-    // directory warms too; a bare 'uvx' spawn would miss it there. No uvx:
-    // skip (the launcher's ensureUvx still auto-installs on first start, so
-    // skipping costs only first-run latency).
+    // Resolution runs through the one shared resolver (milvus/uv.ts) with
+    // the configured milvus.uvxPath as its override (TASK-014), so a host
+    // whose uvx is reachable only through the knob still warms, and a uv
+    // the plugin's own auto-install laid into the installer-target
+    // directory warms too; a bare 'uvx' spawn would miss it there. No
+    // uvx: skip (the launcher's ensureUvx still auto-installs on first
+    // start, so skipping costs only first-run latency).
     if (this.config.milvus.mode === 'spawn') {
-      const uvx = resolveUvx(this.hostFacts)
+      const uvx = resolveUvx({
+        ...this.hostFacts,
+        override: this.config.milvus.uvxPath,
+      })
       if (uvx === null) {
         this.log.debug(`uvx pre-warm skipped: no uvx found on this ${this.hostFacts.platform} host`)
       } else {

@@ -858,6 +858,17 @@ describe('ensureMemoryAccess', () => {
     expect(h.launcher.start).toHaveBeenCalledTimes(1)
     expect(h.service.status().state).toBe('ready')
   })
+
+  it('pre-warms a configured milvus.uvxPath when the sweep would find nothing (TASK-014)', async () => {
+    // noUvx leaves the injected PATH empty, so only the resolver's
+    // override rule can reach a uvx here: the pre-warm must run against
+    // the program the user named, the same one the launcher will spawn.
+    const h = harness({ noUvx: true, config: { milvus: { uvxPath: '/opt/custom/uvx' } } })
+    await h.service.ensureMemoryAccess()
+    expect(h.prewarm).toHaveBeenCalledWith('/opt/custom/uvx', [
+      '--with', 'pymilvus', '--from', 'milvus-lite==3.2.2', 'milvus-lite', '--help',
+    ])
+  })
 })
 
 describe('vault registry and vaults.json', () => {

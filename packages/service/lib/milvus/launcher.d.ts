@@ -39,7 +39,7 @@ export interface MilvusLauncherConfig {
     port?: number;
     /** lite data directory (3.x: a directory, not a file); default dbDir(hostFacts.home). */
     dataDir?: string;
-    /** uvx path override used as given; default: resolveUvx candidate sweep. */
+    /** uvx path override, taken verbatim through resolveUvx's override rule; omitted or '' runs the candidate sweep. */
     uvxPath?: string;
 }
 /** Minimal process view the launcher needs; ChildProcess satisfies it. */
@@ -240,23 +240,19 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     private onChildExit;
     private scheduleRespawn;
     /**
-     * EnsureUvx takes the config.uvxPath override verbatim, else resolveUvx
-     * over this host's platform/env/home, else the uv auto-install. The
+     * EnsureUvx resolves through the one shared resolver (milvus/uv.ts): the
+     * configured override wins verbatim when set, else the candidate sweep
+     * over this host's platform/env/home; that preference rule lives in the
+     * resolver alone (TASK-014). No answer: the uv auto-install. The
      * not-found copy names the installer command for this host OS.
      */
     private ensureUvx;
-    /**
-     * ResolveInstalledUvx runs the one shared service resolver (milvus/uv.ts)
-     * on this launcher's HostFacts record: platform, env, and home in one
-     * hand-off.
-     */
-    private resolveInstalledUvx;
     /**
      * InstallUv spawns the OS-native astral installer through the spawner,
      * taking command and argv from core's per-OS uvInstallCommand table. The
      * blocks are keyed per OS because `sh` is not a binary on Windows; the
      * PowerShell installer lays `uvx.exe` into %USERPROFILE%\.local\bin, which
-     * resolveInstalledUvx probes without PATH surgery. Either installer needs
+     * resolveUvx probes without PATH surgery. Either installer needs
      * network; offline it fails and resolution still returns null, which turns
      * into the actionable uvx-not-found error.
      */

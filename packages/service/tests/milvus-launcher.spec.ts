@@ -542,6 +542,30 @@ describe('MilvusLauncher uvx resolution', () => {
     expect(calls[0]!.command).toBe(join(binDir, 'uvx.exe'))
   })
 
+  it('takes a configured uvxPath verbatim without probing the candidate sweep (TASK-014)', async () => {
+    // Empty PATH and a home with no uv install: only the resolver's
+    // override rule can answer here. A dropped override would fall into
+    // the sweep, find nothing, and reach the installer spawn instead, so
+    // the single /fake/uvx spawn below pins the verbatim rule.
+    const dataDir = tempDataDir()
+    let alive = false
+    const { calls, spawner } = recordingSpawner(() => {
+      alive = true
+    })
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir, uvxPath: '/fake/uvx' },
+      spawner,
+      hostFacts: { platform: 'linux', env: { PATH: '' }, home: dataDir },
+      probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
+    })
+
+    await launcher.start()
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.command).toBe('/fake/uvx')
+  })
+
   it('names install.ps1 and the uvxPath knob when uvx is absent on a windows host', async () => {
     const dataDir = tempDataDir()
     const { calls, spawner } = recordingSpawner((call) => {

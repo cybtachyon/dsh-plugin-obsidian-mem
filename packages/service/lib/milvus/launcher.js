@@ -376,7 +376,7 @@ export class MilvusLauncher {
                 // The child never started (a missing or bad uvxPath): polling can
                 // never succeed, so bail now instead of burning readinessTimeoutMs.
                 throw new Error(`milvus launcher: ${watch.command} failed to start on this ${this.hostFacts.platform} host: `
-                    + `${watch.error}. Fix or unset config.uvxPath, or install uv `
+                    + `${watch.error}. Fix or unset milvus.uvxPath, or install uv `
                     + `(${uvInstallCommand(this.hostFacts.platform).manualHint}).`);
             }
             try {
@@ -456,16 +456,16 @@ export class MilvusLauncher {
         this.respawnTimer.unref?.();
     }
     /**
-     * EnsureUvx takes the config.uvxPath override verbatim, else resolveUvx
-     * over this host's platform/env/home, else the uv auto-install. The
+     * EnsureUvx resolves through the one shared resolver (milvus/uv.ts): the
+     * configured override wins verbatim when set, else the candidate sweep
+     * over this host's platform/env/home; that preference rule lives in the
+     * resolver alone (TASK-014). No answer: the uv auto-install. The
      * not-found copy names the installer command for this host OS.
      */
     async ensureUvx() {
-        if (this.config.uvxPath) {
-            return this.config.uvxPath;
-        }
-        const found = this.resolveInstalledUvx();
-        if (found) {
+        const { uvxPath = '' } = this.config;
+        const found = resolveUvx({ ...this.hostFacts, override: uvxPath });
+        if (found !== null) {
             return found;
         }
         this.log(`uvx not found on this ${this.hostFacts.platform} host; installing uv from astral.sh`);
@@ -478,19 +478,11 @@ export class MilvusLauncher {
             + `${uvInstallCommand(this.hostFacts.platform).manualHint} (https://docs.astral.sh/uv/), then retry.`);
     }
     /**
-     * ResolveInstalledUvx runs the one shared service resolver (milvus/uv.ts)
-     * on this launcher's HostFacts record: platform, env, and home in one
-     * hand-off.
-     */
-    resolveInstalledUvx() {
-        return resolveUvx(this.hostFacts);
-    }
-    /**
      * InstallUv spawns the OS-native astral installer through the spawner,
      * taking command and argv from core's per-OS uvInstallCommand table. The
      * blocks are keyed per OS because `sh` is not a binary on Windows; the
      * PowerShell installer lays `uvx.exe` into %USERPROFILE%\.local\bin, which
-     * resolveInstalledUvx probes without PATH surgery. Either installer needs
+     * resolveUvx probes without PATH surgery. Either installer needs
      * network; offline it fails and resolution still returns null, which turns
      * into the actionable uvx-not-found error.
      */
@@ -513,10 +505,11 @@ export class MilvusLauncher {
             if (outcome.code !== 0) {
                 this.log(`uv installer exited with code ${outcome.code}`);
             }
-            // Clean or failed exit both re-resolve: a fresh install lands in a
-            // candidate directory either way, and a failed run may have been a
-            // re-install over a working uv.
-            return this.resolveInstalledUvx();
+            // Clean or failed exit both re-sweep (no override can be in play:
+            // ensureUvx reaches the installer only without one): a fresh install
+            // lands in a candidate directory either way, and a failed run may
+            // have been a re-install over a working uv.
+            return resolveUvx(this.hostFacts);
         }
         catch (error) {
             this.log(`uv auto-install failed: ${describeError(error)}`);

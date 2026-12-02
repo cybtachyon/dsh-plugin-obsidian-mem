@@ -7,19 +7,29 @@
  * environment fact (platform, PATH, home, `%LOCALAPPDATA%`) arrives through
  * {@link ResolveUvxInput}: this module reads no `process.env`, `homedir()`,
  * or `process.platform`, and the unit tier runs against an injected
- * `isExecutable` instead of the real filesystem.
+ * `isExecutable` instead of the real filesystem. A caller that already
+ * knows the program (`override`, the expanded `milvus.uvxPath`) short-circuits
+ * the sweep here, so the "explicit path wins, else sweep" preference rule
+ * has exactly one home (TASK-014).
  * @module dsh-plugin-obsidian-mem/service/milvus/uv
  */
 import { accessSync, constants } from 'node:fs';
 import { join } from 'node:path';
 import { splitPathEntries, uvCandidatePaths, } from '../../../core/lib/index.js';
 /**
- * ResolveUvx returns the first `uvx` candidate the probe accepts, or null
- * when none is executable. Candidates come from core in probe order, so a
- * PATH entry always wins over the installer-target directories.
- * @param input - platform, env, home, and the optional injected probe.
+ * ResolveUvx returns a non-empty {@link ResolveUvxInput.override} verbatim
+ * with nothing probed, else the first `uvx` candidate the probe accepts, or
+ * null when none is executable. Candidates come from core in probe order,
+ * so a PATH entry always wins over the installer-target directories.
+ * @param input - platform, env, home, the optional override, and the
+ * optional injected probe.
  */
 export function resolveUvx(input) {
+    // The whole override rule lives on this line pair: the launcher and the
+    // service pre-warm hand in their configured path and keep no branch.
+    if (input.override) {
+        return input.override;
+    }
     const isExecutable = input.isExecutable ?? defaultIsExecutable();
     const localAppData = lookupEnvValue(input.env, 'LOCALAPPDATA');
     const candidates = uvCandidatePaths({

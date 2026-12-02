@@ -7,7 +7,10 @@
  * environment fact (platform, PATH, home, `%LOCALAPPDATA%`) arrives through
  * {@link ResolveUvxInput}: this module reads no `process.env`, `homedir()`,
  * or `process.platform`, and the unit tier runs against an injected
- * `isExecutable` instead of the real filesystem.
+ * `isExecutable` instead of the real filesystem. A caller that already
+ * knows the program (`override`, the expanded `milvus.uvxPath`) short-circuits
+ * the sweep here, so the "explicit path wins, else sweep" preference rule
+ * has exactly one home (TASK-014).
  * @module dsh-plugin-obsidian-mem/service/milvus/uv
  */
 import { type HostPlatform } from '../../../core/lib/index.js';
@@ -23,14 +26,25 @@ export type IsExecutable = (path: string, platform: HostPlatform) => boolean;
  * too; the exact spelling always wins.
  */
 export interface ResolveUvxInput extends HostFacts {
+    /**
+     * The program the caller vouches for (the expanded `milvus.uvxPath`,
+     * TASK-014). A non-empty string is returned verbatim with no probe: an
+     * explicit path is what the user named, so it is never second-guessed by
+     * a sweep, and a bad one surfaces through the launcher's spawn-error
+     * copy (TASK-005) rather than a silent fallback to a discovered binary.
+     * `''` (the config unset sentinel) or omission runs the candidate sweep.
+     */
+    override?: string;
     /** Probe for each candidate; default {@link defaultIsExecutable}(). */
     isExecutable?: IsExecutable;
 }
 /**
- * ResolveUvx returns the first `uvx` candidate the probe accepts, or null
- * when none is executable. Candidates come from core in probe order, so a
- * PATH entry always wins over the installer-target directories.
- * @param input - platform, env, home, and the optional injected probe.
+ * ResolveUvx returns a non-empty {@link ResolveUvxInput.override} verbatim
+ * with nothing probed, else the first `uvx` candidate the probe accepts, or
+ * null when none is executable. Candidates come from core in probe order,
+ * so a PATH entry always wins over the installer-target directories.
+ * @param input - platform, env, home, the optional override, and the
+ * optional injected probe.
  */
 export declare function resolveUvx(input: ResolveUvxInput): string | null;
 /**

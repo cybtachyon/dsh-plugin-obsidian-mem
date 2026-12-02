@@ -13,13 +13,27 @@ Then address and resolve each risk.
 
 Scope notes for this pass:
 
-- `platform`, `env`, and `home` now travel together to the resolver, the install
-  command, and the kill seam. If they move as three loose arguments through
-  more than one signature, name the clump and give it a type.
-- The service and the launcher must reach `resolveUvx` through the same seam; a
-  second copy of the input shape in either file is a duplicate to remove.
+- TASK-008 carry-in, in scope here: the `launcherFactory` call site in
+  `startIndexStack` still builds `MilvusLauncherOptions` without `platform` or
+  `env`, so the launcher re-reads `process.platform` and `process.env` while the
+  pre-warm next to it uses the service's injected `HostPlatform` and env.
+  Forward both fields so one host fact set drives resolution, install, and the
+  kill path.
+- If that forwarding makes `platform`, `env`, and `home` move as three loose
+  fields through more than one signature, name the clump (for example a
+  `HostFacts` record built once by the service) and pass the named type.
 - The kill ladder's grace window and the respawn backoff bounds stay named
   constants, never inline literals.
+- TASK-007 carry-in, decide and record either way: `killedChildren` is add-only,
+  so a long degraded/respawn loop accumulates stale child entries. Bound it (for
+  example drop the entry once the child's exit has been handled) or state in the
+  commit body why unbounded is acceptable at one entry per teardown.
+- TASK-007 carry-in, measurement only: `packages/service/src/milvus/launcher.ts`
+  sits at 77.62% per-file branch coverage against the 78% global floor, and the
+  production `defaultSpawner`/`nodeTaskkill`/`defaultUvxPrewarm` arrows are
+  unit-uncovered by design. Do not chase the per-file number; if a branch this
+  pass adds makes the global floor margin materially thinner, report the new
+  global figure rather than lowering a threshold.
 
 Definition of Done:
 

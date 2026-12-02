@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "sessions": {
+    "session-intents": {
+      "injected": {
+        "/home/test/vault\u0000milvus-ops.md": {
+          "at": 1796246814843,
+          "fingerprint": "1700000000000"
+        }
+      },
+      "written": {},
+      "subagent": false,
+      "createdAt": 1796246814843,
+      "updatedAt": 1796246814843
+    }
+  }
+}

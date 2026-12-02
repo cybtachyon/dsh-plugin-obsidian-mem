@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sessions": {
+    "s1": {
+      "injected": {
+        "note": {
+          "at": 1796246814802
+        }
+      },
+      "written": {},
+      "subagent": false,
+      "createdAt": 1796246814802,
+      "updatedAt": 1796246814802
+    }
+  }
+}

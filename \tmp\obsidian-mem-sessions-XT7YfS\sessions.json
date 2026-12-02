@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "sessions": {
+    "s1": {
+      "injected": {
+        "vaultA\u0000a.md": {
+          "at": 1796246814782
+        }
+      },
+      "written": {},
+      "subagent": false,
+      "createdAt": 1796246814781,
+      "updatedAt": 1796246814782
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "sessions": {
+    "s1": {
+      "injected": {
+        "note": {
+          "at": 1796246814784,
+          "fingerprint": "hash-1"
+        },
+        "plain": {
+          "at": 1796246814784
+        }
+      },
+      "written": {},
+      "subagent": false,
+      "createdAt": 1796246814784,
+      "updatedAt": 1796246814784
+    }
+  }
+}

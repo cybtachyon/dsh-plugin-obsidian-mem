@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "sessions": {
+    "new": {
+      "injected": {
+        "note": {
+          "at": 1702678401000
+        }
+      },
+      "written": {},
+      "subagent": false,
+      "createdAt": 1702678401000,
+      "updatedAt": 1702678401000
+    },
+    "newer": {
+      "injected": {
+        "note": {
+          "at": 1702678402000
+        }
+      },
+      "written": {},
+      "subagent": false,
+      "createdAt": 1702678402000,
+      "updatedAt": 1702678402000
+    }
+  }
+}

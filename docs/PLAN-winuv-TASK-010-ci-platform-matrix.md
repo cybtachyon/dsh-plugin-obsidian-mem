@@ -15,8 +15,12 @@ Changes (Q4 answer: both `windows-latest` and `macos-latest`):
 - Fix whatever the unit tier surfaces on the added runner. Known candidates:
   `packages/service/tests/milvus-launcher.spec.ts` writes a `uvx` file and
   `chmodSync`s it (POSIX-mode dependent), and any test asserting a `/`-joined
-  path. Make such tests platform-conditional or inject the seam instead of
-  deleting the assertion.
+  path. TASK-005 carry-in, same shape: the `'auto-installs uv when uvx is
+  absent'` case expects the installer `command` `sh` without injecting
+  `platform`, so a Windows host spawns the `powershell.exe` argv and the
+  `sh` lookup finds nothing; inject `platform: 'linux'` there (every newer
+  resolution case already injects). Make such tests platform-conditional or
+  inject the seam instead of deleting the assertion.
 - Lint the workflow with `jactionlint` from the repo root afterwards.
 
 Definition of Done:

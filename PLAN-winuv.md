@@ -103,6 +103,13 @@ rules stay in [AGENTS.md](AGENTS.md).
   (a case-insensitive view) but not against an injected env spelling them
   `Path`/`LocalAppData`. Scheduled into TASK-006 as a named carry-in with its
   own test requirement; no separate task exists.
+- TASK-005: every launcher child now listens for `error` (spawnLite records
+  it, `waitForReady` bails on it, `installUv` settles on whichever of
+  `error`/`exit` lands first). The pre-existing `'auto-installs uv when uvx
+  is absent'` spec still reads the host platform: it expects the installer
+  `command` `sh` without injecting `platform`, so a Windows runner finds no
+  `sh` call. Scheduled into TASK-010's known candidates beside the
+  chmod-dependent PATH probe case; no separate task exists.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

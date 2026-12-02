@@ -1,0 +1,3 @@
+custom rules
+# Plugin sidecar (its indexer state and the DREAMS.md diary), never versioned:
+.obsidian-mem/

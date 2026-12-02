@@ -36,7 +36,7 @@ export interface MilvusLauncherConfig {
     port?: number;
     /** lite data directory (3.x: a directory, not a file); default dbDir(homedir()). */
     dataDir?: string;
-    /** uvx path override; default: probe PATH then ~/.local/bin. */
+    /** uvx path override used as given; default: resolveUvx candidate sweep. */
     uvxPath?: string;
 }
 /** Minimal process view the launcher needs; ChildProcess satisfies it. */
@@ -63,8 +63,15 @@ export interface MilvusLauncherOptions {
     probeFactory?: ProbeFactory;
     /** env for uvx resolution and children; default process.env. */
     env?: NodeJS.ProcessEnv;
-    /** Home base for dataDir and ~/.local/bin defaults. */
+    /** Home base for dataDir and the uvx candidate directories. */
     homedir?: () => string;
+    /**
+     * Node platform string ('linux' | 'win32' | 'darwin'); default
+     * process.platform. Classified through core hostPlatform() and drives the
+     * OS-keyed uvx resolution, uv install command (TASK-004), and kill path
+     * (TASK-007).
+     */
+    platform?: string;
     /** Loud lines (degraded state, legacy moves); default console.warn. */
     log?: (message: string) => void;
     readinessTimeoutMs?: number;
@@ -112,6 +119,7 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     private readonly probeFactory;
     private readonly env;
     private readonly homedir;
+    private readonly platform;
     private readonly log;
     private readonly readinessTimeoutMs;
     private readonly readinessIntervalMs;
@@ -181,12 +189,20 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     /** OnChildExit flips degraded and schedules a backed-off respawn. */
     private onChildExit;
     private scheduleRespawn;
-    /** EnsureUvx probes PATH then ~/.local/bin, then tries the official install. */
+    /**
+     * EnsureUvx takes the config.uvxPath override verbatim, else resolveUvx
+     * over this host's platform/env/home, else the uv auto-install. The
+     * not-found copy names the installer command for this host OS.
+     */
     private ensureUvx;
-    private findUvx;
+    /**
+     * ResolveInstalledUvx runs the one shared service resolver (milvus/uv.ts)
+     * against the launcher's injected platform, env, and home facts.
+     */
+    private resolveInstalledUvx;
     /**
      * InstallUv runs the official astral installer through the spawner. It
-     * needs network; offline it fails and findUvx still returns null, which
+     * needs network; offline it fails and resolution still returns null, which
      * turns into the actionable uvx-not-found error.
      */
     private installUv;

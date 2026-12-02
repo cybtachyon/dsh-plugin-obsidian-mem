@@ -425,7 +425,7 @@ describe('MilvusLauncher uvx resolution', () => {
     const binDir = mkdtempSync(join(tmpdir(), 'membins-'))
     cleanups.push(() => rmSync(binDir, { recursive: true, force: true }))
     writeFileSync(join(binDir, 'uvx'), '#!/bin/sh\n')
-    // accessSync(X_OK) in findUvx needs the executable bit to be set.
+    // The Linux resolveUvx probe needs the executable bit to be set.
     chmodSync(join(binDir, 'uvx'), 0o755)
     let alive = false
     const { calls, spawner } = recordingSpawner(() => {
@@ -443,6 +443,61 @@ describe('MilvusLauncher uvx resolution', () => {
     await launcher.start()
 
     expect(calls[0]!.command).toBe(join(binDir, 'uvx'))
+  })
+
+  it('resolves uvx.exe from PATH on an injected win32 host', async () => {
+    const dataDir = tempDataDir()
+    const binDir = mkdtempSync(join(tmpdir(), 'membins-win-'))
+    cleanups.push(() => rmSync(binDir, { recursive: true, force: true }))
+    // Windows name only; the probe checks F_OK there, so no chmod needed.
+    writeFileSync(join(binDir, 'uvx.exe'), 'fake uvx.exe\n')
+    let alive = false
+    const { calls, spawner } = recordingSpawner(() => {
+      alive = true
+    })
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir },
+      spawner,
+      platform: 'win32',
+      env: { PATH: binDir },
+      homedir: () => dataDir,
+      probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
+    })
+
+    await launcher.start()
+
+    expect(calls[0]!.command).toBe(join(binDir, 'uvx.exe'))
+  })
+
+  it('names install.ps1 and the uvxPath knob when uvx is absent on a win32 host', async () => {
+    const dataDir = tempDataDir()
+    const { spawner } = recordingSpawner((call) => {
+      // The installer exits nonzero: resolution afterwards still finds nothing.
+      setImmediate(() => call.child.emitExit(127, null))
+    })
+    const launcher = makeLauncher({
+      dataDir,
+      config: { dataDir },
+      spawner,
+      platform: 'win32',
+      env: { PATH: '' },
+      homedir: () => dataDir, // no uv install dirs under this home
+      probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
+    })
+
+    const error = await launcher.start().then(
+      () => null,
+      (caught: unknown) => caught as Error,
+    )
+
+    expect(error).toBeInstanceOf(Error)
+    const message = error!.message
+    expect(message).toMatch(/uvx not found/)
+    expect(message).toContain('install.ps1')
+    expect(message).toContain('uvxPath')
+    // A Windows host never sees the POSIX recipe.
+    expect(message).not.toContain('install.sh')
   })
 
   it('auto-installs uv when uvx is absent and reports offline on failure', async () => {

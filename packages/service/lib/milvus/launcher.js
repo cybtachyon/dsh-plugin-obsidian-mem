@@ -11,13 +11,14 @@
  * @module dsh-plugin-obsidian-mem/service/milvus/launcher
  */
 import { spawn as nodeSpawn } from 'node:child_process';
-import { accessSync, constants, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir as osHomedir } from 'node:os';
-import { delimiter, join } from 'node:path';
-import { dbDir } from '../../../core/lib/index.js';
+import { join } from 'node:path';
+import { dbDir, hostPlatform, uvInstallCommand, } from '../../../core/lib/index.js';
 import { describeError } from '../errors.js';
 import { probeFor, PROBE_TIMEOUT_MS } from './client.js';
+import { resolveUvx } from './uv.js';
 /**
  * MilvusLiteVersion pins the certified milvus-lite release passed to
  * `uvx --from milvus-lite==<PIN>`. 3.x storage is a directory layout 2.x
@@ -65,6 +66,7 @@ export class MilvusLauncher {
     probeFactory;
     env;
     homedir;
+    platform;
     log;
     readinessTimeoutMs;
     readinessIntervalMs;
@@ -86,6 +88,7 @@ export class MilvusLauncher {
         this.spawner = options.spawner ?? defaultSpawner;
         this.env = options.env ?? process.env;
         this.homedir = options.homedir ?? osHomedir;
+        this.platform = hostPlatform(options.platform ?? process.platform);
         this.log = options.log ?? ((message) => console.warn(`[obsidian-mem] ${message}`));
         this.readinessTimeoutMs = options.readinessTimeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS;
         this.readinessIntervalMs = options.readinessIntervalMs ?? DEFAULT_READINESS_INTERVAL_MS;
@@ -383,44 +386,42 @@ export class MilvusLauncher {
         }, delay);
         this.respawnTimer.unref?.();
     }
-    /** EnsureUvx probes PATH then ~/.local/bin, then tries the official install. */
+    /**
+     * EnsureUvx takes the config.uvxPath override verbatim, else resolveUvx
+     * over this host's platform/env/home, else the uv auto-install. The
+     * not-found copy names the installer command for this host OS.
+     */
     async ensureUvx() {
         if (this.config.uvxPath) {
             return this.config.uvxPath;
         }
-        const found = this.findUvx();
+        const found = this.resolveInstalledUvx();
         if (found) {
             return found;
         }
-        this.log(`uvx not found on PATH or ~/.local/bin; installing uv from ${UV_INSTALL_SCRIPT}`);
+        this.log(`uvx not found on this ${this.platform} host; installing uv from astral.sh`);
         const installed = await this.installUv();
         if (installed) {
             return installed;
         }
         throw new Error('milvus launcher: uvx not found and uv auto-install failed. If this machine is '
             + `offline, copy uvx in place or set the uvxPath config. Manual install: `
-            + `curl -LsSf ${UV_INSTALL_SCRIPT} | sh (https://docs.astral.sh/uv/), then retry.`);
+            + `${uvInstallCommand(this.platform).manualHint} (https://docs.astral.sh/uv/), then retry.`);
     }
-    findUvx() {
-        const directories = [
-            ...(this.env.PATH ?? '').split(delimiter).filter(Boolean),
-            join(this.homedir(), '.local', 'bin'), // the uv installer's target
-        ];
-        for (const directory of directories) {
-            const candidate = join(directory, 'uvx');
-            try {
-                accessSync(candidate, constants.X_OK);
-                return candidate;
-            }
-            catch {
-                // keep looking
-            }
-        }
-        return null;
+    /**
+     * ResolveInstalledUvx runs the one shared service resolver (milvus/uv.ts)
+     * against the launcher's injected platform, env, and home facts.
+     */
+    resolveInstalledUvx() {
+        return resolveUvx({
+            platform: this.platform,
+            env: this.env,
+            home: this.homedir(),
+        });
     }
     /**
      * InstallUv runs the official astral installer through the spawner. It
-     * needs network; offline it fails and findUvx still returns null, which
+     * needs network; offline it fails and resolution still returns null, which
      * turns into the actionable uvx-not-found error.
      */
     async installUv() {
@@ -436,7 +437,7 @@ export class MilvusLauncher {
             if (code !== 0) {
                 this.log(`uv installer exited with code ${code}`);
             }
-            return this.findUvx();
+            return this.resolveInstalledUvx();
         }
         catch (error) {
             this.log(`uv auto-install failed: ${describeError(error)}`);

@@ -87,6 +87,7 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
  - [x] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
  - [x] [TASK-013-wire-uvx-path-config](docs/PLAN-winuv-TASK-013-wire-uvx-path-config.md)
+ - [ ] [TASK-014-prewarm-uvx-path-override](docs/PLAN-winuv-TASK-014-prewarm-uvx-path-override.md)
 
 # Carry-over notes from completed tasks
 
@@ -212,7 +213,7 @@ rules stay in [AGENTS.md](AGENTS.md).
   expectations); add the path-expansion pins of `config.spec.ts` and
   `service.spec.ts` to TASK-010's known host-dependent candidate list
   beside the two launcher-spec cases.
-- Unscheduled residual (found by TASK-013): the spawn-mode uvx pre-warm
+- Residual found by TASK-013, now scheduled as TASK-014: the spawn-mode uvx pre-warm
   (`service.ts`, the step-4 block of the provisioning pass) resolves through
   `resolveUvx(this.hostFacts)` alone and never consults
   `config.milvus.uvxPath`, so a host whose uvx is reachable only through the
@@ -249,7 +250,8 @@ rules stay in [AGENTS.md](AGENTS.md).
 - TASK-009 blocks TASK-012.
 - TASK-012 blocks TASK-011, TASK-013.
 - TASK-011 blocks TASK-013.
-- TASK-013 blocks TASK-010.
+- TASK-013 blocks TASK-014.
+- TASK-014 blocks TASK-010.
 
 # Answers (Step 4, 2026-12-02)
 

@@ -57,6 +57,7 @@ import {
   VECTOR_DIM_DEFAULT,
   wrapRecalled,
 } from '../src/constants.ts'
+import { hostPath } from './host-path.ts'
 
 /**
  * Constants + pure-helper spec for TASK-010: the values the whole plugin
@@ -143,16 +144,18 @@ describe('default paths', () => {
   const homedir = '/home/tester'
 
   it('anchors every location under the injected homedir', () => {
-    expect(defaultVaultPath(homedir)).toBe(`${homedir}/.dsh/obsidian-mem`)
-    expect(dbDir(homedir)).toBe(`${homedir}/.dsh/obsidian-mem-db`)
-    expect(dbFile(homedir)).toBe(`${homedir}/.dsh/obsidian-mem-db/memory.db`)
-    expect(modelCacheDir(homedir)).toBe(`${homedir}/.dsh/obsidian-mem-db/models`)
-    expect(stateDir(homedir)).toBe(`${homedir}/.dsh/obsidian-mem-db/state`)
+    // The layout functions join through node:path, so the pins spell the
+    // expected locations in the runner's own path form (TASK-010).
+    expect(defaultVaultPath(homedir)).toBe(hostPath(`${homedir}/.dsh/obsidian-mem`))
+    expect(dbDir(homedir)).toBe(hostPath(`${homedir}/.dsh/obsidian-mem-db`))
+    expect(dbFile(homedir)).toBe(hostPath(`${homedir}/.dsh/obsidian-mem-db/memory.db`))
+    expect(modelCacheDir(homedir)).toBe(hostPath(`${homedir}/.dsh/obsidian-mem-db/models`))
+    expect(stateDir(homedir)).toBe(hostPath(`${homedir}/.dsh/obsidian-mem-db/state`))
   })
 
   it('never leaks past the injected homedir', () => {
-    expect(defaultVaultPath('/alt/home')).toBe('/alt/home/.dsh/obsidian-mem')
-    expect(stateDir('/alt/home')).toContain('/alt/home')
+    expect(defaultVaultPath('/alt/home')).toBe(hostPath('/alt/home/.dsh/obsidian-mem'))
+    expect(stateDir('/alt/home')).toContain(hostPath('/alt/home'))
   })
 })
 

@@ -11,6 +11,7 @@ import {
   dbDir,
   modelCacheDir,
 } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import {
   DEFAULT_BUDGETS,
   DEFAULT_READINESS_TIMEOUT_MS,
@@ -493,8 +494,11 @@ describe('resolveServiceConfig and path helpers', () => {
     const resolved = resolveServiceConfig(config, '/home/tester')
 
     // globalFile is vault-root-relative: resolution never touches it.
+    // Home-expanded paths are joined through node:path, so the pins name
+    // the runner's own path form (TASK-010); the absolute row passes
+    // through the host isAbsolute call unchanged.
     expect(resolved.vaults).toEqual([
-      { path: '/home/tester/notes', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      { path: hostPath('/home/tester/notes'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       { path: '/abs/vault', mode: 'shared', globalFile: 'memory/GLOBAL.md' },
     ])
     expect(resolved.milvus.dbPath).toBe(dbDir('/home/tester'))
@@ -504,12 +508,14 @@ describe('resolveServiceConfig and path helpers', () => {
     const validated = validate({ milvus: { dbPath: '~/mem-db' } })
     const config = (validated as { value: ResolvedObsidianMemConfig }).value
 
-    expect(resolveServiceConfig(config, '/home/tester').milvus.dbPath).toBe('/home/tester/mem-db')
+    expect(resolveServiceConfig(config, '/home/tester').milvus.dbPath)
+      .toBe(hostPath('/home/tester/mem-db'))
   })
 
   it('expands a configured milvus.uvxPath and keeps "" as the unset sentinel (TASK-013)', () => {
     const tilde = (validate({ milvus: { uvxPath: '~/bin/uvx.exe' } }) as { value: ResolvedObsidianMemConfig }).value
-    expect(resolveServiceConfig(tilde, '/home/tester').milvus.uvxPath).toBe('/home/tester/bin/uvx.exe')
+    expect(resolveServiceConfig(tilde, '/home/tester').milvus.uvxPath)
+      .toBe(hostPath('/home/tester/bin/uvx.exe'))
 
     // Absolute pass-through is pinned on the runner's own path flavor (the
     // dbPath tests' discipline): a Windows host classifies `C:\uv\uvx.exe`
@@ -529,10 +535,12 @@ describe('resolveServiceConfig and path helpers', () => {
       .toBe(modelCacheDir('/home/tester'))
 
     const tilde = (validate({ model: { cacheDir: '~/models-cache' } }) as { value: ResolvedObsidianMemConfig }).value
-    expect(resolveServiceConfig(tilde, '/home/tester').model.cacheDir).toBe('/home/tester/models-cache')
+    expect(resolveServiceConfig(tilde, '/home/tester').model.cacheDir)
+      .toBe(hostPath('/home/tester/models-cache'))
 
     const relative = (validate({ model: { cacheDir: 'models-cache' } }) as { value: ResolvedObsidianMemConfig }).value
-    expect(resolveServiceConfig(relative, '/home/tester').model.cacheDir).toBe('/home/tester/models-cache')
+    expect(resolveServiceConfig(relative, '/home/tester').model.cacheDir)
+      .toBe(hostPath('/home/tester/models-cache'))
 
     const absolute = (validate({ model: { cacheDir: '/srv/models' } }) as { value: ResolvedObsidianMemConfig }).value
     expect(resolveServiceConfig(absolute, '/home/tester').model.cacheDir).toBe('/srv/models')
@@ -540,9 +548,9 @@ describe('resolveServiceConfig and path helpers', () => {
 
   it('expandHomePath passes absolute paths through and resolves relative ones against home', () => {
     expect(expandHomePath('~', '/h')).toBe('/h')
-    expect(expandHomePath('~/a/b', '/h')).toBe('/h/a/b')
+    expect(expandHomePath('~/a/b', '/h')).toBe(hostPath('/h/a/b'))
     expect(expandHomePath('/already/abs', '/h')).toBe('/already/abs')
-    expect(expandHomePath('relative/dir', '/h')).toBe('/h/relative/dir')
+    expect(expandHomePath('relative/dir', '/h')).toBe(hostPath('/h/relative/dir'))
   })
 
   it('vaultKey truncates to the stored vault column width', () => {

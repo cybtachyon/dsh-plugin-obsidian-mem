@@ -168,6 +168,11 @@ function makeLauncher(
     respawnBaseDelayMs: 1,
     respawnMaxDelayMs: 10,
     log: () => undefined,
+    // The kill seam defaults to a no-op: the real defaultProcessKiller's
+    // Windows branch spawns taskkill, and on a win32 runner that would aim
+    // a real /T /F at the fake pids here. Cases that pin kill behavior
+    // inject their own killer or defaultProcessKiller itself.
+    processKiller: () => undefined,
     ...rest,
     hostFacts: {
       ...defaultHostFacts(),
@@ -290,8 +295,11 @@ describe('MilvusLauncher spawn mode', () => {
       dataDir,
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
-      // Pin the ladder: the default processKiller's kill path is platform-keyed.
+      // Pin the POSIX ladder for the failed-startup kill: the harness
+      // no-ops the seam, so the SIGTERM the case asserts comes from the
+      // injected default killer over a pinned platform.
       hostFacts: { platform: 'linux' },
+      processKiller: defaultProcessKiller(20),
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
       readinessTimeoutMs: 60,
     })
@@ -499,9 +507,16 @@ describe('MilvusLauncher uvx resolution', () => {
     const dataDir = tempDataDir()
     const binDir = mkdtempSync(join(tmpdir(), 'membins-'))
     cleanups.push(() => rmSync(binDir, { recursive: true, force: true }))
-    writeFileSync(join(binDir, 'uvx'), '#!/bin/sh\n')
-    // The Linux resolveUvx probe needs the executable bit to be set.
-    chmodSync(join(binDir, 'uvx'), 0o755)
+    // Host-native sweep: this case proves the real-fs default probe runs on
+    // the runner's own platform facts, so the fixture follows the host's
+    // candidate name and executable rule (uvx.exe checked for existence on
+    // Windows, extension-less uvx plus the exec bit elsewhere).
+    const platform = defaultHostFacts().platform
+    const uvx = join(binDir, platform === 'windows' ? 'uvx.exe' : 'uvx')
+    writeFileSync(uvx, '#!/bin/sh\n')
+    if (platform !== 'windows') {
+      chmodSync(uvx, 0o755)
+    }
     let alive = false
     const { calls, spawner } = recordingSpawner(() => {
       alive = true
@@ -516,7 +531,7 @@ describe('MilvusLauncher uvx resolution', () => {
 
     await launcher.start()
 
-    expect(calls[0]!.command).toBe(join(binDir, 'uvx'))
+    expect(calls[0]!.command).toBe(uvx)
   })
 
   it('resolves uvx.exe from PATH on an injected windows host', async () => {
@@ -618,7 +633,10 @@ describe('MilvusLauncher uvx resolution', () => {
       dataDir,
       config: { dataDir },
       spawner,
-      hostFacts: { home: dataDir }, // no .local/bin/uvx inside
+      // Pin the host: the Linux installer is the sh argv this case asserts.
+      // Left on the runner's own facts, a Windows host would run the
+      // powershell.exe block and the `sh` lookup would find nothing.
+      hostFacts: { platform: 'linux', home: dataDir }, // no .local/bin/uvx inside
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
     })
 
@@ -695,8 +713,11 @@ describe('MilvusLauncher teardown', () => {
       dataDir,
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
-      // Pin the ladder: the default processKiller's kill path is platform-keyed.
+      // Pin the POSIX ladder by injecting the default killer over a pinned
+      // platform: the harness no-ops the seam, so the kill semantics the
+      // case asserts are named here, not inherited from the runner.
       hostFacts: { platform: 'linux' },
+      processKiller: defaultProcessKiller(20),
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
     })
 
@@ -724,8 +745,10 @@ describe('MilvusLauncher teardown', () => {
       dataDir,
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
-      // Pin the ladder: the default processKiller's kill path is platform-keyed.
+      // Pin the POSIX ladder by injecting the default killer over a pinned
+      // platform (see the SIGTERM case above); the grace windows match.
       hostFacts: { platform: 'linux' },
+      processKiller: defaultProcessKiller(10),
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
       killGraceMs: 10,
     })

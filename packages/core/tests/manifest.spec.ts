@@ -9,6 +9,17 @@ import type { ManifestDirEntry, ManifestFs } from '../src/manifest.ts'
  * signals; and the stable, sorted manifestQueryText rendering.
  */
 
+/**
+ * PosixKey maps a path in the runner's own form back to this fake's
+ * '/'-spelled tree keys: production builds lookup keys with node:path join,
+ * which is backslash-flavored on win32 runners (TASK-010). The tree data
+ * itself always stays '/'-spelled.
+ */
+function posixKey(path: string): string {
+  const absolute = path.startsWith('/') || path.startsWith('\\')
+  return (absolute ? '/' : '') + path.split(/[\\/]+/).filter((part) => part !== '').join('/')
+}
+
 /** In-memory posix path tree: keys are file paths, values their content. */
 function virtualFs(tree: Readonly<Record<string, string>>): ManifestFs {
   const files = new Map(Object.entries(tree))
@@ -27,14 +38,14 @@ function virtualFs(tree: Readonly<Record<string, string>>): ManifestFs {
   }
   return {
     listDirectory(path: string): ManifestDirEntry[] | null {
-      const listing = dirs.get(path)
+      const listing = dirs.get(posixKey(path))
       if (listing === undefined) {
         return null
       }
       return [...listing.entries()].map(([name, directory]) => ({ name, directory }))
     },
     readFile(path: string): string | null {
-      return files.get(path) ?? null
+      return files.get(posixKey(path)) ?? null
     },
   }
 }

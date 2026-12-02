@@ -12,6 +12,7 @@ import {
   DEFAULT_CHURN_WINDOW_COMMITS,
   GLOBAL_MEMORY_FILE_DEFAULT,
   GLOBAL_MEMORY_TOKENS,
+  hostPlatform,
   INTENTS_FILE,
   RECALL_SPEND_TOKENS,
   VECTOR_DIM_DEFAULT,
@@ -24,8 +25,10 @@ import {
   serializeNote,
   serializeNoteWithRaw,
   stateDir,
+  uvExecutableNames,
 } from '../../core/lib/index.js'
 import type { GitRunner, NoteMeta, SessionRegistryView } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import { fakeEmbedder } from '../src/embedder.ts'
 import type { Embedder } from '../src/embedder.ts'
 import {
@@ -96,7 +99,10 @@ class MemFs implements ServiceFs {
 
   seedFile(path: string, content: string): void {
     this.files.set(path, { content, mtimeMs: ++this.clock })
-    this.dirs.add(path.slice(0, path.lastIndexOf('/')))
+    // Either separator: seeded keys keep their '/' spelling and mutating
+    // calls arrive in the host's join form.
+    const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+    this.dirs.add(path.slice(0, cut))
   }
 
   has(path: string): boolean {
@@ -270,7 +276,7 @@ function stubClient(options: { existingDim?: number | null | undefined } = {}) {
           section_header: 'Topic',
           chunk_text: 'the fact, stated plainly',
           scope: 'global',
-          vault: '/home/test/.dsh/obsidian-mem',
+          vault: hostPath('/home/test/.dsh/obsidian-mem'),
           updated_at: 1700000000000,
           score: dense ? 0.91 : -6.0,
         }],
@@ -303,7 +309,7 @@ function stubIndexer(): StubIndexer {
 // ---------------------------------------------------------------------------
 // Harness.
 
-const HOME = '/home/test'
+const HOME = hostPath('/home/test')
 const DB_PATH = dbDir(HOME)
 const VAULTS_JSON = join(stateDir(HOME), 'vaults.json')
 const DEFAULT_VAULT = defaultVaultPath(HOME)
@@ -429,10 +435,10 @@ function harness(options: HarnessOptions = {}) {
     },
     prewarm,
     // The uvx pre-warm resolution (TASK-008) runs on these injected facts,
-    // not the host's platform/env/home: platform 'linux' fixes the uvx
-    // candidate names on every runner, and the PATH points at one real
+    // not the host's env/home: the runner's own platform classifies the
+    // candidate name and PATH delimiter, and the PATH points at one real
     // executable fixture (or nowhere, for the no-uvx case).
-    platform: 'linux',
+    platform: process.platform,
     env: { PATH: options.noUvx === true ? '' : UVX_FIXTURE_BIN },
     gitRunner: options.gitRunner ?? INERT_GIT_RUNNER,
     ...(options.auditFs === undefined ? {} : { auditFs: options.auditFs }),
@@ -572,12 +578,17 @@ function gitVaultHarness(
 // injected PATH names, so the service's resolveUvx answers an absolute path
 // on any runner without depending on a host uv install. The probe runs
 // against the real fs because the service seam takes env/platform, not an
-// isExecutable stub; the injected platform 'linux' selects the
-// extension-less uvx name even on a win32 runner.
+// isExecutable stub; the harness hands in the runner's own platform, so the
+// fixture carries the host's candidate name (uvx.exe and an existence-only
+// probe on win32, extension-less uvx plus the exec bit elsewhere).
+const UVX_FIXTURE_EXE = uvExecutableNames(hostPlatform(process.platform))[0]!
 const UVX_FIXTURE_BIN = mkdtempSync(join(tmpdir(), 'obsidian-mem-svc-uvx-'))
-writeFileSync(join(UVX_FIXTURE_BIN, 'uvx'), '#!/bin/sh\n')
-// The Linux resolveUvx probe needs the executable bit to be set.
-chmodSync(join(UVX_FIXTURE_BIN, 'uvx'), 0o755)
+writeFileSync(join(UVX_FIXTURE_BIN, UVX_FIXTURE_EXE), '#!/bin/sh\n')
+if (hostPlatform(process.platform) !== 'windows') {
+  // The POSIX resolveUvx probe needs the executable bit; the Windows probe
+  // checks existence only and the mode carries no meaning there.
+  chmodSync(join(UVX_FIXTURE_BIN, UVX_FIXTURE_EXE), 0o755)
+}
 
 afterAll(() => {
   rmSync(UVX_FIXTURE_BIN, { recursive: true, force: true })
@@ -672,9 +683,9 @@ describe('config schema', () => {
   })
 
   it('defaults vault modes and globalFile and rejects bad ones with a path', () => {
-    const ok = validateObsidianMemConfig({ vaults: [{ path: '/v' }] })
-    expect(validValue(ok).vaults).toEqual([{ path: '/v', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }])
-    const bad = validateObsidianMemConfig({ vaults: [{ path: '/v', mode: 'rw' }] })
+    const ok = validateObsidianMemConfig({ vaults: [{ path: hostPath('/v') }] })
+    expect(validValue(ok).vaults).toEqual([{ path: hostPath('/v'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }])
+    const bad = validateObsidianMemConfig({ vaults: [{ path: hostPath('/v'), mode: 'rw' }] })
     expect(bad.issues?.[0]?.path).toEqual(['vaults', 0, 'mode'])
   })
 
@@ -700,16 +711,16 @@ describe('config schema', () => {
 
   it('resolveServiceConfig expands ~ and defaults dbPath from core dbDir', () => {
     const resolved = validValue(validateObsidianMemConfig({
-      vaults: [{ path: '~/notes' }, { path: '/abs' }],
+      vaults: [{ path: '~/notes' }, { path: hostPath('/abs') }],
     }))
     const final = resolveServiceConfig(resolved, HOME)
-    expect(final.vaults.map((v) => v.path)).toEqual([`${HOME}/notes`, '/abs'])
+    expect(final.vaults.map((v) => v.path)).toEqual([hostPath(`${HOME}/notes`), hostPath('/abs')])
     expect(final.milvus.dbPath).toBe(DB_PATH)
     const custom = resolveServiceConfig({
       ...resolved,
       milvus: { ...resolved.milvus, dbPath: '~/my-db' },
     }, HOME)
-    expect(custom.milvus.dbPath).toBe(`${HOME}/my-db`)
+    expect(custom.milvus.dbPath).toBe(hostPath(`${HOME}/my-db`))
   })
 
   it('keeps the readiness timeout default at the G13 budget', () => {
@@ -747,7 +758,7 @@ describe('ensureMemoryAccess', () => {
     expect(h.fs.content(join(DEFAULT_VAULT, INTENTS_FILE))).toContain('## investigate')
     expect(h.fs.dirs.has(DB_PATH)).toBe(true)
     // TASK-008: pre-warm runs on the resolver's absolute answer, not a bare name.
-    expect(h.prewarm).toHaveBeenCalledWith(join(UVX_FIXTURE_BIN, 'uvx'), [
+    expect(h.prewarm).toHaveBeenCalledWith(join(UVX_FIXTURE_BIN, UVX_FIXTURE_EXE), [
       '--with', 'pymilvus', '--from', 'milvus-lite==3.2.2', 'milvus-lite', '--help',
     ])
     // G12: the long-lived client is created only after readiness answered.
@@ -757,7 +768,11 @@ describe('ensureMemoryAccess', () => {
       // TASK-009: the service forwards its one HostFacts record, so the
       // launcher resolves, installs, and kills on these same injected
       // facts instead of reading the host's.
-      hostFacts: { platform: 'linux', env: { PATH: UVX_FIXTURE_BIN }, home: HOME },
+      hostFacts: {
+        platform: hostPlatform(process.platform),
+        env: { PATH: UVX_FIXTURE_BIN },
+        home: HOME,
+      },
       readinessTimeoutMs: 600_000,
     })
     expect(h.client.calls).toContain('createCollection')
@@ -781,7 +796,7 @@ describe('ensureMemoryAccess', () => {
     expect(h.launcher.factoryOptions[0]?.config).toMatchObject({
       mode: 'spawn',
       dataDir: DB_PATH,
-      uvxPath: `${HOME}/tools/uv/uvx`,
+      uvxPath: hostPath(`${HOME}/tools/uv/uvx`),
     })
 
     // The unset default never reaches the launcher options: the key stays
@@ -824,10 +839,10 @@ describe('ensureMemoryAccess', () => {
   })
 
   it('detects dim drift: rebuilds the collection and drops vault state files', async () => {
-    const statePath = join(metadataDir('/vault'), 'obsidian-mem-state.json')
+    const statePath = join(metadataDir(hostPath('/vault')), 'obsidian-mem-state.json')
     const h = harness({
-      config: { vaults: [{ path: '/vault', mode: 'shared' }] },
-      seedDirs: ['/vault'],
+      config: { vaults: [{ path: hostPath('/vault'), mode: 'shared' }] },
+      seedDirs: [hostPath('/vault')],
       seedFiles: { [statePath]: '{"version":1,"modelId":"x","vectorDim":384,"files":{}}' },
       existingDim: 256,
     })
@@ -863,9 +878,9 @@ describe('ensureMemoryAccess', () => {
     // noUvx leaves the injected PATH empty, so only the resolver's
     // override rule can reach a uvx here: the pre-warm must run against
     // the program the user named, the same one the launcher will spawn.
-    const h = harness({ noUvx: true, config: { milvus: { uvxPath: '/opt/custom/uvx' } } })
+    const h = harness({ noUvx: true, config: { milvus: { uvxPath: hostPath('/opt/custom/uvx') } } })
     await h.service.ensureMemoryAccess()
-    expect(h.prewarm).toHaveBeenCalledWith('/opt/custom/uvx', [
+    expect(h.prewarm).toHaveBeenCalledWith(hostPath('/opt/custom/uvx'), [
       '--with', 'pymilvus', '--from', 'milvus-lite==3.2.2', 'milvus-lite', '--help',
     ])
   })
@@ -874,21 +889,21 @@ describe('ensureMemoryAccess', () => {
 describe('vault registry and vaults.json', () => {
   it('merges settings and card vaults, marking sources', () => {
     const h = harness({
-      config: { vaults: [{ path: '/settings-vault', mode: 'shared' }] },
-      seedDirs: ['/settings-vault', '/card-vault'],
+      config: { vaults: [{ path: hostPath('/settings-vault'), mode: 'shared' }] },
+      seedDirs: [hostPath('/settings-vault'), hostPath('/card-vault')],
       seedFiles: {
-        [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [{ path: '/card-vault', mode: 'read-only' }] }),
+        [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [{ path: hostPath('/card-vault'), mode: 'read-only' }] }),
       },
     })
     expect(h.service.listVaults()).toEqual([
       {
-        path: '/settings-vault',
+        path: hostPath('/settings-vault'),
         mode: 'shared',
         globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
         source: 'settings',
       },
       {
-        path: '/card-vault',
+        path: hostPath('/card-vault'),
         mode: 'read-only',
         globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
         source: 'card',
@@ -898,19 +913,19 @@ describe('vault registry and vaults.json', () => {
 
   it('addVault creates a shared layout and persists card additions atomically', () => {
     const h = harness()
-    const added = h.service.addVault({ path: '/data/notes', mode: 'shared' })
+    const added = h.service.addVault({ path: hostPath('/data/notes'), mode: 'shared' })
     expect(added).toEqual({
-      path: '/data/notes',
+      path: hostPath('/data/notes'),
       mode: 'shared',
       globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
       source: 'card',
     })
-    expect(h.fs.dirs.has('/data/notes')).toBe(true)
-    expect(h.fs.dirs.has(metadataDir('/data/notes'))).toBe(true)
+    expect(h.fs.dirs.has(hostPath('/data/notes'))).toBe(true)
+    expect(h.fs.dirs.has(metadataDir(hostPath('/data/notes')))).toBe(true)
     const persisted = JSON.parse(h.fs.content(VAULTS_JSON) ?? 'null')
     expect(persisted).toEqual({
       version: 1,
-      vaults: [{ path: '/data/notes', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }],
+      vaults: [{ path: hostPath('/data/notes'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }],
     })
     // Atomic: tmp write + rename, never a direct write of the final path.
     const fileMutations = h.fs.mutations.filter((m) => m.includes('vaults.json'))
@@ -920,26 +935,26 @@ describe('vault registry and vaults.json', () => {
 
   it('addVault requires existing paths for read-only and classifies duplicates', () => {
     const h = harness({
-      config: { vaults: [{ path: '/settings-vault', mode: 'shared' }] },
-      seedDirs: ['/settings-vault', '/ro', '/card'],
+      config: { vaults: [{ path: hostPath('/settings-vault'), mode: 'shared' }] },
+      seedDirs: [hostPath('/settings-vault'), hostPath('/ro'), hostPath('/card')],
     })
-    expect(() => h.service.addVault({ path: '/missing', mode: 'read-only' })).toThrow(/does not exist/)
-    expect(() => h.service.addVault({ path: '/settings-vault' }))
+    expect(() => h.service.addVault({ path: hostPath('/missing'), mode: 'read-only' })).toThrow(/does not exist/)
+    expect(() => h.service.addVault({ path: hostPath('/settings-vault') }))
       .toThrow(/already registered as the same mode by the obsidian-mem-service row config\.vaults/)
-    h.service.addVault({ path: '/card', mode: 'read-only' })
-    expect(() => h.service.addVault({ path: '/card', mode: 'shared' }))
+    h.service.addVault({ path: hostPath('/card'), mode: 'read-only' })
+    expect(() => h.service.addVault({ path: hostPath('/card'), mode: 'shared' }))
       .toThrow(/already registered as mode read-only by the Obsidian Mem settings card/)
-    expect(() => h.service.addVault({ path: '/card', mode: 'bogus' }))
+    expect(() => h.service.addVault({ path: hostPath('/card'), mode: 'bogus' }))
       .toThrow(/mode must be one of shared \| read-only/)
   })
 
   it('addVault resolves globalFile: omitted, blank, and whitespace take the default', () => {
     const h = harness()
-    expect(h.service.addVault({ path: '/a' }).globalFile).toBe(GLOBAL_MEMORY_FILE_DEFAULT)
-    expect(h.service.addVault({ path: '/b', globalFile: '' }).globalFile).toBe(GLOBAL_MEMORY_FILE_DEFAULT)
-    expect(h.service.addVault({ path: '/c', globalFile: '   ' }).globalFile).toBe(GLOBAL_MEMORY_FILE_DEFAULT)
+    expect(h.service.addVault({ path: hostPath('/a') }).globalFile).toBe(GLOBAL_MEMORY_FILE_DEFAULT)
+    expect(h.service.addVault({ path: hostPath('/b'), globalFile: '' }).globalFile).toBe(GLOBAL_MEMORY_FILE_DEFAULT)
+    expect(h.service.addVault({ path: hostPath('/c'), globalFile: '   ' }).globalFile).toBe(GLOBAL_MEMORY_FILE_DEFAULT)
     // An explicit value is trimmed and stored verbatim as the vault-root-relative path.
-    expect(h.service.addVault({ path: '/d', globalFile: ' memory/GLOBAL.md ' }).globalFile)
+    expect(h.service.addVault({ path: hostPath('/d'), globalFile: ' memory/GLOBAL.md ' }).globalFile)
       .toBe('memory/GLOBAL.md')
     const persisted = JSON.parse(h.fs.content(VAULTS_JSON) ?? 'null')
     expect(persisted.vaults.map((v: { globalFile: string }) => v.globalFile)).toEqual([
@@ -952,9 +967,9 @@ describe('vault registry and vaults.json', () => {
 
   it('addVault refuses absolute and parent-climbing globalFile before touching disk', () => {
     const h = harness()
-    expect(() => h.service.addVault({ path: '/x', globalFile: '/GLOBAL.md' }))
+    expect(() => h.service.addVault({ path: hostPath('/x'), globalFile: hostPath('/GLOBAL.md') }))
       .toThrow(/globalFile must be vault-root-relative, not absolute/)
-    expect(() => h.service.addVault({ path: '/y', globalFile: 'notes/../../GLOBAL.md' }))
+    expect(() => h.service.addVault({ path: hostPath('/y'), globalFile: 'notes/../../GLOBAL.md' }))
       .toThrow(/globalFile must not contain a "\.\." segment/)
     // The refusal lands before provisioning: nothing was created, nothing registered.
     expect(h.fs.mutations).toEqual([])
@@ -963,37 +978,37 @@ describe('vault registry and vaults.json', () => {
 
   it('vaults.json round-trips globalFile and defaults entries stored without the key', () => {
     const h = harness({
-      seedDirs: ['/card-a', '/card-b'],
+      seedDirs: [hostPath('/card-a'), hostPath('/card-b')],
       seedFiles: {
         [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [
-          { path: '/card-a', mode: 'read-only', globalFile: 'NOTES/GLOBAL.md' },
-          { path: '/card-b', mode: 'read-only' },
+          { path: hostPath('/card-a'), mode: 'read-only', globalFile: 'NOTES/GLOBAL.md' },
+          { path: hostPath('/card-b'), mode: 'read-only' },
         ] }),
       },
     })
     // A pre-TASK-004 entry (no key) loads as the layout default.
     expect(h.service.listVaults().map((v) => [v.path, v.globalFile])).toEqual([
-      ['/card-a', 'NOTES/GLOBAL.md'],
-      ['/card-b', GLOBAL_MEMORY_FILE_DEFAULT],
+      [hostPath('/card-a'), 'NOTES/GLOBAL.md'],
+      [hostPath('/card-b'), GLOBAL_MEMORY_FILE_DEFAULT],
     ])
     // Any rewrite persists the resolved value for every card entry.
-    h.service.addVault({ path: '/card-c' })
+    h.service.addVault({ path: hostPath('/card-c') })
     expect(JSON.parse(h.fs.content(VAULTS_JSON) ?? 'null')).toEqual({
       version: 1,
       vaults: [
-        { path: '/card-a', mode: 'read-only', globalFile: 'NOTES/GLOBAL.md' },
-        { path: '/card-b', mode: 'read-only', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
-        { path: '/card-c', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+        { path: hostPath('/card-a'), mode: 'read-only', globalFile: 'NOTES/GLOBAL.md' },
+        { path: hostPath('/card-b'), mode: 'read-only', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+        { path: hostPath('/card-c'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       ],
     })
   })
 
   it('vaults.json loading drops a non-string globalFile so the core default wins', () => {
     const h = harness({
-      seedDirs: ['/card-junk'],
+      seedDirs: [hostPath('/card-junk')],
       seedFiles: {
         [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [
-          { path: '/card-junk', mode: 'read-only', globalFile: 42 },
+          { path: hostPath('/card-junk'), mode: 'read-only', globalFile: 42 },
         ] }),
       },
     })
@@ -1003,14 +1018,14 @@ describe('vault registry and vaults.json', () => {
   it('settings-row vaults keep their configured globalFile through registry, status, and card payloads', () => {
     const h = harness({
       config: { vaults: [
-        { path: '/settings-vault', mode: 'shared', globalFile: 'CORE/GLOBAL.md' },
-        { path: '/plain-vault', mode: 'shared' },
+        { path: hostPath('/settings-vault'), mode: 'shared', globalFile: 'CORE/GLOBAL.md' },
+        { path: hostPath('/plain-vault'), mode: 'shared' },
       ] },
-      seedDirs: ['/settings-vault', '/plain-vault'],
+      seedDirs: [hostPath('/settings-vault'), hostPath('/plain-vault')],
     })
     expect(h.service.listVaults()).toEqual([
-      { path: '/settings-vault', mode: 'shared', globalFile: 'CORE/GLOBAL.md', source: 'settings' },
-      { path: '/plain-vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT, source: 'settings' },
+      { path: hostPath('/settings-vault'), mode: 'shared', globalFile: 'CORE/GLOBAL.md', source: 'settings' },
+      { path: hostPath('/plain-vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT, source: 'settings' },
     ])
     // status() echoes the same entries, so the card rows read globalFile for free.
     expect(h.service.status().vaults).toEqual(h.service.listVaults())
@@ -1018,22 +1033,22 @@ describe('vault registry and vaults.json', () => {
 
   it('removeVault protects settings and default vaults and drops card state', async () => {
     const h = harness({
-      config: { vaults: [{ path: '/settings-vault', mode: 'shared' }] },
-      seedDirs: ['/settings-vault', '/card'],
+      config: { vaults: [{ path: hostPath('/settings-vault'), mode: 'shared' }] },
+      seedDirs: [hostPath('/settings-vault'), hostPath('/card')],
     })
     await h.service.ensureMemoryAccess()
-    h.service.addVault({ path: '/card', mode: 'read-only' })
+    h.service.addVault({ path: hostPath('/card'), mode: 'read-only' })
     h.client.deletes.length = 0
 
-    await expect(h.service.removeVault('/settings-vault'))
+    await expect(h.service.removeVault(hostPath('/settings-vault')))
       .rejects.toThrow(/managed by the obsidian-mem-service row config\.vaults/)
 
-    await h.service.removeVault('/card')
-    expect(h.service.listVaults().map((v) => v.path)).not.toContain('/card')
+    await h.service.removeVault(hostPath('/card'))
+    expect(h.service.listVaults().map((v) => v.path)).not.toContain(hostPath('/card'))
     expect(JSON.parse(h.fs.content(VAULTS_JSON) ?? '{}').vaults).toEqual([])
     expect(h.client.deletes[0]).toMatchObject({
       collection_name: 'obsidian_mem',
-      filter: expect.stringContaining('/card'),
+      filter: expect.stringContaining(hostPath('/card')),
     })
   })
 
@@ -1074,10 +1089,10 @@ describe('vault registry and vaults.json', () => {
     const h = harness()
     await h.service.ensureMemoryAccess()
     expect(h.indexer.builtWithOptions).toHaveLength(1)
-    h.service.addVault({ path: '/late', mode: 'shared' })
+    h.service.addVault({ path: hostPath('/late'), mode: 'shared' })
     expect(h.indexer.stop).toHaveBeenCalledTimes(1)
     expect(h.indexer.builtWithOptions).toHaveLength(2)
-    expect(h.indexer.builtWithOptions[1]!.vaults.map((v) => v.path)).toContain('/late')
+    expect(h.indexer.builtWithOptions[1]!.vaults.map((v) => v.path)).toContain(hostPath('/late'))
     expect(h.indexer.start).toHaveBeenCalledTimes(2)
   })
 
@@ -1093,22 +1108,22 @@ describe('globalMemorySources', () => {
   it('answers each shared vault global file raw in registry order, never provisioning', () => {
     const h = harness({
       config: { vaults: [
-        { path: '/shared-a', mode: 'shared' },
-        { path: '/shared-b', mode: 'shared', globalFile: 'memory/GLOBAL.md' },
-        { path: '/ro', mode: 'read-only' },
+        { path: hostPath('/shared-a'), mode: 'shared' },
+        { path: hostPath('/shared-b'), mode: 'shared', globalFile: 'memory/GLOBAL.md' },
+        { path: hostPath('/ro'), mode: 'read-only' },
       ] },
-      seedDirs: ['/shared-a', '/shared-b', '/shared-b/memory', '/ro'],
+      seedDirs: [hostPath('/shared-a'), hostPath('/shared-b'), hostPath('/shared-b/memory'), hostPath('/ro')],
       seedFiles: {
-        '/shared-a/GLOBAL.md': '# A\nanchor facts\n',
-        '/shared-b/memory/GLOBAL.md': '# B\nnested global\n',
-        '/ro/GLOBAL.md': '# RO\nrecall-only vault content\n',
+        [hostPath('/shared-a/GLOBAL.md')]: '# A\nanchor facts\n',
+        [hostPath('/shared-b/memory/GLOBAL.md')]: '# B\nnested global\n',
+        [hostPath('/ro/GLOBAL.md')]: '# RO\nrecall-only vault content\n',
       },
     })
     // Registry order kept; the nested relative globalFile resolves under the
     // vault root; the read-only vault is excluded even with the file present.
     expect(h.service.globalMemorySources()).toEqual([
-      { vaultPath: '/shared-a', path: '/shared-a/GLOBAL.md', content: '# A\nanchor facts\n' },
-      { vaultPath: '/shared-b', path: '/shared-b/memory/GLOBAL.md', content: '# B\nnested global\n' },
+      { vaultPath: hostPath('/shared-a'), path: hostPath('/shared-a/GLOBAL.md'), content: '# A\nanchor facts\n' },
+      { vaultPath: hostPath('/shared-b'), path: hostPath('/shared-b/memory/GLOBAL.md'), content: '# B\nnested global\n' },
     ])
     // A pure read: no provisioning, no launcher, no disk mutation, and the
     // read registry stays untouched (no stats bump; proven by no writes).
@@ -1120,18 +1135,18 @@ describe('globalMemorySources', () => {
   it('skips a shared vault whose global file is missing and answers [] when none exist', () => {
     const h = harness({
       config: { vaults: [
-        { path: '/shared-a', mode: 'shared' },
-        { path: '/shared-b', mode: 'shared' },
+        { path: hostPath('/shared-a'), mode: 'shared' },
+        { path: hostPath('/shared-b'), mode: 'shared' },
       ] },
-      seedDirs: ['/shared-a', '/shared-b'],
-      seedFiles: { '/shared-b/GLOBAL.md': 'B global\n' },
+      seedDirs: [hostPath('/shared-a'), hostPath('/shared-b')],
+      seedFiles: { [hostPath('/shared-b/GLOBAL.md')]: 'B global\n' },
     })
     expect(h.service.globalMemorySources()).toEqual([
-      { vaultPath: '/shared-b', path: '/shared-b/GLOBAL.md', content: 'B global\n' },
+      { vaultPath: hostPath('/shared-b'), path: hostPath('/shared-b/GLOBAL.md'), content: 'B global\n' },
     ])
     const onlyMissing = harness({
-      config: { vaults: [{ path: '/shared-a', mode: 'shared' }] },
-      seedDirs: ['/shared-a'],
+      config: { vaults: [{ path: hostPath('/shared-a'), mode: 'shared' }] },
+      seedDirs: [hostPath('/shared-a')],
     })
     expect(onlyMissing.service.globalMemorySources()).toEqual([])
     expect(onlyMissing.ctx.warnings.join('\n')).toBe('')
@@ -1141,12 +1156,12 @@ describe('globalMemorySources', () => {
     // Row config and addVault reject `..` shapes; this belt guards the only
     // remaining entry point, a hand-edited card file.
     const h = harness({
-      seedDirs: ['/card-escape', '/elsewhere'],
+      seedDirs: [hostPath('/card-escape'), hostPath('/elsewhere')],
       seedFiles: {
         [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [
-          { path: '/card-escape', mode: 'shared', globalFile: '../elsewhere/GLOBAL.md' },
+          { path: hostPath('/card-escape'), mode: 'shared', globalFile: '../elsewhere/GLOBAL.md' },
         ] }),
-        '/elsewhere/GLOBAL.md': '# outside the vault\n',
+        [hostPath('/elsewhere/GLOBAL.md')]: '# outside the vault\n',
       },
     })
     expect(h.service.listVaults()).toHaveLength(1)
@@ -1186,10 +1201,10 @@ line three
   })
 
   it('skips the stats write on read-only vaults and flags it', async () => {
-    const target = join('/ro', 'note.md')
+    const target = join(hostPath('/ro'), 'note.md')
     const h = harness({
-      config: { vaults: [{ path: '/ro', mode: 'read-only' }] },
-      seedDirs: ['/ro'],
+      config: { vaults: [{ path: hostPath('/ro'), mode: 'read-only' }] },
+      seedDirs: [hostPath('/ro')],
       seedFiles: { [target]: seededNote },
     })
     await h.service.ensureMemoryAccess()
@@ -1212,7 +1227,7 @@ line three
   it('refuses paths outside registered vaults and missing files', async () => {
     const h = harness()
     await h.service.ensureMemoryAccess()
-    await expect(h.service.read('/etc/passwd')).rejects.toThrow(/not inside any registered vault/)
+    await expect(h.service.read(hostPath('/etc/passwd'))).rejects.toThrow(/not inside any registered vault/)
     await expect(h.service.read(join(DEFAULT_VAULT, 'gone.md')))
       .rejects.toThrow(/does not exist/)
   })
@@ -1265,16 +1280,16 @@ old body
 
   it('refuses read-only vaults, out-of-tree paths, reserved files, and invalid meta', async () => {
     const h = harness({
-      config: { vaults: [{ path: '/ro', mode: 'read-only' }, { path: '/shared', mode: 'shared' }] },
-      seedDirs: ['/ro', '/shared'],
+      config: { vaults: [{ path: hostPath('/ro'), mode: 'read-only' }, { path: hostPath('/shared'), mode: 'shared' }] },
+      seedDirs: [hostPath('/ro'), hostPath('/shared')],
     })
     await h.service.ensureMemoryAccess()
-    await expect(h.service.applyWrite('/ro/x.md', meta, 'b')).rejects.toThrow(/read-only vault/)
-    await expect(h.service.applyWrite('/shared/.obsidian-mem/x.md', meta, 'b'))
+    await expect(h.service.applyWrite(hostPath('/ro/x.md'), meta, 'b')).rejects.toThrow(/read-only vault/)
+    await expect(h.service.applyWrite(hostPath('/shared/.obsidian-mem/x.md'), meta, 'b'))
       .rejects.toThrow(/outside the indexed note tree/)
-    await expect(h.service.applyWrite('/shared/.INTENTS.md', meta, 'b'))
+    await expect(h.service.applyWrite(hostPath('/shared/.INTENTS.md'), meta, 'b'))
       .rejects.toThrow(/reserved non-indexed/)
-    await expect(h.service.applyWrite('/shared/x.md', { ...meta, index_description: '' }, 'b'))
+    await expect(h.service.applyWrite(hostPath('/shared/x.md'), { ...meta, index_description: '' }, 'b'))
       .rejects.toThrow(/index_description/)
   })
 
@@ -1331,20 +1346,20 @@ describe('writeIntentsFile seam', () => {
 
   it('refuses read-only vaults, nested copies, foreign names, and outside paths', async () => {
     const h = harness({
-      config: { vaults: [{ path: '/ro', mode: 'read-only' }, { path: '/shared', mode: 'shared' }] },
-      seedDirs: ['/ro', '/shared'],
+      config: { vaults: [{ path: hostPath('/ro'), mode: 'read-only' }, { path: hostPath('/shared'), mode: 'shared' }] },
+      seedDirs: [hostPath('/ro'), hostPath('/shared')],
     })
     await h.service.ensureMemoryAccess()
-    await expect(h.service.writeIntentsFile('/ro/.INTENTS.md', 'b')).rejects.toThrow(/read-only vault/)
-    await expect(h.service.writeIntentsFile('/shared/sub/.INTENTS.md', 'b'))
+    await expect(h.service.writeIntentsFile(hostPath('/ro/.INTENTS.md'), 'b')).rejects.toThrow(/read-only vault/)
+    await expect(h.service.writeIntentsFile(hostPath('/shared/sub/.INTENTS.md'), 'b'))
       .rejects.toThrow(/not the root \.INTENTS\.md of/)
-    await expect(h.service.writeIntentsFile('/shared/notes.md', 'b'))
+    await expect(h.service.writeIntentsFile(hostPath('/shared/notes.md'), 'b'))
       .rejects.toThrow(/not the root \.INTENTS\.md of/)
-    await expect(h.service.writeIntentsFile('/elsewhere/.INTENTS.md', 'b'))
+    await expect(h.service.writeIntentsFile(hostPath('/elsewhere/.INTENTS.md'), 'b'))
       .rejects.toThrow(/not inside any registered vault/)
-    expect(h.fs.has('/ro/.INTENTS.md')).toBe(false)
-    expect(h.fs.has('/shared/sub/.INTENTS.md')).toBe(false)
-    expect(h.fs.has('/shared/notes.md')).toBe(false)
+    expect(h.fs.has(hostPath('/ro/.INTENTS.md'))).toBe(false)
+    expect(h.fs.has(hostPath('/shared/sub/.INTENTS.md'))).toBe(false)
+    expect(h.fs.has(hostPath('/shared/notes.md'))).toBe(false)
   })
 })
 
@@ -1367,16 +1382,25 @@ describe('applyWrite warnings channel', () => {
   // seeding the just-written note between two writes is exactly what the
   // real walk would see once the note lands on disk.
   function mapAuditFs(files: Map<string, string>): AuditFs {
+    // Canonical '/' keys on every lookup: production walks in the host's
+    // join form while seeded keys may keep the '/' spelling, and either
+    // flavor must land on the same entry (TASK-010).
+    const canon = (path: string): string => path.replaceAll('\\', '/')
+    const entry = (path: string): string | undefined => files.get(path) ?? files.get(canon(path))
     return {
-      exists: (path) => files.has(path),
-      stat: (path) => files.has(path)
-        ? { sizeBytes: files.get(path)?.length ?? 0, mtimeMs: 0, directory: false, writable: true }
-        : null,
-      readFile: (path) => files.get(path) ?? null,
+      exists: (path) => entry(path) !== undefined,
+      stat: (path) => {
+        const found = entry(path)
+        return found === undefined
+          ? null
+          : { sizeBytes: found.length, mtimeMs: 0, directory: false, writable: true }
+      },
+      readFile: (path) => entry(path) ?? null,
       listDirectory(dir) {
-        const prefix = `${dir.replace(/[/\\]+$/, '')}/`
+        const prefix = `${canon(dir).replace(/\/+$/, '')}/`
         const entries = new Map<string, { name: string, directory: boolean }>()
-        for (const path of files.keys()) {
+        for (const raw of files.keys()) {
+          const path = canon(raw)
           if (!path.startsWith(prefix)) {
             continue
           }
@@ -1861,7 +1885,7 @@ describe('search', () => {
     const h = harness()
     await h.service.ensureMemoryAccess()
     const results = await h.service.searchExactSections({
-      filePath: '/work/src/App.tsx',
+      filePath: hostPath('/work/src/App.tsx'),
       ext: '.tsx',
       snippet: 'import { App } from "./App"',
       fileTokens: ['app', 'src'],
@@ -1893,23 +1917,23 @@ describe('status, placeholders, and not-implemented seams', () => {
   // before the first memory tool call; only provisioning stays lazy.
   it('status shows card and settings vaults before any provisioning', () => {
     const h = harness({
-      config: { vaults: [{ path: '/settings-vault', mode: 'shared' }] },
-      seedDirs: ['/settings-vault', '/card-vault'],
+      config: { vaults: [{ path: hostPath('/settings-vault'), mode: 'shared' }] },
+      seedDirs: [hostPath('/settings-vault'), hostPath('/card-vault')],
       seedFiles: {
-        [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [{ path: '/card-vault', mode: 'shared' }] }),
+        [VAULTS_JSON]: JSON.stringify({ version: 1, vaults: [{ path: hostPath('/card-vault'), mode: 'shared' }] }),
       },
     })
     const status = h.service.status()
     expect(status.state).toBe('inactive')
     expect(status.vaults).toEqual([
       {
-        path: '/settings-vault',
+        path: hostPath('/settings-vault'),
         mode: 'shared',
         globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
         source: 'settings',
       },
       {
-        path: '/card-vault',
+        path: hostPath('/card-vault'),
         mode: 'shared',
         globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
         source: 'card',
@@ -2354,10 +2378,10 @@ describe('dreamRunBusy seam (PLAN-dream-isolation TASK-006)', () => {
 // model/dim re-forms, dbPath persist-only, ordering guard + rollback).
 
 describe('card settings live apply (TASK-004)', () => {
-  const vaultStatePath = join(metadataDir('/vault'), 'obsidian-mem-state.json')
+  const vaultStatePath = join(metadataDir(hostPath('/vault')), 'obsidian-mem-state.json')
   const vaultSeeds = {
-    config: { vaults: [{ path: '/vault', mode: 'shared' }] } as ObsidianMemConfig,
-    seedDirs: ['/vault'],
+    config: { vaults: [{ path: hostPath('/vault'), mode: 'shared' }] } as ObsidianMemConfig,
+    seedDirs: [hostPath('/vault')],
     seedFiles: { [vaultStatePath]: '{"version":1,"modelId":"x","vectorDim":384,"files":{}}' },
   }
 
@@ -2478,8 +2502,8 @@ describe('card settings live apply (TASK-004)', () => {
     const h = harness(vaultSeeds)
     await h.service.ensureMemoryAccess()
     const callsBefore = h.client.calls.length
-    const view = await h.service.updateCardSettings({ set: { milvus: { dbPath: '/second/db' } } })
-    expect(view.settings.milvus.dbPath).toBe('/second/db')
+    const view = await h.service.updateCardSettings({ set: { milvus: { dbPath: hostPath('/second/db') } } })
+    expect(view.settings.milvus.dbPath).toBe(hostPath('/second/db'))
     expect(view.restartPending).toEqual(['milvus.dbPath'])
     // The running subsystems stay on the boot dbPath.
     expect(h.service.config.milvus.dbPath).toBe(DB_PATH)
@@ -3259,15 +3283,15 @@ describe('dream git facts boundary (TASK-014)', () => {
     // arbitrary repo, not necessarily a plugin-versioned vault. The
     // default harness runs git OFF, so a green facts answer here proves
     // the gate does not gate them.
-    const { calls, h } = factsHarness('/home/test/code/app')
+    const { calls, h } = factsHarness(hostPath('/home/test/code/app'))
 
     const result = await h.service.dream({ operation: 'git_branches', repo: '~/code/app' })
     if (result.operation !== 'git_branches') {
       throw new Error('expected the git_branches operation')
     }
-    expect(result.facts.repo).toBe(`${HOME}/code/app`)
+    expect(result.facts.repo).toBe(hostPath(`${HOME}/code/app`))
     expect(result.facts.error).toBeNull()
-    expect(calls.every((call) => call.root === `${HOME}/code/app`)).toBe(true)
+    expect(calls.every((call) => call.root === hostPath(`${HOME}/code/app`))).toBe(true)
   })
 
   it('a failing git answer surfaces as the settled error, never a throw', async () => {

@@ -21,6 +21,7 @@ import {
   withoutTrailingSeparator,
 } from '../src/vaults.ts'
 import type { VaultConfig, VaultFs } from '../src/vaults.ts'
+import { hostPath } from './host-path.ts'
 
 /**
  * In-memory VaultFs stub: directories, files, and an optional symlink table
@@ -70,61 +71,61 @@ class MemoryFs implements VaultFs {
   }
 }
 
-const HOME = '/home/tester'
-const DEFAULT_VAULT = `${HOME}/.dsh/obsidian-mem`
+const HOME = hostPath('/home/tester')
+const DEFAULT_VAULT = hostPath(`${HOME}/.dsh/obsidian-mem`)
 
 describe('resolveVaults', () => {
   it('keeps existing absolute vaults in input order', () => {
-    const fs = new MemoryFs(['/vaults/team', '/vaults/personal'])
+    const fs = new MemoryFs([hostPath('/vaults/team'), hostPath('/vaults/personal')])
     const result = resolveVaults([
-      { path: '/vaults/team', mode: VAULT_MODE_SHARED },
-      { path: '/vaults/personal', mode: VAULT_MODE_READ_ONLY },
+      { path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED },
+      { path: hostPath('/vaults/personal'), mode: VAULT_MODE_READ_ONLY },
     ], fs)
 
     expect(result.vaults).toEqual([
-      { path: '/vaults/team', mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
-      { path: '/vaults/personal', mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      { path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      { path: hostPath('/vaults/personal'), mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
     ])
     expect(result.hasSharedVault).toBe(true)
     expect(result.rejected).toEqual([])
   })
 
   it('has zero fs side effects: nothing is created or written', () => {
-    const fs = new MemoryFs(['/vaults/team'])
+    const fs = new MemoryFs([hostPath('/vaults/team')])
     resolveVaults([
-      { path: '/vaults/team', mode: VAULT_MODE_SHARED },
-      { path: '/vaults/missing', mode: VAULT_MODE_SHARED },
+      { path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED },
+      { path: hostPath('/vaults/missing'), mode: VAULT_MODE_SHARED },
     ], fs)
 
     expect(fs.mkdirCalls).toBe(0)
     expect(fs.writeCalls).toBe(0)
-    expect(fs.dirs).toEqual(new Set(['/vaults/team']))
+    expect(fs.dirs).toEqual(new Set([hostPath('/vaults/team')]))
     expect(fs.files.size).toBe(0)
   })
 
   it('reports hasSharedVault false for an empty or read-only registry', () => {
-    const fs = new MemoryFs(['/vaults/ro'])
+    const fs = new MemoryFs([hostPath('/vaults/ro')])
     expect(resolveVaults([], fs).hasSharedVault).toBe(false)
     expect(resolveVaults(
-      [{ path: '/vaults/ro', mode: VAULT_MODE_READ_ONLY }],
+      [{ path: hostPath('/vaults/ro'), mode: VAULT_MODE_READ_ONLY }],
       fs,
     ).hasSharedVault).toBe(false)
     expect(fs.mkdirCalls).toBe(0)
   })
 
   it('rejects relative paths, invalid modes, missing dirs, duplicates', () => {
-    const fs = new MemoryFs(['/vaults/team'])
-    fs.link('/links/team', '/vaults/team')
+    const fs = new MemoryFs([hostPath('/vaults/team')])
+    fs.link(hostPath('/links/team'), hostPath('/vaults/team'))
     const result = resolveVaults([
       { path: 'vaults/relative', mode: VAULT_MODE_SHARED },
-      { path: '/vaults/team-x', mode: 'ReadWrite' },
-      { path: '/vaults/missing', mode: VAULT_MODE_SHARED },
-      { path: '/links/team', mode: VAULT_MODE_SHARED },
-      { path: '/vaults/team', mode: VAULT_MODE_SHARED },
+      { path: hostPath('/vaults/team-x'), mode: 'ReadWrite' },
+      { path: hostPath('/vaults/missing'), mode: VAULT_MODE_SHARED },
+      { path: hostPath('/links/team'), mode: VAULT_MODE_SHARED },
+      { path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED },
     ], fs)
 
     expect(result.vaults).toEqual([
-      { path: '/vaults/team', mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      { path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
     ])
     expect(result.rejected.map((entry) => entry.kind)).toEqual([
       'path-not-absolute', 'mode-invalid', 'path-missing', 'duplicate',
@@ -132,15 +133,15 @@ describe('resolveVaults', () => {
   })
 
   it('de-dupes by realpath, keeping the first occurrence', () => {
-    const fs = new MemoryFs(['/vaults/team'])
-    fs.link('/links/team', '/vaults/team')
+    const fs = new MemoryFs([hostPath('/vaults/team')])
+    fs.link(hostPath('/links/team'), hostPath('/vaults/team'))
     const result = resolveVaults([
-      { path: '/links/team', mode: VAULT_MODE_SHARED },
-      { path: '/vaults/team', mode: VAULT_MODE_READ_ONLY },
+      { path: hostPath('/links/team'), mode: VAULT_MODE_SHARED },
+      { path: hostPath('/vaults/team'), mode: VAULT_MODE_READ_ONLY },
     ], fs)
 
     expect(result.vaults).toEqual([
-      { path: '/vaults/team', mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      { path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
     ])
     expect(result.rejected).toHaveLength(1)
     expect(result.rejected[0]?.kind).toBe('duplicate')
@@ -148,10 +149,10 @@ describe('resolveVaults', () => {
 
   it('accepts exactly the two declared VAULT_MODES values', () => {
     expect(VAULT_MODES).toEqual([VAULT_MODE_SHARED, VAULT_MODE_READ_ONLY])
-    const fs = new MemoryFs(['/vaults/a', '/vaults/b'])
+    const fs = new MemoryFs([hostPath('/vaults/a'), hostPath('/vaults/b')])
     const result = resolveVaults([
-      { path: '/vaults/a', mode: VAULT_MODES[0] },
-      { path: '/vaults/b', mode: VAULT_MODES[1] },
+      { path: hostPath('/vaults/a'), mode: VAULT_MODES[0] },
+      { path: hostPath('/vaults/b'), mode: VAULT_MODES[1] },
     ], fs)
 
     expect(result.rejected).toEqual([])
@@ -159,11 +160,11 @@ describe('resolveVaults', () => {
   })
 
   it('defaults blank or omitted globalFile and keeps an explicit one', () => {
-    const fs = new MemoryFs(['/vaults/a', '/vaults/b', '/vaults/c'])
+    const fs = new MemoryFs([hostPath('/vaults/a'), hostPath('/vaults/b'), hostPath('/vaults/c')])
     const result = resolveVaults([
-      { path: '/vaults/a', mode: VAULT_MODE_SHARED },
-      { path: '/vaults/b', mode: VAULT_MODE_SHARED, globalFile: '  ' },
-      { path: '/vaults/c', mode: VAULT_MODE_SHARED, globalFile: ' notes/GLOBALS.md ' },
+      { path: hostPath('/vaults/a'), mode: VAULT_MODE_SHARED },
+      { path: hostPath('/vaults/b'), mode: VAULT_MODE_SHARED, globalFile: '  ' },
+      { path: hostPath('/vaults/c'), mode: VAULT_MODE_SHARED, globalFile: ' notes/GLOBALS.md ' },
     ], fs)
 
     expect(result.vaults.map((vault) => vault.globalFile)).toEqual([
@@ -176,33 +177,33 @@ describe('resolveVaults', () => {
 
 describe('vault dir accessors', () => {
   it('join the plugin-internal layout subdirs onto a vault root', () => {
-    expect(pluginDir('/vaults/team')).toBe('/vaults/team/.obsidian-mem')
-    expect(metadataDir('/vaults/team')).toBe('/vaults/team/.obsidian-mem/metadata')
+    expect(pluginDir(hostPath('/vaults/team'))).toBe(hostPath('/vaults/team/.obsidian-mem'))
+    expect(metadataDir(hostPath('/vaults/team'))).toBe(hostPath('/vaults/team/.obsidian-mem/metadata'))
   })
 
   it('isPluginInternalPath covers the plugin dir subtree and nothing else', () => {
-    expect(isPluginInternalPath('/vaults/team', '/vaults/team/.obsidian-mem/metadata/DREAMS.md'))
+    expect(isPluginInternalPath(hostPath('/vaults/team'), hostPath('/vaults/team/.obsidian-mem/metadata/DREAMS.md')))
       .toBe(true)
-    expect(isPluginInternalPath('/vaults/team', '/vaults/team/.obsidian-mem')).toBe(true)
-    expect(isPluginInternalPath('/vaults/team', '/vaults/team/topic.md')).toBe(false)
+    expect(isPluginInternalPath(hostPath('/vaults/team'), hostPath('/vaults/team/.obsidian-mem'))).toBe(true)
+    expect(isPluginInternalPath(hostPath('/vaults/team'), hostPath('/vaults/team/topic.md'))).toBe(false)
     // A sibling whose name merely starts with the plugin dir name stays out.
-    expect(isPluginInternalPath('/vaults/team', '/vaults/team/.obsidian-memx/x.md')).toBe(false)
+    expect(isPluginInternalPath(hostPath('/vaults/team'), hostPath('/vaults/team/.obsidian-memx/x.md'))).toBe(false)
   })
 })
 
 describe('globalFilePath', () => {
   it('joins the vault globalFile onto the vault root, flat or nested', () => {
-    expect(globalFilePath({ path: '/vaults/team', globalFile: GLOBAL_MEMORY_FILE_DEFAULT }))
-      .toBe('/vaults/team/GLOBAL.md')
-    expect(globalFilePath({ path: '/vaults/team', globalFile: 'notes/MAIN.md' }))
-      .toBe('/vaults/team/notes/MAIN.md')
+    expect(globalFilePath({ path: hostPath('/vaults/team'), globalFile: GLOBAL_MEMORY_FILE_DEFAULT }))
+      .toBe(hostPath('/vaults/team/GLOBAL.md'))
+    expect(globalFilePath({ path: hostPath('/vaults/team'), globalFile: 'notes/MAIN.md' }))
+      .toBe(hostPath('/vaults/team/notes/MAIN.md'))
   })
 
   it('answers null when the joined path escapes the vault root', () => {
     // Hand-edited registries reach this belt after config validation.
-    expect(globalFilePath({ path: '/vaults/team', globalFile: '../elsewhere/GLOBAL.md' })).toBeNull()
-    expect(globalFilePath({ path: '/vaults/team', globalFile: '.' })).toBeNull()
-    expect(globalFilePath({ path: '/vaults/team', globalFile: 'notes/../../GLOBAL.md' })).toBeNull()
+    expect(globalFilePath({ path: hostPath('/vaults/team'), globalFile: '../elsewhere/GLOBAL.md' })).toBeNull()
+    expect(globalFilePath({ path: hostPath('/vaults/team'), globalFile: '.' })).toBeNull()
+    expect(globalFilePath({ path: hostPath('/vaults/team'), globalFile: 'notes/../../GLOBAL.md' })).toBeNull()
   })
 })
 
@@ -219,7 +220,7 @@ describe('provisionDefaultVault', () => {
     // The vault root IS the note root: only root + sidecar dirs get created.
     expect(fs.dirs).toEqual(new Set([
       DEFAULT_VAULT,
-      `${DEFAULT_VAULT}/.obsidian-mem/metadata`,
+      hostPath(`${DEFAULT_VAULT}/.obsidian-mem/metadata`),
     ]))
     expect(fs.writeCalls).toBe(0)
   })
@@ -250,15 +251,15 @@ describe('provisionDefaultVault', () => {
 
 describe('firstSharedVault', () => {
   const shared: VaultConfig = {
-    path: '/vaults/a', mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+    path: hostPath('/vaults/a'), mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
   }
   const readOnly: VaultConfig = {
-    path: '/vaults/b', mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+    path: hostPath('/vaults/b'), mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
   }
 
   it('takes the first shared vault in list order', () => {
     expect(firstSharedVault([readOnly, shared, {
-      path: '/vaults/c', mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+      path: hostPath('/vaults/c'), mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
     }])).toEqual(shared)
   })
 
@@ -270,64 +271,64 @@ describe('firstSharedVault', () => {
 
 describe('classifyPath', () => {
   const shared: VaultConfig = {
-    path: '/vaults/team', mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+    path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
   }
   const readOnly: VaultConfig = {
-    path: '/vaults/docs', mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+    path: hostPath('/vaults/docs'), mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
   }
   const vaults = [shared, readOnly]
 
   it('maps a root note path to its vault, mode, and note membership', () => {
-    expect(classifyPath(vaults, '/vaults/team/topic.md')).toEqual({
+    expect(classifyPath(vaults, hostPath('/vaults/team/topic.md'))).toEqual({
       vault: shared,
       mode: VAULT_MODE_SHARED,
       insideNotes: true,
     })
     // Nested dirs inside the vault root are indexed notes dirs too.
-    expect(classifyPath(vaults, '/vaults/team/sub/topic.md')?.insideNotes).toBe(true)
-    expect(classifyPath(vaults, '/vaults/docs/ref.md')?.mode)
+    expect(classifyPath(vaults, hostPath('/vaults/team/sub/topic.md'))?.insideNotes).toBe(true)
+    expect(classifyPath(vaults, hostPath('/vaults/docs/ref.md'))?.mode)
       .toBe(VAULT_MODE_READ_ONLY)
   })
 
   it('refuses plugin-internal and dot-dir paths', () => {
-    expect(classifyPath(vaults, '/vaults/team/.obsidian-mem/metadata/DREAMS.md')?.insideNotes)
+    expect(classifyPath(vaults, hostPath('/vaults/team/.obsidian-mem/metadata/DREAMS.md'))?.insideNotes)
       .toBe(false)
-    expect(classifyPath(vaults, '/vaults/team/.obsidian/workspace.json')?.insideNotes)
+    expect(classifyPath(vaults, hostPath('/vaults/team/.obsidian/workspace.json'))?.insideNotes)
       .toBe(false)
-    expect(classifyPath(vaults, '/vaults/team/.hidden.md')?.insideNotes).toBe(false)
+    expect(classifyPath(vaults, hostPath('/vaults/team/.hidden.md'))?.insideNotes).toBe(false)
   })
 
   it('refuses the reserved root files and the vault root itself', () => {
-    expect(classifyPath(vaults, `/vaults/team/${INTENTS_FILE}`)).toEqual({
+    expect(classifyPath(vaults, hostPath(`/vaults/team/${INTENTS_FILE}`))).toEqual({
       vault: shared,
       mode: VAULT_MODE_SHARED,
       insideNotes: false,
     })
-    expect(classifyPath(vaults, '/vaults/team/DREAMS.md')?.insideNotes).toBe(false)
-    expect(classifyPath(vaults, '/vaults/team/topic_history.md')?.insideNotes).toBe(false)
-    expect(classifyPath(vaults, '/vaults/team')?.insideNotes).toBe(false)
+    expect(classifyPath(vaults, hostPath('/vaults/team/DREAMS.md'))?.insideNotes).toBe(false)
+    expect(classifyPath(vaults, hostPath('/vaults/team/topic_history.md'))?.insideNotes).toBe(false)
+    expect(classifyPath(vaults, hostPath('/vaults/team'))?.insideNotes).toBe(false)
   })
 
   it('returns null outside every vault and for relative paths', () => {
-    expect(classifyPath(vaults, '/elsewhere/notes.md')).toBeNull()
+    expect(classifyPath(vaults, hostPath('/elsewhere/notes.md'))).toBeNull()
     expect(classifyPath(vaults, 'notes.md')).toBeNull()
     // A prefix of a vault name is not inside it.
-    expect(classifyPath(vaults, '/vaults/teamwork/x.md')).toBeNull()
+    expect(classifyPath(vaults, hostPath('/vaults/teamwork/x.md'))).toBeNull()
   })
 
   it('lets a nested vault claim its own files', () => {
     const outer: VaultConfig = {
-      path: '/vaults', mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+      path: hostPath('/vaults'), mode: VAULT_MODE_READ_ONLY, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
     }
     const inner: VaultConfig = {
-      path: '/vaults/team', mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
+      path: hostPath('/vaults/team'), mode: VAULT_MODE_SHARED, globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
     }
-    const nested = classifyPath([outer, inner], '/vaults/team/topic.md')
+    const nested = classifyPath([outer, inner], hostPath('/vaults/team/topic.md'))
 
     expect(nested?.vault).toEqual(inner)
     expect(nested?.mode).toBe(VAULT_MODE_SHARED)
     // The outer vault still answers for its own files.
-    expect(classifyPath([outer, inner], '/vaults/other.md')?.vault).toEqual(outer)
+    expect(classifyPath([outer, inner], hostPath('/vaults/other.md'))?.vault).toEqual(outer)
   })
 })
 
@@ -335,27 +336,27 @@ describe('isRootIntentsFile', () => {
   // The rule memory_write's guard 2 exception and the service's
   // writeIntentsFile seam share (TASK-011, unified in TASK-012).
   it('accepts the intents name directly at the vault root', () => {
-    expect(isRootIntentsFile('/vaults/team', `/vaults/team/${INTENTS_FILE}`)).toBe(true)
+    expect(isRootIntentsFile(hostPath('/vaults/team'), hostPath(`/vaults/team/${INTENTS_FILE}`))).toBe(true)
     // Trailing-separator spellings of the file and of a stored root match.
-    expect(isRootIntentsFile('/vaults/team', `/vaults/team/${INTENTS_FILE}/`)).toBe(true)
-    expect(isRootIntentsFile('/vaults/team/', `/vaults/team/${INTENTS_FILE}`)).toBe(true)
+    expect(isRootIntentsFile(hostPath('/vaults/team'), hostPath(`/vaults/team/${INTENTS_FILE}/`))).toBe(true)
+    expect(isRootIntentsFile(hostPath('/vaults/team/'), hostPath(`/vaults/team/${INTENTS_FILE}`))).toBe(true)
   })
 
   it('refuses nested copies, foreign names, sibling prefixes, and dot hops', () => {
-    expect(isRootIntentsFile('/vaults/team', `/vaults/team/notes/${INTENTS_FILE}`)).toBe(false)
-    expect(isRootIntentsFile('/vaults/team', '/vaults/team/topic.md')).toBe(false)
-    expect(isRootIntentsFile('/vaults/team', `/vaults/teamwork/${INTENTS_FILE}`)).toBe(false)
-    expect(isRootIntentsFile('/vaults/team', `/vaults/team/sub/../${INTENTS_FILE}`)).toBe(false)
-    expect(isRootIntentsFile('/vaults/team', '/vaults/team')).toBe(false)
+    expect(isRootIntentsFile(hostPath('/vaults/team'), hostPath(`/vaults/team/notes/${INTENTS_FILE}`))).toBe(false)
+    expect(isRootIntentsFile(hostPath('/vaults/team'), hostPath('/vaults/team/topic.md'))).toBe(false)
+    expect(isRootIntentsFile(hostPath('/vaults/team'), hostPath(`/vaults/teamwork/${INTENTS_FILE}`))).toBe(false)
+    expect(isRootIntentsFile(hostPath('/vaults/team'), hostPath(`/vaults/team/sub/../${INTENTS_FILE}`))).toBe(false)
+    expect(isRootIntentsFile(hostPath('/vaults/team'), hostPath('/vaults/team'))).toBe(false)
   })
 
   it('withoutTrailingSeparator drops one trailing separator and keeps a separator-only path', () => {
-    expect(withoutTrailingSeparator('/vaults/team/')).toBe('/vaults/team')
+    expect(withoutTrailingSeparator(hostPath('/vaults/team/'))).toBe(hostPath('/vaults/team'))
     // The greedy capture hands back only the last separator: repeated
     // separator spellings keep a separator-headed remainder (unchanged
     // from the tools-local helper this rule moved from).
-    expect(withoutTrailingSeparator('/vaults/team//')).toBe('/vaults/team/')
-    expect(withoutTrailingSeparator('/vaults/team')).toBe('/vaults/team')
+    expect(withoutTrailingSeparator(hostPath('/vaults/team//'))).toBe(hostPath('/vaults/team/'))
+    expect(withoutTrailingSeparator(hostPath('/vaults/team'))).toBe(hostPath('/vaults/team'))
     expect(withoutTrailingSeparator('/')).toBe('/')
   })
 })
@@ -364,9 +365,9 @@ describe('seedIntentsFile', () => {
   it('creates the file with one section per intent marker', () => {
     const fs = new MemoryFs()
     const result = seedIntentsFile(fs, DEFAULT_VAULT)
-    const contents = fs.readFile(`${DEFAULT_VAULT}/${INTENTS_FILE}`)
+    const contents = fs.readFile(hostPath(`${DEFAULT_VAULT}/${INTENTS_FILE}`))
 
-    expect(result).toEqual({ path: `${DEFAULT_VAULT}/${INTENTS_FILE}`, created: true })
+    expect(result).toEqual({ path: hostPath(`${DEFAULT_VAULT}/${INTENTS_FILE}`), created: true })
     expect(contents).not.toBeNull()
     for (const marker of INTENT_MARKERS) {
       expect(contents).toContain(`## ${marker}\n`)
@@ -377,7 +378,7 @@ describe('seedIntentsFile', () => {
   it('renders a non-empty hint paragraph under every intent marker', () => {
     const fs = new MemoryFs()
     seedIntentsFile(fs, DEFAULT_VAULT)
-    const contents = fs.readFile(`${DEFAULT_VAULT}/${INTENTS_FILE}`) ?? ''
+    const contents = fs.readFile(hostPath(`${DEFAULT_VAULT}/${INTENTS_FILE}`)) ?? ''
 
     for (const marker of INTENT_MARKERS) {
       // Section body: what stands between this marker's line and the
@@ -390,20 +391,20 @@ describe('seedIntentsFile', () => {
   it('is idempotent: an existing file is never rewritten', () => {
     const fs = new MemoryFs()
     seedIntentsFile(fs, DEFAULT_VAULT)
-    const first = fs.readFile(`${DEFAULT_VAULT}/${INTENTS_FILE}`)
+    const first = fs.readFile(hostPath(`${DEFAULT_VAULT}/${INTENTS_FILE}`))
     const second = seedIntentsFile(fs, DEFAULT_VAULT)
 
     expect(second.created).toBe(false)
     expect(fs.writeCalls).toBe(1)
-    expect(fs.readFile(`${DEFAULT_VAULT}/${INTENTS_FILE}`)).toBe(first)
+    expect(fs.readFile(hostPath(`${DEFAULT_VAULT}/${INTENTS_FILE}`))).toBe(first)
   })
 
   it('leaves hand-edited intent files untouched', () => {
     const fs = new MemoryFs()
-    fs.writeFile(`${DEFAULT_VAULT}/${INTENTS_FILE}`, '# my own intents\n')
+    fs.writeFile(hostPath(`${DEFAULT_VAULT}/${INTENTS_FILE}`), '# my own intents\n')
     seedIntentsFile(fs, DEFAULT_VAULT)
 
-    expect(fs.readFile(`${DEFAULT_VAULT}/${INTENTS_FILE}`)).toBe('# my own intents\n')
+    expect(fs.readFile(hostPath(`${DEFAULT_VAULT}/${INTENTS_FILE}`))).toBe('# my own intents\n')
     expect(fs.writeCalls).toBe(1)
   })
 })

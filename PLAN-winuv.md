@@ -91,9 +91,13 @@ rules stay in [AGENTS.md](AGENTS.md).
 - TASK-001 (a): a bare `pnpm typecheck` dirties tracked `lib` `.d.ts.map` files
   repo-wide; only `pnpm build` re-normalizes them. Scheduled into TASK-011 as an
   AGENTS.md Dev Environment Tips line, so no separate task exists.
-- TASK-001 (b): the launcher still carries `UV_INSTALL_SCRIPT`, the `curl | sh`
-  recipe, and the POSIX `findUvx`. That is TASK-003 and TASK-004 scope; the plan
-  grep gates are written to pass only after those two land.
+- TASK-001 (b): the launcher carried POSIX-only uv facts. The `findUvx` probe
+  and the curl-only error copy went with TASK-003. `UV_INSTALL_SCRIPT` and
+  `installUv`'s `sh -c 'curl | sh'` spawn remain until TASK-004, which is the
+  task that owns the `spawner('sh')` grep gate.
+- TASK-003: resolution now has one path (`resolveUvx` through the launcher's
+  private seam), so TASK-008's gate that no second candidate list exists in
+  `packages/service/src` is already satisfiable.
 
 # Task dependencies
 
@@ -122,5 +126,3 @@ rules stay in [AGENTS.md](AGENTS.md).
    (install, lint, typecheck, build, test); coverage and pack stay on Linux.
 5. Q5 Windows route: **native Windows `spawn` mode** is the supported route;
    WSL is an alternative, not a requirement.
-
-# Task dependencies

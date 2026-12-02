@@ -138,15 +138,15 @@ export class ObsidianMemService extends Service {
     // overwritten at boot); the live-apply escalation never mutates it.
     rowConfig;
     fs;
-    homedir;
+    // The one host fact set (platform, env, home) composed once from the
+    // hooks seams below (TASK-009): every path default, the uvx pre-warm
+    // resolution, and the launcher's resolution, install, and kill path run
+    // on this record. Nothing else reads process.platform/process.env.
+    hostFacts;
     launcherFactory;
     clientFactory;
     indexerFactory;
     prewarm;
-    // The OS family and env behind the uvx pre-warm resolution (TASK-008):
-    // the one shared resolver (milvus/uv.ts) runs over these plus homedir().
-    platform;
-    env;
     auditFs;
     // The git process boundary behind the dream git facts reads (TASK-014):
     // the hooks.gitRunner seam when injected, else the real binary. The
@@ -187,7 +187,13 @@ export class ObsidianMemService extends Service {
      */
     constructor(ctx, config = {}, hooks = {}) {
         super(ctx, OBSIDIAN_MEM_SEAM);
-        this.homedir = hooks.homedir ?? osHomedir;
+        // The one host fact set, composed once from the hooks (TASK-009): the
+        // Node platform string is classified here and never re-read.
+        this.hostFacts = {
+            platform: hostPlatform(hooks.platform ?? process.platform),
+            env: hooks.env ?? process.env,
+            home: (hooks.homedir ?? osHomedir)(),
+        };
         this.fs = hooks.fs ?? nodeServiceFs;
         this.log = ctx.logger('obsidian-mem');
         // One validation pass here (cordis validated the raw row config before
@@ -203,8 +209,8 @@ export class ObsidianMemService extends Service {
         // Card overrides merge over the row BEFORE path resolution, so `~` and
         // the '' sentinel defaults in an override resolve exactly like row
         // values (the README promise for card-edited paths).
-        this.rowConfig = resolveServiceConfig(resolved, this.homedir());
-        this.config = resolveServiceConfig(this.applySettingsOverrides(resolved), this.homedir());
+        this.rowConfig = resolveServiceConfig(resolved, this.hostFacts.home);
+        this.config = resolveServiceConfig(this.applySettingsOverrides(resolved), this.hostFacts.home);
         // Warn-don't-die: unknown keys never reach this.config (defaults only)
         // and never stop the plugin; the author just hears what was ignored.
         if (unknownKeys !== undefined && unknownKeys.length > 0) {
@@ -216,8 +222,6 @@ export class ObsidianMemService extends Service {
             ?? ((address) => readyMilvusClient(address));
         this.indexerFactory = hooks.indexerFactory ?? null;
         this.prewarm = hooks.prewarm ?? defaultUvxPrewarm;
-        this.platform = hostPlatform(hooks.platform ?? process.platform);
-        this.env = hooks.env ?? process.env;
         this.auditFs = hooks.auditFs ?? nodeAuditFs;
         this.gitRunner = hooks.gitRunner ?? createGitRunner;
         this.vaultGit = new VaultGitManager({
@@ -372,7 +376,7 @@ export class ObsidianMemService extends Service {
         if (globalFileIssue !== null) {
             throw new Error(`obsidian-mem addVault: globalFile ${globalFileIssue}, got "${request.globalFile ?? ''}"`);
         }
-        const rawPath = expandHomePath(request.path, this.homedir());
+        const rawPath = expandHomePath(request.path, this.hostFacts.home);
         const registry = this.loadRegistry();
         // The duplicate decision runs before any disk touch (PLAN-restart-vaults
         // TASK-005, TASK-003 carry-over): a refused add must not mkdirp the tree
@@ -433,7 +437,7 @@ export class ObsidianMemService extends Service {
      * vaults refuse with the actionable place to remove them.
      */
     async removeVault(path) {
-        const target = this.canonicalize(expandHomePath(path, this.homedir()));
+        const target = this.canonicalize(expandHomePath(path, this.hostFacts.home));
         const registry = this.loadRegistry();
         const index = registry.vaults.findIndex((entry) => this.canonicalize(entry.path) === target);
         if (index === -1) {
@@ -477,7 +481,7 @@ export class ObsidianMemService extends Service {
      */
     async read(absPath, options = {}) {
         await this.ensureMemoryAccess();
-        const target = expandHomePath(absPath, this.homedir());
+        const target = expandHomePath(absPath, this.hostFacts.home);
         const classified = classifyPath(this.listVaults(), target);
         if (classified === null) {
             throw new Error(`obsidian-mem read: ${target} is not inside any registered vault`);
@@ -619,7 +623,7 @@ export class ObsidianMemService extends Service {
      */
     async resolveSharedWriteTarget(path, label) {
         await this.ensureWriteAccess();
-        const target = expandHomePath(path, this.homedir());
+        const target = expandHomePath(path, this.hostFacts.home);
         const classified = classifyPath(this.listVaults(), target);
         if (classified === null) {
             throw new Error(`obsidian-mem ${label}: ${target} is not inside any registered vault`);
@@ -821,7 +825,7 @@ export class ObsidianMemService extends Service {
      * never the shipped defaults the placeholders describe.
      */
     cardSettingsDefaults() {
-        return cardDefaultsSlice(this.homedir());
+        return cardDefaultsSlice(this.hostFacts.home);
     }
     /**
      * UpdateCardSettings applies a whitelisted settings patch. `set` paths
@@ -930,7 +934,7 @@ export class ObsidianMemService extends Service {
             status: this.status(),
             config: this.config,
             globalIndex: this.globalMemoryIndex(),
-            homedir: this.homedir(),
+            homedir: this.hostFacts.home,
             fs: this.auditFs,
             collection,
             gitHistory: async () => await this.gitAuditFacts(vaults),
@@ -1146,7 +1150,7 @@ export class ObsidianMemService extends Service {
         const homeAnchored = raw === '~' || raw.startsWith('~/') || raw.startsWith('~\\');
         if (raw === '' || (!isAbsolute(raw) && !homeAnchored))
             return null;
-        return expandHomePath(raw, this.homedir());
+        return expandHomePath(raw, this.hostFacts.home);
     }
     /**
      * DreamRunBusy answers the orchestrator's live single-flight guard for
@@ -1247,7 +1251,7 @@ export class ObsidianMemService extends Service {
      * when the plugin never touched it.
      */
     readRecord(absPath) {
-        return this.readRegistry.get(expandHomePath(absPath, this.homedir()));
+        return this.readRegistry.get(expandHomePath(absPath, this.hostFacts.home));
     }
     /**
      * Stop tears effects down once: pending write and read follow-ups get up
@@ -1272,7 +1276,7 @@ export class ObsidianMemService extends Service {
         // this.defaultVault name a provisioning that happened in this process.
         let notice;
         if (firstSharedVault(registry.vaults) === null) {
-            const fresh = provisionDefaultVault(this.vaultFs(), this.homedir());
+            const fresh = provisionDefaultVault(this.vaultFs(), this.hostFacts.home);
             // realpath so the registry stays canonical like resolveVaults output.
             fresh.path = this.canonicalize(fresh.path);
             seedIntentsFile(this.vaultFs(), fresh.path);
@@ -1313,13 +1317,9 @@ export class ObsidianMemService extends Service {
         // skip (the launcher's ensureUvx still auto-installs on first start, so
         // skipping costs only first-run latency).
         if (this.config.milvus.mode === 'spawn') {
-            const uvx = resolveUvx({
-                platform: this.platform,
-                env: this.env,
-                home: this.homedir(),
-            });
+            const uvx = resolveUvx(this.hostFacts);
             if (uvx === null) {
-                this.log.debug(`uvx pre-warm skipped: no uvx found on this ${this.platform} host`);
+                this.log.debug(`uvx pre-warm skipped: no uvx found on this ${this.hostFacts.platform} host`);
             }
             else {
                 try {
@@ -1357,7 +1357,9 @@ export class ObsidianMemService extends Service {
                 ...(this.config.milvus.address === '' ? {} : { address: this.config.milvus.address }),
                 dataDir: this.config.milvus.dbPath,
             },
-            homedir: this.homedir,
+            // One host fact set drives the launcher's resolution, install, and
+            // kill path too (TASK-009): it never reads process facts on its own.
+            hostFacts: this.hostFacts,
             readinessTimeoutMs: this.config.milvus.readinessTimeoutMs,
             log: (message) => { this.log.warn(message); },
         });
@@ -1452,7 +1454,7 @@ export class ObsidianMemService extends Service {
     // evidence; loadRegistry uses it to keep the plugin's default visible
     // across restarts, and a hand-made tree of the same shape qualifies.
     provisionedDefaultPath() {
-        const path = defaultVaultPath(this.homedir());
+        const path = defaultVaultPath(this.hostFacts.home);
         if (!this.fs.exists(path) || !this.fs.exists(metadataDir(path))) {
             return null;
         }
@@ -1618,7 +1620,7 @@ export class ObsidianMemService extends Service {
         const overrides = this.readSettingsOverrides();
         const merged = validateMergedCardSettings(this.rowConfig, overrides);
         const settings = merged.issues === undefined
-            ? cardEditableSlice(resolveServiceConfig(merged.value, this.homedir()))
+            ? cardEditableSlice(resolveServiceConfig(merged.value, this.hostFacts.home))
             : cardEditableSlice(this.config);
         return { settings, overrides: overrides };
     }
@@ -1787,7 +1789,7 @@ export class ObsidianMemService extends Service {
     // it would be chicken-and-egg on exactly that knob. vaults.json keeps its
     // dbPath-derived location. This is the file's one anchor derivation.
     settingsDirPath() {
-        return stateDir(this.homedir());
+        return stateDir(this.hostFacts.home);
     }
     settingsFilePath() {
         return join(this.settingsDirPath(), SETTINGS_FILE_NAME);
@@ -1825,7 +1827,7 @@ export class ObsidianMemService extends Service {
             // hand-built resolved config from handing transformers.js an empty
             // env.cacheDir (createEmbedder would pass it through verbatim).
             cacheDir: this.config.model.cacheDir === ''
-                ? modelCacheDir(this.homedir())
+                ? modelCacheDir(this.hostFacts.home)
                 : this.config.model.cacheDir,
         });
         return this.embedderStore;

@@ -285,6 +285,7 @@ import { indexStatePath, IndexerManager } from '../../src/indexer.ts'
 import { readyMilvusClient } from '../../src/milvus/client.ts'
 import type { IndexWriter, SearchMilvus } from '../../src/milvus/client.ts'
 import { MilvusLauncher, PORT_FILE_NAME } from '../../src/milvus/launcher.ts'
+import { defaultHostFacts } from '../../src/host-facts.ts'
 import type { MilvusLauncherLike } from '../../src/milvus/launcher.ts'
 import { assertOk } from '../../src/milvus/ok.ts'
 import { ensureCollection } from '../../src/milvus/schema.ts'
@@ -2749,7 +2750,7 @@ describeLive('live coined-token scratch repro: corpus, probes, instrumented disp
     const treatStartedAt = Date.now()
     const launcher = new MilvusLauncher({
       config: { dataDir: scratchTreatDb },
-      homedir: () => scratchTreatHome,
+      hostFacts: { ...defaultHostFacts(), home: scratchTreatHome },
       readinessTimeoutMs: READY_WAIT_MS,
       log: (message) => { console.warn(`[coined-token-harvest] ${message}`) },
     })
@@ -3874,7 +3875,7 @@ describeReplay('live coined-token replay venue: production copy, probes, battery
     const treatStartedAt = Date.now()
     const launcher = new MilvusLauncher({
       config: { dataDir: REPLAY_TREAT_DB_DIR },
-      homedir: () => REPLAY_TREAT_HOME_DIR,
+      hostFacts: { ...defaultHostFacts(), home: REPLAY_TREAT_HOME_DIR },
       readinessTimeoutMs: READY_WAIT_MS,
       log: (message) => { console.warn(`[coined-token-harvest] ${message}`) },
     })

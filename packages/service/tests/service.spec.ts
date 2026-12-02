@@ -754,6 +754,10 @@ describe('ensureMemoryAccess', () => {
     expect(h.order).toEqual(['launcherFactory', 'client:127.0.0.1:19530'])
     expect(h.launcher.factoryOptions[0]).toMatchObject({
       config: { mode: 'spawn', dataDir: DB_PATH },
+      // TASK-009: the service forwards its one HostFacts record, so the
+      // launcher resolves, installs, and kills on these same injected
+      // facts instead of reading the host's.
+      hostFacts: { platform: 'linux', env: { PATH: UVX_FIXTURE_BIN }, home: HOME },
       readinessTimeoutMs: 600_000,
     })
     expect(h.client.calls).toContain('createCollection')

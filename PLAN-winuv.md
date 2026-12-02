@@ -79,7 +79,7 @@ rules stay in [AGENTS.md](AGENTS.md).
 
  - [x] [TASK-007-windows-tree-kill](docs/PLAN-winuv-TASK-007-windows-tree-kill.md)
  - [x] [TASK-008-prewarm-shared-resolver](docs/PLAN-winuv-TASK-008-prewarm-shared-resolver.md)
- - [ ] [TASK-009-refactor-phase-2](docs/PLAN-winuv-TASK-009-refactor-phase-2.md)
+ - [x] [TASK-009-refactor-phase-2](docs/PLAN-winuv-TASK-009-refactor-phase-2.md)
 
 ## Phase 3, Verification and documentation
 
@@ -139,6 +139,24 @@ rules stay in [AGENTS.md](AGENTS.md).
   service fields there is the remaining seam gap. The service-spec uvx
   fixture (real temp bin, chmod 0o755, injected `platform: 'linux'`) is
   runner-independent; the launcher-spec PATH-probe case is not.
+- TASK-009: the named clump landed: `HostFacts` (`packages/service/src/host-facts.ts`)
+  is the one host fact set. The service composes it once from the hooks and
+  forwards the record to the launcher (`MilvusLauncherOptions.hostFacts`) and
+  the resolver (`ResolveUvxInput extends HostFacts`); the launcher takes the
+  already-classified `HostPlatform` and never classifies a Node string, so
+  the `'win32'`-vs-`'windows'` forwarding trap is gone. Launcher unit specs
+  now inject `hostFacts` partials; the platform defaults come from
+  `defaultHostFacts()` in the spec harness, so the two known host-dependent
+  candidates (`'auto-installs uv when uvx is absent'`, the chmod-dependent
+  PATH probe) are unchanged for TASK-010. Post-pass coverage: global lines
+  95.39 / functions 93.85 / branches 89.11 / statements 95.2 against the
+  85/85/78/85 floors; `launcher.ts` per-file branches 76.97% (was 77.62), the
+  new `options.hostFacts ?? defaultHostFacts()` fallback unit-uncovered by the
+  same design as `defaultSpawner`. Pre-existing lifecycle observation
+  (recorded, not fixed here): `dispose()` during an in-flight `attachOrSpawn`
+  sees a null `this.child` and returns, and the success path assigns
+  `this.child` without a `disposed` check, so that child is neither killed nor
+  reaped.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

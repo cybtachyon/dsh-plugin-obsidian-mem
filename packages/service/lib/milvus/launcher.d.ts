@@ -14,6 +14,7 @@
  * @module dsh-plugin-obsidian-mem/service/milvus/launcher
  */
 import { type HostPlatform } from '../../../core/lib/index.js';
+import { type HostFacts } from '../host-facts.js';
 import type { ProbeFactory } from './client.js';
 /**
  * MilvusLiteVersion pins the certified milvus-lite release passed to
@@ -36,7 +37,7 @@ export interface MilvusLauncherConfig {
     address?: string;
     /** spawn mode: fixed localhost port; default: free ephemeral port. */
     port?: number;
-    /** lite data directory (3.x: a directory, not a file); default dbDir(homedir()). */
+    /** lite data directory (3.x: a directory, not a file); default dbDir(hostFacts.home). */
     dataDir?: string;
     /** uvx path override used as given; default: resolveUvx candidate sweep. */
     uvxPath?: string;
@@ -80,17 +81,13 @@ export interface MilvusLauncherOptions {
     config?: MilvusLauncherConfig;
     spawner?: LiteSpawner;
     probeFactory?: ProbeFactory;
-    /** env for uvx resolution and children; default process.env. */
-    env?: NodeJS.ProcessEnv;
-    /** Home base for dataDir and the uvx candidate directories. */
-    homedir?: () => string;
     /**
-     * Node platform string ('linux' | 'win32' | 'darwin'); default
-     * process.platform. Classified through core hostPlatform() and drives the
-     * OS-keyed uvx resolution, uv install command (TASK-004), and kill path
-     * (TASK-007).
+     * The one host fact set (platform, env, home) behind uvx resolution, the
+     * OS-keyed uv install, the children's env, and the kill path; default
+     * {@link defaultHostFacts}. The service forwards the record it composed
+     * from its own seams so both components run on the same facts (TASK-009).
      */
-    platform?: string;
+    hostFacts?: HostFacts;
     /** Loud lines (degraded state, legacy moves); default console.warn. */
     log?: (message: string) => void;
     readinessTimeoutMs?: number;
@@ -142,9 +139,7 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     private readonly config;
     private readonly spawner;
     private readonly probeFactory;
-    private readonly env;
-    private readonly homedir;
-    private readonly platform;
+    private readonly hostFacts;
     private readonly log;
     private readonly readinessTimeoutMs;
     private readonly readinessIntervalMs;
@@ -181,6 +176,14 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
      * waits the grace window for its exit, and clears the port file.
      */
     dispose(): Promise<void>;
+    /**
+     * KillChild routes one owned child through the processKiller seam and
+     * books it as killed so its expected exit never flips degraded. Re-seating
+     * the set here is the memory bound: a superseded entry cannot matter,
+     * because a killed child never becomes `this.child` and onChildExit's
+     * identity check already covers its late exit.
+     */
+    private killChild;
     private runStart;
     /** StartExternal connects to a user-managed Milvus and never spawns. */
     private startExternal;
@@ -239,7 +242,8 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
     private ensureUvx;
     /**
      * ResolveInstalledUvx runs the one shared service resolver (milvus/uv.ts)
-     * against the launcher's injected platform, env, and home facts.
+     * on this launcher's HostFacts record: platform, env, and home in one
+     * hand-off.
      */
     private resolveInstalledUvx;
     /**

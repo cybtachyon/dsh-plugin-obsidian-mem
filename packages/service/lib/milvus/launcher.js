@@ -16,10 +16,10 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, } from 'node:fs';
 import { createServer } from 'node:net';
-import { homedir as osHomedir } from 'node:os';
 import { join } from 'node:path';
-import { dbDir, hostPlatform, uvInstallCommand, } from '../../../core/lib/index.js';
+import { dbDir, uvInstallCommand, } from '../../../core/lib/index.js';
 import { describeError } from '../errors.js';
+import { defaultHostFacts } from '../host-facts.js';
 import { probeFor, PROBE_TIMEOUT_MS } from './client.js';
 import { resolveUvx } from './uv.js';
 /**
@@ -71,9 +71,7 @@ export class MilvusLauncher {
     config;
     spawner;
     probeFactory;
-    env;
-    homedir;
-    platform;
+    hostFacts;
     log;
     readinessTimeoutMs;
     readinessIntervalMs;
@@ -86,6 +84,12 @@ export class MilvusLauncher {
     activeResult = null;
     child = null;
     ownedPortFile = null;
+    // Children routed through the kill seam: their exit is expected, so
+    // onChildExit ignores them. killChild re-seats this set on every teardown
+    // (a superseded booking is provably dead weight: a killed child never
+    // becomes this.child) and onChildExit drops the entry when the exit
+    // lands, so the set stays bounded during a long degraded/respawn loop
+    // (TASK-009 carry-in).
     killedChildren = new Set();
     respawnTimer = null;
     respawnAttempt = 0;
@@ -94,9 +98,7 @@ export class MilvusLauncher {
     constructor(options = {}) {
         this.config = options.config ?? {};
         this.spawner = options.spawner ?? defaultSpawner;
-        this.env = options.env ?? process.env;
-        this.homedir = options.homedir ?? osHomedir;
-        this.platform = hostPlatform(options.platform ?? process.platform);
+        this.hostFacts = options.hostFacts ?? defaultHostFacts();
         this.log = options.log ?? ((message) => console.warn(`[obsidian-mem] ${message}`));
         this.readinessTimeoutMs = options.readinessTimeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS;
         this.readinessIntervalMs = options.readinessIntervalMs ?? DEFAULT_READINESS_INTERVAL_MS;
@@ -154,10 +156,9 @@ export class MilvusLauncher {
         if (!child) {
             return;
         }
-        this.killedChildren.add(child);
-        this.processKiller(child, this.platform);
+        this.killChild(child);
         const exited = await this.childExitAfterKill(child);
-        if (!exited && this.platform === 'windows') {
+        if (!exited && this.hostFacts.platform === 'windows') {
             // taskkill /F is terminal, so no escalation is owed here; a child
             // that never reports exit only means its death went unobserved.
             this.log(`milvus-lite child (pid ${child.pid ?? '?'}) did not report exit `
@@ -165,6 +166,18 @@ export class MilvusLauncher {
         }
         this.removePortFile(this.ownedPortFile);
         this.ownedPortFile = null;
+    }
+    /**
+     * KillChild routes one owned child through the processKiller seam and
+     * books it as killed so its expected exit never flips degraded. Re-seating
+     * the set here is the memory bound: a superseded entry cannot matter,
+     * because a killed child never becomes `this.child` and onChildExit's
+     * identity check already covers its late exit.
+     */
+    killChild(child) {
+        this.killedChildren.clear();
+        this.killedChildren.add(child);
+        this.processKiller(child, this.hostFacts.platform);
     }
     async runStart() {
         if (this.config.mode === 'external') {
@@ -189,7 +202,7 @@ export class MilvusLauncher {
      * readiness, and the lock-owner path.
      */
     async attachOrSpawn() {
-        const dataDir = this.config.dataDir ?? dbDir(this.homedir());
+        const dataDir = this.config.dataDir ?? dbDir(this.hostFacts.home);
         this.retireLegacyDataDir(dataDir);
         mkdirSync(dataDir, { recursive: true });
         const portFile = join(dataDir, PORT_FILE_NAME);
@@ -225,8 +238,7 @@ export class MilvusLauncher {
             }
             if (watch.exit === null) {
                 // The child never exited on its own: it may still hold the port.
-                this.killedChildren.add(child);
-                this.processKiller(child, this.platform);
+                this.killChild(child);
             }
             this.removePortFile(portFile);
             this.ownedPortFile = null;
@@ -326,7 +338,7 @@ export class MilvusLauncher {
      * tree is instead reaped by the taskkill /T seam (TASK-007).
      */
     childSpawnOptions() {
-        return { env: { ...this.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: false };
+        return { env: { ...this.hostFacts.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: false };
     }
     /**
      * WaitForReady is the SDK-3.0.6 replacement for the nonexistent
@@ -347,9 +359,9 @@ export class MilvusLauncher {
             if (watch?.error) {
                 // The child never started (a missing or bad uvxPath): polling can
                 // never succeed, so bail now instead of burning readinessTimeoutMs.
-                throw new Error(`milvus launcher: ${watch.command} failed to start on this ${this.platform} host: `
+                throw new Error(`milvus launcher: ${watch.command} failed to start on this ${this.hostFacts.platform} host: `
                     + `${watch.error}. Fix or unset config.uvxPath, or install uv `
-                    + `(${uvInstallCommand(this.platform).manualHint}).`);
+                    + `(${uvInstallCommand(this.hostFacts.platform).manualHint}).`);
             }
             try {
                 const version = await this.withProbe(address, async (probe) => {
@@ -392,7 +404,10 @@ export class MilvusLauncher {
     }
     /** OnChildExit flips degraded and schedules a backed-off respawn. */
     onChildExit(child, code, signal) {
-        if (this.disposed || this.killedChildren.has(child) || this.child !== child) {
+        // Dropping the killed booking here releases the entry as soon as the
+        // expected exit is handled (the killedChildren bound, TASK-009).
+        const wasKilled = this.killedChildren.delete(child);
+        if (this.disposed || wasKilled || this.child !== child) {
             return;
         }
         this.child = null;
@@ -437,25 +452,22 @@ export class MilvusLauncher {
         if (found) {
             return found;
         }
-        this.log(`uvx not found on this ${this.platform} host; installing uv from astral.sh`);
+        this.log(`uvx not found on this ${this.hostFacts.platform} host; installing uv from astral.sh`);
         const installed = await this.installUv();
         if (installed) {
             return installed;
         }
         throw new Error('milvus launcher: uvx not found and uv auto-install failed. If this machine is '
             + `offline, copy uvx in place or set the uvxPath config. Manual install: `
-            + `${uvInstallCommand(this.platform).manualHint} (https://docs.astral.sh/uv/), then retry.`);
+            + `${uvInstallCommand(this.hostFacts.platform).manualHint} (https://docs.astral.sh/uv/), then retry.`);
     }
     /**
      * ResolveInstalledUvx runs the one shared service resolver (milvus/uv.ts)
-     * against the launcher's injected platform, env, and home facts.
+     * on this launcher's HostFacts record: platform, env, and home in one
+     * hand-off.
      */
     resolveInstalledUvx() {
-        return resolveUvx({
-            platform: this.platform,
-            env: this.env,
-            home: this.homedir(),
-        });
+        return resolveUvx(this.hostFacts);
     }
     /**
      * InstallUv spawns the OS-native astral installer through the spawner,
@@ -467,7 +479,7 @@ export class MilvusLauncher {
      * into the actionable uvx-not-found error.
      */
     async installUv() {
-        const install = uvInstallCommand(this.platform);
+        const install = uvInstallCommand(this.hostFacts.platform);
         try {
             const child = this.spawner(install.command, [...install.args], this.childSpawnOptions());
             // Whichever event lands first settles the run; a spawn that fails to

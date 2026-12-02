@@ -14,6 +14,7 @@ import {
   type MilvusLauncherOptions,
   type TaskkillSpawn,
 } from '../src/milvus/launcher.ts'
+import { defaultHostFacts, type HostFacts } from '../src/host-facts.ts'
 import type { MilvusProbe } from '../src/milvus/client.ts'
 
 /**
@@ -153,17 +154,26 @@ const cleanups: Array<() => void> = []
 
 /** makeLauncher builds a launcher with fast timers and stub seams. */
 function makeLauncher(
-  options: MilvusLauncherOptions & { dataDir: string },
+  options: Omit<MilvusLauncherOptions, 'hostFacts'> & {
+    dataDir: string
+    /** Partial facts merged over the runner's platform with a sandboxed PATH. */
+    hostFacts?: Partial<HostFacts>
+  },
 ): MilvusLauncher {
+  const { hostFacts, ...rest } = options
   const launcher = new MilvusLauncher({
     readinessTimeoutMs: 1_000,
     readinessIntervalMs: 1,
     killGraceMs: 20,
     respawnBaseDelayMs: 1,
     respawnMaxDelayMs: 10,
-    env: { PATH: '' },
     log: () => undefined,
-    ...options,
+    ...rest,
+    hostFacts: {
+      ...defaultHostFacts(),
+      env: { PATH: '' },
+      ...hostFacts,
+    },
   })
   cleanups.push(() => {
     void launcher.dispose().catch(() => undefined)
@@ -281,7 +291,7 @@ describe('MilvusLauncher spawn mode', () => {
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
       // Pin the ladder: the default processKiller's kill path is platform-keyed.
-      platform: 'linux',
+      hostFacts: { platform: 'linux' },
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
       readinessTimeoutMs: 60,
     })
@@ -301,8 +311,8 @@ describe('MilvusLauncher spawn mode', () => {
       dataDir,
       config: { dataDir, uvxPath: '/no/such/uvx' },
       spawner,
-      platform: 'win32',
-      // A win32 failed start reaches the kill seam; keep the tier spawn-free.
+      hostFacts: { platform: 'windows' },
+      // A windows failed start reaches the kill seam; keep the tier spawn-free.
       processKiller: () => undefined,
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
       // Far beyond the vitest timeout: only the early bail settles start().
@@ -325,7 +335,7 @@ describe('MilvusLauncher spawn mode', () => {
       config: { dataDir, uvxPath: 'uvx' },
       spawner,
       // Pin the ladder: the default processKiller's kill path is platform-keyed.
-      platform: 'linux',
+      hostFacts: { platform: 'linux' },
       probeFactory: () => {
         probes += 1
         return new FakeProbe({ isAlive: () => false, version: LITE_VERSION })
@@ -500,8 +510,7 @@ describe('MilvusLauncher uvx resolution', () => {
       dataDir,
       config: { dataDir },
       spawner,
-      env: { PATH: binDir },
-      homedir: () => dataDir,
+      hostFacts: { env: { PATH: binDir }, home: dataDir },
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
     })
 
@@ -510,7 +519,7 @@ describe('MilvusLauncher uvx resolution', () => {
     expect(calls[0]!.command).toBe(join(binDir, 'uvx'))
   })
 
-  it('resolves uvx.exe from PATH on an injected win32 host', async () => {
+  it('resolves uvx.exe from PATH on an injected windows host', async () => {
     const dataDir = tempDataDir()
     const binDir = mkdtempSync(join(tmpdir(), 'membins-win-'))
     cleanups.push(() => rmSync(binDir, { recursive: true, force: true }))
@@ -524,9 +533,7 @@ describe('MilvusLauncher uvx resolution', () => {
       dataDir,
       config: { dataDir },
       spawner,
-      platform: 'win32',
-      env: { PATH: binDir },
-      homedir: () => dataDir,
+      hostFacts: { platform: 'windows', env: { PATH: binDir }, home: dataDir },
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
     })
 
@@ -535,7 +542,7 @@ describe('MilvusLauncher uvx resolution', () => {
     expect(calls[0]!.command).toBe(join(binDir, 'uvx.exe'))
   })
 
-  it('names install.ps1 and the uvxPath knob when uvx is absent on a win32 host', async () => {
+  it('names install.ps1 and the uvxPath knob when uvx is absent on a windows host', async () => {
     const dataDir = tempDataDir()
     const { calls, spawner } = recordingSpawner((call) => {
       // The installer exits nonzero: resolution afterwards still finds nothing.
@@ -545,9 +552,7 @@ describe('MilvusLauncher uvx resolution', () => {
       dataDir,
       config: { dataDir },
       spawner,
-      platform: 'win32',
-      env: { PATH: '' },
-      homedir: () => dataDir, // no uv install dirs under this home
+      hostFacts: { platform: 'windows', env: { PATH: '' }, home: dataDir }, // no uv install dirs under this home
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
     })
 
@@ -589,7 +594,7 @@ describe('MilvusLauncher uvx resolution', () => {
       dataDir,
       config: { dataDir },
       spawner,
-      homedir: () => dataDir, // no .local/bin/uvx inside
+      hostFacts: { home: dataDir }, // no .local/bin/uvx inside
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
     })
 
@@ -610,9 +615,7 @@ describe('MilvusLauncher uvx resolution', () => {
       dataDir,
       config: { dataDir },
       spawner,
-      platform: 'linux',
-      env: { PATH: '' },
-      homedir: () => dataDir, // no .local/bin/uvx inside
+      hostFacts: { platform: 'linux', env: { PATH: '' }, home: dataDir }, // no .local/bin/uvx inside
       log: (message) => logs.push(message),
       probeFactory: () => new FakeProbe({ isAlive: () => false, version: LITE_VERSION }),
     })
@@ -669,7 +672,7 @@ describe('MilvusLauncher teardown', () => {
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
       // Pin the ladder: the default processKiller's kill path is platform-keyed.
-      platform: 'linux',
+      hostFacts: { platform: 'linux' },
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
     })
 
@@ -698,7 +701,7 @@ describe('MilvusLauncher teardown', () => {
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
       // Pin the ladder: the default processKiller's kill path is platform-keyed.
-      platform: 'linux',
+      hostFacts: { platform: 'linux' },
       probeFactory: () => new FakeProbe({ isAlive: () => alive, version: LITE_VERSION }),
       killGraceMs: 10,
     })
@@ -709,7 +712,7 @@ describe('MilvusLauncher teardown', () => {
     expect(calls[0]!.child.killSignals).toEqual(['SIGTERM', 'SIGKILL'])
   })
 
-  it('routes a win32 dispose through processKiller and sends no signals', async () => {
+  it('routes a windows dispose through processKiller and sends no signals', async () => {
     const dataDir = tempDataDir()
     let alive = false
     const { calls, spawner } = recordingSpawner(() => {
@@ -721,7 +724,7 @@ describe('MilvusLauncher teardown', () => {
       dataDir,
       config: { dataDir, uvxPath: '/fake/uvx' },
       spawner,
-      platform: 'win32',
+      hostFacts: { platform: 'windows' },
       log: (message) => logs.push(message),
       processKiller: (child, platform) => {
         killCalls.push({ child, platform })
@@ -763,7 +766,7 @@ describe('MilvusLauncher teardown', () => {
 })
 
 describe('defaultProcessKiller', () => {
-  it('tree-kills a win32 child with taskkill /PID /T /F and an error listener', () => {
+  it('tree-kills a windows child with taskkill /PID /T /F and an error listener', () => {
     const spawns: Array<{ command: string; args: readonly string[] }> = []
     const handledEvents: string[] = []
     const spawn: TaskkillSpawn = (command, args) => {
@@ -786,7 +789,7 @@ describe('defaultProcessKiller', () => {
     expect(child.killSignals).toEqual([])
   })
 
-  it('falls back to the signal ladder for a win32 child with no pid', () => {
+  it('falls back to the signal ladder for a windows child with no pid', () => {
     const child = new FakeChild(undefined)
 
     defaultProcessKiller(60_000)(child, 'windows') // no spawn: the pid-less branch

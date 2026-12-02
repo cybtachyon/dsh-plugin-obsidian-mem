@@ -19,22 +19,20 @@ import {
   uvCandidatePaths,
   type HostPlatform,
 } from '../../../core/lib/index.js'
+import type { HostFacts } from '../host-facts.js'
 
 /** IsExecutable answers whether one candidate path is a usable program. */
 export type IsExecutable = (path: string, platform: HostPlatform) => boolean
 
-/** ResolveUvxInput is everything resolveUvx reads; no ambient facts. */
-export interface ResolveUvxInput {
-  platform: HostPlatform
-  /**
-   * Env for the probe: PATH and LOCALAPPDATA only. Those keys are read
-   * through {@link lookupEnvValue}, so a hand-built env spelling them in
-   * the Win32 style (`Path`, `LocalAppData`) resolves too; the exact
-   * spelling always wins.
-   */
-  env: NodeJS.ProcessEnv
-  /** Home is `%USERPROFILE%` on Windows, `$HOME` elsewhere. */
-  home: string
+/**
+ * ResolveUvxInput is everything resolveUvx reads; no ambient facts. The
+ * platform/env/home clump is the shared {@link HostFacts} record, so a
+ * caller hands its one fact set straight to the resolver (TASK-009). PATH
+ * and LOCALAPPDATA are read through {@link lookupEnvValue}, so a hand-built
+ * env spelling them in the Win32 style (`Path`, `LocalAppData`) resolves
+ * too; the exact spelling always wins.
+ */
+export interface ResolveUvxInput extends HostFacts {
   /** Probe for each candidate; default {@link defaultIsExecutable}(). */
   isExecutable?: IsExecutable
 }

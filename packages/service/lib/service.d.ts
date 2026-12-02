@@ -320,7 +320,7 @@ export interface RouteService {
 }
 /** The test seams; production mounts without any of them. */
 export interface ObsidianMemHooks {
-    /** Home base for vault/db/state defaults; default os.homedir. */
+    /** Home base for vault/db/state defaults and HostFacts.home; default os.homedir. */
     homedir?: () => string;
     /** Disk seam for everything the service itself reads/writes. */
     fs?: ServiceFs;
@@ -339,12 +339,17 @@ export interface ObsidianMemHooks {
      */
     prewarm?: (command: string, args: readonly string[]) => void;
     /**
-     * Node platform string ('linux' | 'win32' | 'darwin') for the uvx
-     * pre-warm resolution; default process.platform. Classified through core
-     * hostPlatform, the same convention as MilvusLauncherOptions.platform.
+     * Node platform string ('linux' | 'win32' | 'darwin') for the whole
+     * plugin; default process.platform. Classified once through core
+     * hostPlatform() into the service's HostFacts record, which the uvx
+     * pre-warm and the launcher both run on (TASK-009).
      */
     platform?: string;
-    /** Env the uvx pre-warm resolution probes (PATH, LOCALAPPDATA); default process.env. */
+    /**
+     * Env behind the HostFacts record: the uvx pre-warm resolution probes it
+     * (PATH, LOCALAPPDATA) and the launcher's children inherit it; default
+     * process.env.
+     */
     env?: NodeJS.ProcessEnv;
     /** Read-only fs the audit engine walks; default nodeAuditFs. */
     auditFs?: AuditFs;
@@ -382,13 +387,11 @@ export declare class ObsidianMemService extends Service implements MemoryService
     readonly vaultGit: VaultGitManager;
     private readonly rowConfig;
     private readonly fs;
-    private readonly homedir;
+    private readonly hostFacts;
     private readonly launcherFactory;
     private readonly clientFactory;
     private readonly indexerFactory;
     private readonly prewarm;
-    private readonly platform;
-    private readonly env;
     private readonly auditFs;
     private readonly gitRunner;
     private dreamEngineValue;

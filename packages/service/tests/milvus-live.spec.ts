@@ -8,6 +8,7 @@ import {
   MilvusLauncher,
   PORT_FILE_NAME,
 } from '../src/milvus/launcher.ts'
+import { defaultHostFacts } from '../src/host-facts.ts'
 
 /**
  * Live bootstrap tier: spawns a real uvx-managed milvus-lite into a tmp
@@ -26,7 +27,9 @@ describeLive('milvus-lite live bootstrap (RUN_LIVE=1)', () => {
       const logs: string[] = []
       const launcher = new MilvusLauncher({
         config: { dataDir },
-        homedir: () => dataDir,
+        // Ambient facts, but with home pointed at the tmp dir so uvx
+        // candidate probing never reads the runner's real ~/.local/bin.
+        hostFacts: { ...defaultHostFacts(), home: dataDir },
         log: (message) => logs.push(message),
       })
       let pid: number | undefined

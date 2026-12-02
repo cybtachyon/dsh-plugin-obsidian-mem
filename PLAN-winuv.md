@@ -1,0 +1,117 @@
+# PLAN-winuv: Cross-platform uv prerequisite and Milvus-Lite process lifecycle
+
+Make `dsh-plugin-obsidian-mem` activate and run correctly on Linux, Windows, and
+macOS. Today `MilvusLauncher.installUv()` spawns `sh -c 'curl -LsSf
+https://astral.sh/uv/install.sh | sh'`, which cannot exist on a native Windows
+host (`sh` is a WSL binary), and `findUvx()` probes only the extension-less
+`uvx` name, so a Windows host with uv installed still falls into that install
+path. The child-process surfaces also assume POSIX: a `spawn` that fails to
+start emits an unlistened `error` event, and teardown signals only the direct
+`uvx` child, which on Windows leaves the Python `milvus-lite` grandchild alive
+holding the data-dir LOCK.
+
+Reference implementation to mirror: `/home/derek/src/dsh-plugin-local-infer`
+(`packages/providers/src/systemDeps.ts` install blocks keyed per OS/package
+manager, `packages/service/src/index.ts` `runHardwareProbes` osMap and
+`where`/`which` probes, `guardedShellRunner` with an `error` listener, and
+`packages/core/src/deploy-steps.ts` `stopProcessPlan` kill-vs-taskkill). This
+plugin adopts the same shape: OS-keyed prerequisite data plus injected seams,
+with the platform taken as a parameter instead of read ad hoc.
+
+External facts this plan rests on:
+
+- uv's Windows installer is
+  `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+  and installs into `%USERPROFILE%\.local\bin`
+  ([Astral installation](https://docs.astral.sh/uv/getting-started/installation/),
+  [installer options](https://docs.astral.sh/uv/reference/installer/)).
+- milvus-lite 3.2.2 is pure Python and runs on Windows with wheels available for
+  its dependencies, so native Windows `spawn` mode is viable and WSL is not
+  required ([Milvus Lite](https://milvus.io/docs/milvus_lite.md),
+  [PyPI](https://pypi.org/project/milvus-lite/)).
+
+# Verification guidelines
+
+Rules specific to this plan; the build, test, lint, coverage, prek, and commit
+rules stay in [AGENTS.md](AGENTS.md).
+
+- Every platform claim is proven by a unit test that injects the platform
+  (`'win32'`, `'darwin'`, `'linux'`), the environment, the home directory, and
+  the filesystem probe. No test may require a Windows host, a shell other than
+  the one Node picks, or network access.
+- The unit tier spawns nothing: all process creation stays behind the launcher's
+  injected spawner/killer seams and the resolver's injected `access` seam.
+- `uvx` resolution has exactly one implementation (`resolveUvx`); grep gate,
+  must print nothing after TASK-008:
+  `grep -rn "findUvx\|\.local', 'bin" packages/service/src`
+- No `'sh'` spawn target survives outside the OS-keyed install data. Grep gate:
+  `grep -rn "spawner('sh'\|spawn('sh'" packages/*/src`
+- Windows-only behavior is reachable on Linux through injection: an
+  `access`/`isExecutable` stub, not a real `%USERPROFILE%` tree.
+- Host-side verification is a `pnpm build` plus a host restart: the profile
+  install is a symlink to this checkout, so no bundle reinstall step exists.
+- The error copy the card surfaces (`status.milvus.error`) must name the command
+  for the host the user is on, never a POSIX-only recipe.
+
+# Open questions (sequentially answered in Step 4)
+
+1. Q1 Install authority: on a host with no `uvx`, keep auto-running the
+   OS-native installer, or only report the command for the user to run?
+2. Q2 Search-path breadth: which Windows directories count as a found `uvx`
+   beyond `PATH` and `%USERPROFILE%\.local\bin`?
+3. Q3 Windows teardown: adopt `taskkill /PID <pid> /T /F` tree-kill for the
+   `uvx` process tree, replacing the SIGTERM/SIGKILL ladder on Windows?
+4. Q4 CI matrix: which additional runner images run the unit tier?
+5. Q5 Windows route: native Windows `spawn` mode, or WSL-only guidance?
+
+# Tasks
+
+## Phase 1, Prerequisite data and resolution
+
+ - [ ] [TASK-001-host-platform-core](docs/PLAN-winuv-TASK-001-host-platform-core.md)
+ - [ ] [TASK-002-uvx-resolver](docs/PLAN-winuv-TASK-002-uvx-resolver.md)
+ - [ ] [TASK-003-launcher-uvx-resolution](docs/PLAN-winuv-TASK-003-launcher-uvx-resolution.md)
+ - [ ] [TASK-004-uv-install-per-os](docs/PLAN-winuv-TASK-004-uv-install-per-os.md)
+ - [ ] [TASK-005-spawn-error-safety](docs/PLAN-winuv-TASK-005-spawn-error-safety.md)
+ - [ ] [TASK-006-refactor-phase-1](docs/PLAN-winuv-TASK-006-refactor-phase-1.md)
+
+## Phase 2, Process lifecycle and service wiring
+
+ - [ ] [TASK-007-windows-tree-kill](docs/PLAN-winuv-TASK-007-windows-tree-kill.md)
+ - [ ] [TASK-008-prewarm-shared-resolver](docs/PLAN-winuv-TASK-008-prewarm-shared-resolver.md)
+ - [ ] [TASK-009-refactor-phase-2](docs/PLAN-winuv-TASK-009-refactor-phase-2.md)
+
+## Phase 3, Verification and documentation
+
+ - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
+ - [ ] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
+
+# Task dependencies
+
+- TASK-001 blocks TASK-002, TASK-004, TASK-007, TASK-011.
+- TASK-002 blocks TASK-003, TASK-008.
+- TASK-003 blocks TASK-004, TASK-005, TASK-006.
+- TASK-005 blocks TASK-006, TASK-007.
+- TASK-006 blocks TASK-007.
+- TASK-007 blocks TASK-008.
+- TASK-008 blocks TASK-009.
+- TASK-009 blocks TASK-010, TASK-011.
+- TASK-011 blocks TASK-010.
+
+# Answers (Step 4, 2026-12-02)
+
+1. Q1 Install authority: **auto-run the OS-native installer**. The plugin keeps
+   spawning the installer when no `uvx` resolves, per OS.
+2. Q2 Search-path breadth: **PATH entries, then `%USERPROFILE%\.local\bin`
+   (and `~/.local/bin` on Unix), then `~\scoop\shims`, then
+   `%LOCALAPPDATA%\Microsoft\WinGet\Links`** (the last two Windows-only). A
+   custom `UV_INSTALL_DIR` is covered by PATH plus the `uvxPath` config knob.
+   Reference: [uv storage, executable directory](https://docs.astral.sh/uv/reference/storage/#executable-directory).
+3. Q3 Windows teardown: **yes**, `taskkill /PID <pid> /T /F` tree-kill replaces
+   the SIGTERM/SIGKILL ladder on Windows, behind one kill seam.
+4. Q4 CI matrix: **`windows-latest` and `macos-latest`** both run the unit tier
+   (install, lint, typecheck, build, test); coverage and pack stay on Linux.
+5. Q5 Windows route: **native Windows `spawn` mode** is the supported route;
+   WSL is an alternative, not a requirement.
+
+# Task dependencies

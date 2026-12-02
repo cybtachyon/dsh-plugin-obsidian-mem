@@ -27,6 +27,19 @@ Changes in `packages/service/src/milvus/launcher.ts`:
 - Update the module doc comment and the `dispose()` comment, which currently
   promise "SIGTERM then SIGKILL", to state the OS split.
 
+Carry-in facts from TASK-006, which restructured the same file:
+
+- The two signal sites the seam must take over are `dispose()` (the SIGTERM then
+  SIGKILL ladder) and the `catch` branch in `attachOrSpawn()` (a bare SIGTERM).
+  `attachLockedOwner()` was extracted out of `attachOrSpawn` in `9a79b93` and
+  deliberately does not reap its child, resting on the documented invariant
+  that a lock error is only raised after the child exited (`waitForReady`
+  checks `watch.exit` first). Preserve that invariant; do not add a second kill
+  site there.
+- `ChildWatch` now carries `command` and `error` (TASK-005); a tree-killed child
+  must still land in `killedChildren` so neither the error nor the exit flips
+  the launcher to degraded.
+
 Definition of Done:
 
 - Launcher tests with `platform: 'win32'` and an injected `processKiller`

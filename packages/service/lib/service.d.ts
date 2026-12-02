@@ -332,8 +332,20 @@ export interface ObsidianMemHooks {
     embedder?: Embedder;
     /** Builds the per-vault indexer manager; default IndexerManager. */
     indexerFactory?: (options: ConstructorParameters<typeof IndexerManager>[0]) => IndexerLike;
-    /** uvx cache warm for spawn mode; default a detached `uvx ... --help`. */
+    /**
+     * uvx cache warm for spawn mode; called with the absolute path the
+     * pre-warm resolution answered (TASK-008), never a bare name. Default a
+     * detached `uvx ... --help`.
+     */
     prewarm?: (command: string, args: readonly string[]) => void;
+    /**
+     * Node platform string ('linux' | 'win32' | 'darwin') for the uvx
+     * pre-warm resolution; default process.platform. Classified through core
+     * hostPlatform, the same convention as MilvusLauncherOptions.platform.
+     */
+    platform?: string;
+    /** Env the uvx pre-warm resolution probes (PATH, LOCALAPPDATA); default process.env. */
+    env?: NodeJS.ProcessEnv;
     /** Read-only fs the audit engine walks; default nodeAuditFs. */
     auditFs?: AuditFs;
     /**
@@ -375,6 +387,8 @@ export declare class ObsidianMemService extends Service implements MemoryService
     private readonly clientFactory;
     private readonly indexerFactory;
     private readonly prewarm;
+    private readonly platform;
+    private readonly env;
     private readonly auditFs;
     private readonly gitRunner;
     private dreamEngineValue;

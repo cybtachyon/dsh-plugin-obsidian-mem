@@ -78,7 +78,7 @@ rules stay in [AGENTS.md](AGENTS.md).
 ## Phase 2, Process lifecycle and service wiring
 
  - [x] [TASK-007-windows-tree-kill](docs/PLAN-winuv-TASK-007-windows-tree-kill.md)
- - [ ] [TASK-008-prewarm-shared-resolver](docs/PLAN-winuv-TASK-008-prewarm-shared-resolver.md)
+ - [x] [TASK-008-prewarm-shared-resolver](docs/PLAN-winuv-TASK-008-prewarm-shared-resolver.md)
  - [ ] [TASK-009-refactor-phase-2](docs/PLAN-winuv-TASK-009-refactor-phase-2.md)
 
 ## Phase 3, Verification and documentation
@@ -128,6 +128,17 @@ rules stay in [AGENTS.md](AGENTS.md).
   can reach teardown must inject a `processKiller` or a `TaskkillSpawn`
   recorder. TASK-010's known host-dependent candidates are unchanged:
   `'auto-installs uv when uvx is absent'` and the chmod-dependent PATH probe.
+- TASK-008: the spawn-mode pre-warm resolves through `resolveUvx` over the
+  service's `platform`/`env`/home facts, and a miss logs at debug and skips.
+  The two new hooks seams are `platform` (Node platform string, default
+  `process.platform`, classified by core `hostPlatform`) and `env` (default
+  `process.env`); the task doc named only the platform seam, and `env` is the
+  plan verification rule's environment injection. For TASK-009: the service's
+  `launcherFactory` options still carry no `platform`/`env`, so the launcher's
+  own resolution keeps reading process facts directly; forwarding the two
+  service fields there is the remaining seam gap. The service-spec uvx
+  fixture (real temp bin, chmod 0o755, injected `platform: 'linux'`) is
+  runner-independent; the launcher-spec PATH-probe case is not.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

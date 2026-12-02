@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 
@@ -357,6 +357,8 @@ interface HarnessOptions {
   gitRunner?: (root: string) => GitRunner
   /** Read-only fs the write advisory known-set walk reads (TASK-012); default nodeAuditFs. */
   auditFs?: AuditFs
+  /** Make the uvx pre-warm resolution find nothing (TASK-008): empty PATH. */
+  noUvx?: boolean
 }
 
 // The big harness runs with git OFF: provisioning-time adoption would
@@ -426,6 +428,12 @@ function harness(options: HarnessOptions = {}) {
       return indexer
     },
     prewarm,
+    // The uvx pre-warm resolution (TASK-008) runs on these injected facts,
+    // not the host's platform/env/home: platform 'linux' fixes the uvx
+    // candidate names on every runner, and the PATH points at one real
+    // executable fixture (or nowhere, for the no-uvx case).
+    platform: 'linux',
+    env: { PATH: options.noUvx === true ? '' : UVX_FIXTURE_BIN },
     gitRunner: options.gitRunner ?? INERT_GIT_RUNNER,
     ...(options.auditFs === undefined ? {} : { auditFs: options.auditFs }),
   }
@@ -559,6 +567,21 @@ function gitVaultHarness(
     gitRunner: git.gitRunner,
   })
 }
+
+// The uvx pre-warm fixture (TASK-008): one real executable the harness's
+// injected PATH names, so the service's resolveUvx answers an absolute path
+// on any runner without depending on a host uv install. The probe runs
+// against the real fs because the service seam takes env/platform, not an
+// isExecutable stub; the injected platform 'linux' selects the
+// extension-less uvx name even on a win32 runner.
+const UVX_FIXTURE_BIN = mkdtempSync(join(tmpdir(), 'obsidian-mem-svc-uvx-'))
+writeFileSync(join(UVX_FIXTURE_BIN, 'uvx'), '#!/bin/sh\n')
+// The Linux resolveUvx probe needs the executable bit to be set.
+chmodSync(join(UVX_FIXTURE_BIN, 'uvx'), 0o755)
+
+afterAll(() => {
+  rmSync(UVX_FIXTURE_BIN, { recursive: true, force: true })
+})
 
 // Temp vault roots behind the git-enabled services: MemoryGit writes its
 // .gitignore through node:fs, so these cases need real directories. The
@@ -723,7 +746,8 @@ describe('ensureMemoryAccess', () => {
     expect(h.fs.files.has(join(DEFAULT_VAULT, INTENTS_FILE))).toBe(true)
     expect(h.fs.content(join(DEFAULT_VAULT, INTENTS_FILE))).toContain('## investigate')
     expect(h.fs.dirs.has(DB_PATH)).toBe(true)
-    expect(h.prewarm).toHaveBeenCalledWith('uvx', [
+    // TASK-008: pre-warm runs on the resolver's absolute answer, not a bare name.
+    expect(h.prewarm).toHaveBeenCalledWith(join(UVX_FIXTURE_BIN, 'uvx'), [
       '--with', 'pymilvus', '--from', 'milvus-lite==3.2.2', 'milvus-lite', '--help',
     ])
     // G12: the long-lived client is created only after readiness answered.
@@ -801,6 +825,17 @@ describe('ensureMemoryAccess', () => {
     expect(h.launcher.factoryOptions[0]?.config).toMatchObject({
       mode: 'external', address: 'localhost:19530',
     })
+  })
+
+  it('skips the uvx pre-warm when no uvx resolves and the pass still completes', async () => {
+    // The injected env has an empty PATH and the fake home has no
+    // .local/bin, so resolveUvx answers null; only first-run latency is
+    // lost (the launcher's ensureUvx still auto-installs on first start).
+    const h = harness({ noUvx: true })
+    await h.service.ensureMemoryAccess()
+    expect(h.prewarm).not.toHaveBeenCalled()
+    expect(h.launcher.start).toHaveBeenCalledTimes(1)
+    expect(h.service.status().state).toBe('ready')
   })
 })
 

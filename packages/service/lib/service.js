@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync
 import { homedir as osHomedir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import { Service } from '@deepseek-ai/cordis';
-import { classifyPath, contentHash, createGitRunner, datedCommitMessage, dbStateDir, defaultVaultPath, firstSharedVault, formatLocalDate, globalFilePath, GLOBAL_MEMORY_FILE_DEFAULT, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isRootIntentsFile, isVaultMode, metadataDir, MemoryGit, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
+import { classifyPath, contentHash, createGitRunner, datedCommitMessage, dbStateDir, defaultVaultPath, firstSharedVault, formatLocalDate, globalFilePath, GLOBAL_MEMORY_FILE_DEFAULT, hostPlatform, INTENTS_FILE, isOverGlobalBudget, isReservedVaultFile, isRootIntentsFile, isVaultMode, metadataDir, MemoryGit, MILVUS_COLLECTION, MILVUS_FIELDS, modelCacheDir, parseNote, provisionDefaultVault, READ_STATS_SUBJECT_CLASS, resolveGlobalFile, resolveVaults, seedIntentsFile, serializeNoteWithRaw, stateDir, validateMeta, VAULT_MODE_SHARED, VAULT_MODES, WRITE_SUBJECT_CLASS, } from '../../core/lib/index.js';
 import { CARD_SETTINGS_KEYS, expandHomePath, globalFileShapeIssue, isRecord, ObsidianMemConfigSchema, resolveServiceConfig, UNKNOWN_CONFIG_KEYS, validateObsidianMemConfig, vaultKey, } from './config.js';
 import { cardDefaultsSlice, cardEditableSlice, differingCardSettingsPaths, filterCardSettingsTree, mergeCardSettingsPatch, removeCardSettingsPath, validateMergedCardSettings, } from './card-settings.js';
 import { inventoryVault, nodeAuditFs, runStoreAudit } from './audit.js';
@@ -43,6 +43,7 @@ import { readyMilvusClient } from './milvus/client.js';
 import { MILVUS_LITE_VERSION, MilvusLauncher } from './milvus/launcher.js';
 import { assertOk } from './milvus/ok.js';
 import { ensureCollection, rebuildCollection, storedDenseDim } from './milvus/schema.js';
+import { resolveUvx } from './milvus/uv.js';
 import { hybridSearch, IndexOfflineError, searchExactSections } from './search.js';
 import { VaultGitManager } from './vault-git.js';
 import { writeAdvisoryWarnings } from './write-advisories.js';
@@ -142,6 +143,10 @@ export class ObsidianMemService extends Service {
     clientFactory;
     indexerFactory;
     prewarm;
+    // The OS family and env behind the uvx pre-warm resolution (TASK-008):
+    // the one shared resolver (milvus/uv.ts) runs over these plus homedir().
+    platform;
+    env;
     auditFs;
     // The git process boundary behind the dream git facts reads (TASK-014):
     // the hooks.gitRunner seam when injected, else the real binary. The
@@ -211,6 +216,8 @@ export class ObsidianMemService extends Service {
             ?? ((address) => readyMilvusClient(address));
         this.indexerFactory = hooks.indexerFactory ?? null;
         this.prewarm = hooks.prewarm ?? defaultUvxPrewarm;
+        this.platform = hostPlatform(hooks.platform ?? process.platform);
+        this.env = hooks.env ?? process.env;
         this.auditFs = hooks.auditFs ?? nodeAuditFs;
         this.gitRunner = hooks.gitRunner ?? createGitRunner;
         this.vaultGit = new VaultGitManager({
@@ -1300,18 +1307,33 @@ export class ObsidianMemService extends Service {
             this.log.error(`vault git adoption pass failed: ${describeError(error)}`);
         });
         // 4. Best-effort background uvx warm (G13 cold starts run into minutes).
+        // Resolution runs through the one shared resolver (milvus/uv.ts), so a
+        // uv the plugin's own auto-install laid into the installer-target
+        // directory warms too; a bare 'uvx' spawn would miss it there. No uvx:
+        // skip (the launcher's ensureUvx still auto-installs on first start, so
+        // skipping costs only first-run latency).
         if (this.config.milvus.mode === 'spawn') {
-            try {
-                this.prewarm('uvx', [
-                    '--with', 'pymilvus',
-                    '--from', `milvus-lite==${MILVUS_LITE_VERSION}`,
-                    'milvus-lite', '--help',
-                ]);
+            const uvx = resolveUvx({
+                platform: this.platform,
+                env: this.env,
+                home: this.homedir(),
+            });
+            if (uvx === null) {
+                this.log.debug(`uvx pre-warm skipped: no uvx found on this ${this.platform} host`);
             }
-            catch (error) {
-                // The launcher resolves/installs uv itself; a missing warm changes
-                // only first-run latency, never correctness.
-                this.log.debug(`uvx pre-warm skipped: ${describeError(error)}`);
+            else {
+                try {
+                    this.prewarm(uvx, [
+                        '--with', 'pymilvus',
+                        '--from', `milvus-lite==${MILVUS_LITE_VERSION}`,
+                        'milvus-lite', '--help',
+                    ]);
+                }
+                catch (error) {
+                    // The launcher resolves/installs uv itself; a missing warm changes
+                    // only first-run latency, never correctness.
+                    this.log.debug(`uvx pre-warm skipped: ${describeError(error)}`);
+                }
             }
         }
         // Teardown is registered before anything exists to tear down, so a

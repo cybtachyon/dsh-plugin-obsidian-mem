@@ -55,6 +55,7 @@ import {
   formatLocalDate,
   globalFilePath,
   GLOBAL_MEMORY_FILE_DEFAULT,
+  hostPlatform,
   INTENTS_FILE,
   isOverGlobalBudget,
   isReservedVaultFile,
@@ -82,6 +83,7 @@ import type {
   ClassifiedPath,
   FsProbe,
   GitRunner,
+  HostPlatform,
   NoteMeta,
   SessionRegistryView,
   VaultConfig,
@@ -130,6 +132,7 @@ import { MILVUS_LITE_VERSION, MilvusLauncher } from './milvus/launcher.js'
 import type { MilvusLauncherLike, MilvusLauncherOptions } from './milvus/launcher.js'
 import { assertOk } from './milvus/ok.js'
 import { ensureCollection, rebuildCollection, storedDenseDim } from './milvus/schema.js'
+import { resolveUvx } from './milvus/uv.js'
 import { hybridSearch, IndexOfflineError, searchExactSections } from './search.js'
 import type {
   ExactSectionRequest,
@@ -498,8 +501,20 @@ export interface ObsidianMemHooks {
   embedder?: Embedder
   /** Builds the per-vault indexer manager; default IndexerManager. */
   indexerFactory?: (options: ConstructorParameters<typeof IndexerManager>[0]) => IndexerLike
-  /** uvx cache warm for spawn mode; default a detached `uvx ... --help`. */
+  /**
+   * uvx cache warm for spawn mode; called with the absolute path the
+   * pre-warm resolution answered (TASK-008), never a bare name. Default a
+   * detached `uvx ... --help`.
+   */
   prewarm?: (command: string, args: readonly string[]) => void
+  /**
+   * Node platform string ('linux' | 'win32' | 'darwin') for the uvx
+   * pre-warm resolution; default process.platform. Classified through core
+   * hostPlatform, the same convention as MilvusLauncherOptions.platform.
+   */
+  platform?: string
+  /** Env the uvx pre-warm resolution probes (PATH, LOCALAPPDATA); default process.env. */
+  env?: NodeJS.ProcessEnv
   /** Read-only fs the audit engine walks; default nodeAuditFs. */
   auditFs?: AuditFs
   /**
@@ -593,6 +608,10 @@ export class ObsidianMemService
   private readonly clientFactory: (address: string) => Promise<MilvusClient>
   private readonly indexerFactory: ((options: ConstructorParameters<typeof IndexerManager>[0]) => IndexerLike) | null
   private readonly prewarm: (command: string, args: readonly string[]) => void
+  // The OS family and env behind the uvx pre-warm resolution (TASK-008):
+  // the one shared resolver (milvus/uv.ts) runs over these plus homedir().
+  private readonly platform: HostPlatform
+  private readonly env: NodeJS.ProcessEnv
   private readonly auditFs: AuditFs
   // The git process boundary behind the dream git facts reads (TASK-014):
   // the hooks.gitRunner seam when injected, else the real binary. The
@@ -671,6 +690,8 @@ export class ObsidianMemService
       ?? ((address) => readyMilvusClient(address))
     this.indexerFactory = hooks.indexerFactory ?? null
     this.prewarm = hooks.prewarm ?? defaultUvxPrewarm
+    this.platform = hostPlatform(hooks.platform ?? process.platform)
+    this.env = hooks.env ?? process.env
     this.auditFs = hooks.auditFs ?? nodeAuditFs
     this.gitRunner = hooks.gitRunner ?? createGitRunner
     this.vaultGit = new VaultGitManager({
@@ -1867,17 +1888,31 @@ export class ObsidianMemService
     })
 
     // 4. Best-effort background uvx warm (G13 cold starts run into minutes).
+    // Resolution runs through the one shared resolver (milvus/uv.ts), so a
+    // uv the plugin's own auto-install laid into the installer-target
+    // directory warms too; a bare 'uvx' spawn would miss it there. No uvx:
+    // skip (the launcher's ensureUvx still auto-installs on first start, so
+    // skipping costs only first-run latency).
     if (this.config.milvus.mode === 'spawn') {
-      try {
-        this.prewarm('uvx', [
-          '--with', 'pymilvus',
-          '--from', `milvus-lite==${MILVUS_LITE_VERSION}`,
-          'milvus-lite', '--help',
-        ])
-      } catch (error: unknown) {
-        // The launcher resolves/installs uv itself; a missing warm changes
-        // only first-run latency, never correctness.
-        this.log.debug(`uvx pre-warm skipped: ${describeError(error)}`)
+      const uvx = resolveUvx({
+        platform: this.platform,
+        env: this.env,
+        home: this.homedir(),
+      })
+      if (uvx === null) {
+        this.log.debug(`uvx pre-warm skipped: no uvx found on this ${this.platform} host`)
+      } else {
+        try {
+          this.prewarm(uvx, [
+            '--with', 'pymilvus',
+            '--from', `milvus-lite==${MILVUS_LITE_VERSION}`,
+            'milvus-lite', '--help',
+          ])
+        } catch (error: unknown) {
+          // The launcher resolves/installs uv itself; a missing warm changes
+          // only first-run latency, never correctness.
+          this.log.debug(`uvx pre-warm skipped: ${describeError(error)}`)
+        }
       }
     }
 

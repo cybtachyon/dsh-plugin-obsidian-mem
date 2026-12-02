@@ -73,7 +73,7 @@ rules stay in [AGENTS.md](AGENTS.md).
  - [x] [TASK-003-launcher-uvx-resolution](docs/PLAN-winuv-TASK-003-launcher-uvx-resolution.md)
  - [x] [TASK-004-uv-install-per-os](docs/PLAN-winuv-TASK-004-uv-install-per-os.md)
  - [x] [TASK-005-spawn-error-safety](docs/PLAN-winuv-TASK-005-spawn-error-safety.md)
- - [ ] [TASK-006-refactor-phase-1](docs/PLAN-winuv-TASK-006-refactor-phase-1.md)
+ - [x] [TASK-006-refactor-phase-1](docs/PLAN-winuv-TASK-006-refactor-phase-1.md)
 
 ## Phase 2, Process lifecycle and service wiring
 
@@ -110,6 +110,13 @@ rules stay in [AGENTS.md](AGENTS.md).
   `command` `sh` without injecting `platform`, so a Windows runner finds no
   `sh` call. Scheduled into TASK-010's known candidates beside the
   chmod-dependent PATH probe case; no separate task exists.
+- TASK-006: the TASK-004 env-case carry-in is fixed; `resolveUvx` reads
+  `PATH`/`LOCALAPPDATA` through `lookupEnvValue` (exact spelling first, then
+  the first case variant) with three new resolver tests. The launcher's two
+  spawn-options literals collapsed into `childSpawnOptions()`, and the loopback
+  address into `LOOPBACK_HOST` with `loopbackAddress()`. For TASK-007: the two
+  signal-kill sites the kill seam must take over are `dispose()` and the
+  `attachOrSpawn` catch.
 - Activation state: the profile install is a symlink to this checkout, so each
   landed commit's `lib` emit is already on disk, but the running host keeps the
   pre-plan launcher in memory. One host restart before final verification.

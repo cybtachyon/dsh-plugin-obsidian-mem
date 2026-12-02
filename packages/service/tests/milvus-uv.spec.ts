@@ -132,6 +132,58 @@ describe('resolveUvx on Windows', () => {
   })
 })
 
+describe('resolveUvx env key casing', () => {
+  const home = 'C:\\Users\\u'
+
+  it('reads a Path-spelled PATH value on a hand-built Windows env', () => {
+    // Win32 documents the variable as `Path`; an env built by hand can use
+    // that spelling even though process.env itself is case-insensitive.
+    const pathHit = join('C:\\tools\\uv', 'uvx.exe')
+    const probe = probeStub([pathHit])
+
+    const found = resolveUvx({
+      platform: 'windows',
+      env: { Path: 'C:\\tools\\uv;C:\\Windows' },
+      home,
+      isExecutable: probe.isExecutable,
+    })
+
+    expect(found).toBe(pathHit)
+  })
+
+  it('reads a LocalAppData-spelled value for the WinGet Links candidate', () => {
+    const localAppData = 'C:\\Users\\u\\AppData\\Local'
+    const link = join(localAppData, 'Microsoft', 'WinGet', 'Links', 'uvx.exe')
+    const probe = probeStub([link])
+
+    const found = resolveUvx({
+      platform: 'windows',
+      env: { PATH: 'C:\\Windows', LocalAppData: localAppData },
+      home,
+      isExecutable: probe.isExecutable,
+    })
+
+    expect(found).toBe(link)
+  })
+
+  it('prefers the exact PATH key over a case-variant spelling', () => {
+    // Determinism rule: with both spellings present, only the exact one is
+    // read, so the variant's directory never enters the candidate list.
+    const variantHit = join('/opt/uv/bin', 'uvx')
+    const probe = probeStub([variantHit])
+
+    const found = resolveUvx({
+      platform: 'linux',
+      env: { PATH: '/usr/bin', Path: '/opt/uv/bin' },
+      home: '/home/u',
+      isExecutable: probe.isExecutable,
+    })
+
+    expect(found).toBeNull()
+    expect(probe.probed).not.toContain(variantHit)
+  })
+})
+
 describe('resolveUvx directory breadth', () => {
   it('never probes scoop or WinGet directories on Linux', () => {
     const probe = probeStub([])

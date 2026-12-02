@@ -61,20 +61,19 @@ export function uvExecutableNames(platform) {
 export const UV_INSTALL_SCRIPT_UNIX = 'https://astral.sh/uv/install.sh';
 /** UV_INSTALL_SCRIPT_WINDOWS is the astral installer script for Windows. */
 export const UV_INSTALL_SCRIPT_WINDOWS = 'https://astral.sh/uv/install.ps1';
+// One row serves Linux and macOS: the same shell installer through `sh -c`,
+// so the Unix command data has a single source (TASK-006; the table used to
+// repeat it as two literals).
+const UV_INSTALL_COMMAND_UNIX = {
+    command: 'sh',
+    args: ['-c', `curl -LsSf ${UV_INSTALL_SCRIPT_UNIX} | sh`],
+    manualHint: `curl -LsSf ${UV_INSTALL_SCRIPT_UNIX} | sh`,
+};
 // The Windows block runs the PowerShell installer non-interactively without
-// reading the user profile; the Unix block pipes the shell installer through
-// `sh -c`. No Windows block may ever name `sh` or `curl`.
+// reading the user profile. No Windows block may ever name `sh` or `curl`.
 const UV_INSTALL_COMMANDS = {
-    linux: {
-        command: 'sh',
-        args: ['-c', `curl -LsSf ${UV_INSTALL_SCRIPT_UNIX} | sh`],
-        manualHint: `curl -LsSf ${UV_INSTALL_SCRIPT_UNIX} | sh`,
-    },
-    macos: {
-        command: 'sh',
-        args: ['-c', `curl -LsSf ${UV_INSTALL_SCRIPT_UNIX} | sh`],
-        manualHint: `curl -LsSf ${UV_INSTALL_SCRIPT_UNIX} | sh`,
-    },
+    linux: UV_INSTALL_COMMAND_UNIX,
+    macos: UV_INSTALL_COMMAND_UNIX,
     windows: {
         command: 'powershell.exe',
         args: [

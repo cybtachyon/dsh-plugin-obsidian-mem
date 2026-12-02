@@ -55,6 +55,13 @@ function isLiteVersion(version: string): boolean {
 /** PortFileName is the port/pid record under dataDir; lite itself writes none. */
 export const PORT_FILE_NAME = '.memlite.json'
 
+/**
+ * LoopbackHost is the only address this launcher binds, spawns on, or
+ * probes: lite's default 0.0.0.0 has no auth (findings §5.1), so every
+ * spawn-mode address and the free-port probe stay on 127.0.0.1.
+ */
+const LOOPBACK_HOST = '127.0.0.1'
+
 // milvus-lite prints this exception name on stderr when another process
 // owns the data-dir LOCK file (findings §2.3); it is the already-running
 // signal.
@@ -326,7 +333,7 @@ export class MilvusLauncher implements MilvusLauncherLike {
 
     const candidatePort = this.config.port ?? recorded?.port
     if (candidatePort !== undefined) {
-      const attached = await this.tryAttach(`127.0.0.1:${candidatePort}`)
+      const attached = await this.tryAttach(loopbackAddress(candidatePort))
       if (attached) {
         return attached
       }
@@ -334,7 +341,7 @@ export class MilvusLauncher implements MilvusLauncherLike {
 
     const uvxPath = await this.ensureUvx()
     const port = candidatePort ?? await freePort()
-    const address = `127.0.0.1:${port}`
+    const address = loopbackAddress(port)
     const watch: ChildWatch = { command: uvxPath, exit: null, error: null, stderrText: '' }
     const child = this.spawnLite(uvxPath, dataDir, port, watch)
 
@@ -351,27 +358,11 @@ export class MilvusLauncher implements MilvusLauncherLike {
       this.respawnAttempt = 0
       return result
     } catch (error) {
-      const childExited = watch.exit !== null
       if (error instanceof MilvusDataDirLockedError) {
-        const attached = recorded
-          ? await this.tryAttach(`127.0.0.1:${recorded.port}`)
-          : null
-        if (attached) {
-          // The live owner's record was clobbered by ours; restore it so a
-          // future restart can find the owner's port again.
-          writePortFile(portFile, recorded!)
-          return attached
-        }
-        this.removePortFile(portFile)
-        this.ownedPortFile = null
-        throw new MilvusDataDirLockedError(
-          `another process holds the lock on ${dataDir} (DataDirLockedError) and no live `
-          + `milvus-lite answered at ${recorded ? `127.0.0.1:${recorded.port}` : 'a recorded port'}. `
-          + 'Stop the other plugin instance or point config at it with '
-          + `{ mode: 'external', address: '127.0.0.1:<port>' }; never retry blind.`,
-        )
+        return await this.attachLockedOwner(dataDir, portFile, recorded)
       }
-      if (!childExited) {
+      if (watch.exit === null) {
+        // The child never exited on its own: it may still hold the port.
         this.killedChildren.add(child)
         child.kill('SIGTERM')
       }
@@ -381,10 +372,41 @@ export class MilvusLauncher implements MilvusLauncherLike {
     }
   }
 
+  /**
+   * AttachLockedOwner is the findings §5.2 lock-owner path: another process
+   * took the data-dir LOCK while this child was booting (the lock error is
+   * only ever raised after the child exited, so no kill is owed here).
+   * Attaches to that owner through the previously recorded port and restores
+   * its port file over the one this run wrote; throws when no owner answers.
+   */
+  private async attachLockedOwner(
+    dataDir: string,
+    portFile: string,
+    recorded: PortFileRecord | null,
+  ): Promise<MilvusStartResult> {
+    const attached = recorded
+      ? await this.tryAttach(loopbackAddress(recorded.port))
+      : null
+    if (attached) {
+      // The live owner's record was clobbered by ours; restore it so a
+      // future restart can find the owner's port again.
+      writePortFile(portFile, recorded!)
+      return attached
+    }
+    this.removePortFile(portFile)
+    this.ownedPortFile = null
+    throw new MilvusDataDirLockedError(
+      `another process holds the lock on ${dataDir} (DataDirLockedError) and no live `
+      + `milvus-lite answered at ${recorded ? loopbackAddress(recorded.port) : 'a recorded port'}. `
+      + 'Stop the other plugin instance or point config at it with '
+      + `{ mode: 'external', address: '${LOOPBACK_HOST}:<port>' }; never retry blind.`,
+    )
+  }
+
   /** TryAttach attaches when a milvus-lite answers; foreign servers throw. */
   private async tryAttach(address: string): Promise<MilvusStartResult | null> {
     try {
-      const { version } = await this.probeVersion(address)
+      const { version } = await this.withProbe(address, (probe) => probe.getVersion())
       if (!isLiteVersion(version)) {
         throw new MilvusForeignServerError(
           `a non-milvus-lite Milvus (${version || 'unknown version'}) answers at ${address}. `
@@ -423,11 +445,6 @@ export class MilvusLauncher implements MilvusLauncherLike {
     }
   }
 
-  /** ProbeVersion asks one fresh probe for the server version string. */
-  private probeVersion(address: string): Promise<{ version: string }> {
-    return this.withProbe(address, (probe) => probe.getVersion())
-  }
-
   /** SpawnLite runs the one command verified in findings §5.1, pinned. */
   private spawnLite(uvxPath: string, dataDir: string, port: number, watch: ChildWatch): LiteChild {
     const args = [
@@ -435,14 +452,10 @@ export class MilvusLauncher implements MilvusLauncherLike {
       '--from', `milvus-lite==${MILVUS_LITE_VERSION}`,
       'milvus-lite', 'server',
       '--data-dir', dataDir,
-      '--host', '127.0.0.1', // mandatory: default 0.0.0.0 has no auth (§5.1)
+      '--host', LOOPBACK_HOST, // mandatory: default 0.0.0.0 has no auth (§5.1)
       '--port', String(port),
     ]
-    const child = this.spawner(uvxPath, args, {
-      env: { ...this.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: false,
-    })
+    const child = this.spawner(uvxPath, args, this.childSpawnOptions())
     child.stderr?.on('data', (chunk) => {
       watch.stderrText = (watch.stderrText + chunk.toString()).slice(-STDERR_TAIL_CHARS)
     })
@@ -455,6 +468,16 @@ export class MilvusLauncher implements MilvusLauncherLike {
       this.onChildExit(child, code, signal)
     })
     return child
+  }
+
+  /**
+   * ChildSpawnOptions builds the spawn options shared by the lite child and
+   * the uv installer: piped stdio keeps stderr and exit observable, the env
+   * copy keeps children from mutating the host's, and no detach keeps the
+   * child in the host's process group (TASK-007 owns the Windows kill tree).
+   */
+  private childSpawnOptions(): LiteSpawnOptions {
+    return { env: { ...this.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: false }
   }
 
   /**
@@ -623,11 +646,7 @@ export class MilvusLauncher implements MilvusLauncherLike {
   private async installUv(): Promise<string | null> {
     const install = uvInstallCommand(this.platform)
     try {
-      const child = this.spawner(install.command, [...install.args], {
-        env: { ...this.env },
-        stdio: ['ignore', 'pipe', 'pipe'],
-        detached: false,
-      })
+      const child = this.spawner(install.command, [...install.args], this.childSpawnOptions())
       // Whichever event lands first settles the run; a spawn that fails to
       // start emits 'error' and never emits 'exit'. Without the error
       // listener, Node rethrows that event as an uncaughtException through
@@ -715,13 +734,18 @@ const defaultSpawner: LiteSpawner = (command, args, options) =>
 async function freePort(): Promise<number> {
   const server = createServer()
   await new Promise<void>((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve())
+    server.listen(0, LOOPBACK_HOST, () => resolve())
   })
   const { port } = server.address() as AddressInfo
   await new Promise<void>((resolve) => {
     server.close(() => resolve())
   })
   return port
+}
+
+/** LoopbackAddress builds the loopback host:port the launcher binds and probes. */
+function loopbackAddress(port: number | string): string {
+  return `${LOOPBACK_HOST}:${port}`
 }
 
 /** ReadPortFile parses <dataDir>/.memlite.json; unreadable files are absent. */

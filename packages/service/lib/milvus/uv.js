@@ -21,15 +21,14 @@ import { splitPathEntries, uvCandidatePaths, } from '../../../core/lib/index.js'
  */
 export function resolveUvx(input) {
     const isExecutable = input.isExecutable ?? defaultIsExecutable();
+    const localAppData = lookupEnvValue(input.env, 'LOCALAPPDATA');
     const candidates = uvCandidatePaths({
-        pathEntries: splitPathEntries(input.env.PATH ?? '', input.platform),
+        pathEntries: splitPathEntries(lookupEnvValue(input.env, 'PATH') ?? '', input.platform),
         home: input.home,
         platform: input.platform,
         // Conditional spread: exactOptionalPropertyTypes forbids a literal
         // `localAppData: undefined` on the core input's optional field.
-        ...(input.env.LOCALAPPDATA === undefined
-            ? {}
-            : { localAppData: input.env.LOCALAPPDATA }),
+        ...(localAppData === undefined ? {} : { localAppData }),
         joinPath: join,
     });
     for (const candidate of candidates) {
@@ -56,5 +55,25 @@ export function defaultIsExecutable() {
             return false;
         }
     };
+}
+/**
+ * LookupEnvValue reads an env key with the exact spelling first, then the
+ * first case-variant in insertion order. Production `process.env` on
+ * Windows is a case-insensitive view holding one spelling, so the exact
+ * lookup already hits (TASK-004 finding); the scan serves injected or
+ * hand-built envs that spell the key `Path` or `LocalAppData`. Exact-first
+ * keeps the answer deterministic when an env carries both spellings.
+ */
+function lookupEnvValue(env, key) {
+    const exact = env[key];
+    if (exact !== undefined) {
+        return exact;
+    }
+    for (const [name, value] of Object.entries(env)) {
+        if (value !== undefined && name.toUpperCase() === key.toUpperCase()) {
+            return value;
+        }
+    }
+    return undefined;
 }
 //# sourceMappingURL=uv.js.map

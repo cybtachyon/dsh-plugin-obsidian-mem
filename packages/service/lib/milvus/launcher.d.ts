@@ -161,6 +161,14 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
      * readiness, and the lock-owner path.
      */
     private attachOrSpawn;
+    /**
+     * AttachLockedOwner is the findings §5.2 lock-owner path: another process
+     * took the data-dir LOCK while this child was booting (the lock error is
+     * only ever raised after the child exited, so no kill is owed here).
+     * Attaches to that owner through the previously recorded port and restores
+     * its port file over the one this run wrote; throws when no owner answers.
+     */
+    private attachLockedOwner;
     /** TryAttach attaches when a milvus-lite answers; foreign servers throw. */
     private tryAttach;
     /**
@@ -169,10 +177,15 @@ export declare class MilvusLauncher implements MilvusLauncherLike {
      * launcher opens goes through here, so no path leaks a connection pool.
      */
     private withProbe;
-    /** ProbeVersion asks one fresh probe for the server version string. */
-    private probeVersion;
     /** SpawnLite runs the one command verified in findings §5.1, pinned. */
     private spawnLite;
+    /**
+     * ChildSpawnOptions builds the spawn options shared by the lite child and
+     * the uv installer: piped stdio keeps stderr and exit observable, the env
+     * copy keeps children from mutating the host's, and no detach keeps the
+     * child in the host's process group (TASK-007 owns the Windows kill tree).
+     */
+    private childSpawnOptions;
     /**
      * WaitForReady is the SDK-3.0.6 replacement for the nonexistent
      * waitForMilvusReady: poll health + version until the deadline

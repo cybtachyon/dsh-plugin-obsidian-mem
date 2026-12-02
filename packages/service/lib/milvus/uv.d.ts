@@ -16,7 +16,12 @@ export type IsExecutable = (path: string, platform: HostPlatform) => boolean;
 /** ResolveUvxInput is everything resolveUvx reads; no ambient facts. */
 export interface ResolveUvxInput {
     platform: HostPlatform;
-    /** Env for the probe: PATH and LOCALAPPDATA entries only. */
+    /**
+     * Env for the probe: PATH and LOCALAPPDATA only. Those keys are read
+     * through {@link lookupEnvValue}, so a hand-built env spelling them in
+     * the Win32 style (`Path`, `LocalAppData`) resolves too; the exact
+     * spelling always wins.
+     */
     env: NodeJS.ProcessEnv;
     /** Home is `%USERPROFILE%` on Windows, `$HOME` elsewhere. */
     home: string;

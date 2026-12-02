@@ -86,6 +86,7 @@ rules stay in [AGENTS.md](AGENTS.md).
 
  - [ ] [TASK-010-ci-platform-matrix](docs/PLAN-winuv-TASK-010-ci-platform-matrix.md)
  - [x] [TASK-011-platform-docs](docs/PLAN-winuv-TASK-011-platform-docs.md)
+ - [ ] [TASK-013-wire-uvx-path-config](docs/PLAN-winuv-TASK-013-wire-uvx-path-config.md)
 
 # Carry-over notes from completed tasks
 
@@ -186,8 +187,8 @@ rules stay in [AGENTS.md](AGENTS.md).
   `milvus-lite==3.2.2` pin; README Configuration names `uvxPath` as a
   launcher override that is not a config key. AGENTS.md gained the
   Cross-platform prerequisites bullet and the TASK-001 bare `pnpm typecheck`
-  tip. The `uvxPath` wiring gap this task found is recorded under
-  Unscheduled residuals.
+  tip. The `uvxPath` wiring gap this task found is scheduled as TASK-013
+  (user decision: wire the `milvus.uvxPath` key rather than reword the copy).
 - Unscheduled residuals to carry into the final report (no task owns them):
   `dispose()` never awaits an in-flight `start()`, so a late kill is issued only
   when readiness answers, and `tryAttach`/`startExternal` set `activeResult`
@@ -216,8 +217,9 @@ rules stay in [AGENTS.md](AGENTS.md).
 - TASK-007 blocks TASK-008.
 - TASK-008 blocks TASK-009.
 - TASK-009 blocks TASK-012.
-- TASK-012 blocks TASK-010, TASK-011.
-- TASK-011 blocks TASK-010.
+- TASK-012 blocks TASK-011, TASK-013.
+- TASK-011 blocks TASK-013.
+- TASK-013 blocks TASK-010.
 
 # Answers (Step 4, 2026-12-02)
 
@@ -234,3 +236,6 @@ rules stay in [AGENTS.md](AGENTS.md).
    (install, lint, typecheck, build, test); coverage and pack stay on Linux.
 5. Q5 Windows route: **native Windows `spawn` mode** is the supported route;
    WSL is an alternative, not a requirement.
+6. Q6 (asked after TASK-011 surfaced the gap, 2026-12-02): the `uvxPath`
+   escape hatch the error copy promises is **wired as a real
+   `milvus.uvxPath` config key**, not reworded out of the messages.

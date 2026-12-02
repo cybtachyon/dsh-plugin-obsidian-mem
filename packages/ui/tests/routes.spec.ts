@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import plugin, { buildRoutes, ROUTES } from '../src/index.ts'
 import { GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import { CARD_SETTINGS_KEYS } from '../../service/lib/index.js'
 import type { CardEditableConfig, CardSettingsView } from '../../service/lib/index.js'
 import { DreamBlockedError, DreamBusyError } from '../../service/lib/dream.js'
@@ -714,7 +715,9 @@ describe('dream endpoints', () => {
     expect(response.status).toBe(200)
     expect(response.json).toEqual({
       lastDreamAt: 1_700_000_000_000,
-      promptPath: '/home/u/.dsh/obsidian-mem-db/dream-prompt.md',
+      // The route joins DREAM_PROMPT_FILE onto dbPath with node:path, so
+      // the pin names the runner's own path form (TASK-010).
+      promptPath: hostPath('/home/u/.dsh/obsidian-mem-db/dream-prompt.md'),
     })
   })
 

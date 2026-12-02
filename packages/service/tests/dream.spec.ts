@@ -28,6 +28,7 @@ import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 
 import { DEFAULT_CHURN_THRESHOLD_PERCENT, DEFAULT_CHURN_WINDOW_COMMITS, GLOBAL_MEMORY_FILE_DEFAULT, NOTE_TIMELINE_BYTES } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import type { NoteMeta } from '../../core/lib/index.js'
 import { DEFAULT_DREAM_PROMPT, DREAM_AGENT_PRESET_ID, DreamBlockedError, DreamBusyError, DreamLogReadRequiredError, DreamLogStaleError, DreamOrchestrator, dreamPromptIsolationSetup, renderPromptTunables } from '../src/dream.ts'
 import type { DreamDeps, DreamVectorTarget } from '../src/dream.ts'
@@ -39,15 +40,15 @@ import type { ObsidianMemConfig, ResolvedObsidianMemConfig } from '../src/config
 import { ObsidianMemService } from '../src/service.ts'
 import type { ObsidianMemHooks, ServiceFs } from '../src/service.ts'
 
-const DB = '/data/mem-db'
-const SHARED = '/vault/shared'
-const READ_ONLY = '/vault/ro'
+const DB = hostPath('/data/mem-db')
+const SHARED = hostPath('/vault/shared')
+const READ_ONLY = hostPath('/vault/ro')
 const LAST_DREAM_ISO = '2026-06-01T12:00:00Z'
-const HOME = '/home/test'
+const HOME = hostPath('/home/test')
 
 // The one DREAMS.md the log operations resolve (PLAN-dream-log-ops Q3):
 // <first existing shared vault>/.obsidian-mem/metadata/DREAMS.md.
-const DIARY = `${SHARED}/.obsidian-mem/metadata/DREAMS.md`
+const DIARY = hostPath(`${SHARED}/.obsidian-mem/metadata/DREAMS.md`)
 const DIARY_TEXT = '# Dream Diary\n\n## 2026-11-02 Step 1: Post-Cognition\n\nMerged the near-duplicate cluster.\n'
 
 // Guard and resolution-failure messages from dream.ts, pinned verbatim:
@@ -65,6 +66,38 @@ class MemFs implements ServiceFs {
   readonly dirs = new Set<string>()
   readonly mutations: string[] = []
 
+  // Lookups accept any path flavor (TASK-010): fixture templates may mix
+  // a '/'-spelled tail onto a join-form base, so a direct hit is followed
+  // by a canonical-form scan. Storage stays as written.
+  private static readonly canon = (path: string): string => path.replaceAll('\\', '/')
+
+  private getFile(path: string): string | undefined {
+    const direct = this.files.get(path) ?? this.files.get(MemFs.canon(path))
+    if (direct !== undefined) {
+      return direct
+    }
+    const wanted = MemFs.canon(path)
+    for (const [key, contents] of this.files) {
+      if (MemFs.canon(key) === wanted) {
+        return contents
+      }
+    }
+    return undefined
+  }
+
+  private hasDir(path: string): boolean {
+    if (this.dirs.has(path) || this.dirs.has(MemFs.canon(path))) {
+      return true
+    }
+    const wanted = MemFs.canon(path)
+    for (const dir of this.dirs) {
+      if (MemFs.canon(dir) === wanted) {
+        return true
+      }
+    }
+    return false
+  }
+
   constructor(seed: { dirs?: string[]; files?: Record<string, string> } = {}) {
     for (const dir of seed.dirs ?? []) {
       this.dirs.add(dir)
@@ -75,7 +108,7 @@ class MemFs implements ServiceFs {
   }
 
   exists(path: string): boolean {
-    return this.files.has(path) || this.dirs.has(path)
+    return this.getFile(path) !== undefined || this.hasDir(path)
   }
 
   realpath(path: string): string {
@@ -88,7 +121,7 @@ class MemFs implements ServiceFs {
   }
 
   readFile(path: string): string | null {
-    return this.files.get(path) ?? null
+    return this.getFile(path) ?? null
   }
 
   writeFile(path: string, contents: string): void {
@@ -138,7 +171,7 @@ function note(
 ): AuditedNote {
   const rel = `${name}.md`
   return {
-    path: `${vaultPath}/${rel}`,
+    path: hostPath(`${vaultPath}/${rel}`),
     vaultPath,
     rel,
     sizeBytes: over.sizeBytes ?? 2048,
@@ -183,7 +216,7 @@ function configFixture(overrides: Partial<ResolvedObsidianMemConfig> = {}): Reso
   return {
     vaults: [],
     vectorDim: 384,
-    model: { id: 'model', dtype: 'q8', cacheDir: `${DB}/models` },
+    model: { id: 'model', dtype: 'q8', cacheDir: hostPath(`${DB}/models`) },
     milvus: { mode: 'spawn', address: '', dbPath: DB, readinessTimeoutMs: 1, uvxPath: '' },
     // The dream path reads budgets.globalMemoryTokens for the prompt tunable
     // only, so it carries the shipped default. The sibling knobs stay inert
@@ -207,7 +240,7 @@ function configFixture(overrides: Partial<ResolvedObsidianMemConfig> = {}): Reso
 
 function stampedFs(files: Record<string, string> = {}): MemFs {
   return new MemFs({
-    files: { [`${DB}/state/state.json`]: JSON.stringify({ lastDreamAt: Date.parse(LAST_DREAM_ISO) }), ...files },
+    files: { [hostPath(`${DB}/state/state.json`)]: JSON.stringify({ lastDreamAt: Date.parse(LAST_DREAM_ISO) }), ...files },
   })
 }
 
@@ -334,7 +367,7 @@ describe('plan: candidate ranking', () => {
       globalIndex: { budgetTokens: 1500, usedTokens: 2000, remainingTokens: -500 },
     }))
     const plan = await orchestrator.plan()
-    const names = plan.candidates.map((candidate) => candidate.path.split('/').pop())
+    const names = plan.candidates.map((candidate) => candidate.path.split(hostPath('/')).pop())
     // weights: oversized 3 + global-budget 4 > never-read 2 + global-budget 4
     // (path tie-break puts /vault/ro first) > global-budget alone.
     expect(names).toEqual(['huge-timeline.md', 'ro-never-read.md', 'never-read.md', 'hot.md'])
@@ -349,10 +382,10 @@ describe('plan: candidate ranking', () => {
     expect(plan.budget.overBudget).toBe(true)
     // least-read first, path tie-break.
     expect(plan.budget.globalNotePaths).toEqual([
-      `${READ_ONLY}/ro-never-read.md`,
-      `${SHARED}/never-read.md`,
-      `${SHARED}/huge-timeline.md`,
-      `${SHARED}/hot.md`,
+      hostPath(`${READ_ONLY}/ro-never-read.md`),
+      hostPath(`${SHARED}/never-read.md`),
+      hostPath(`${SHARED}/huge-timeline.md`),
+      hostPath(`${SHARED}/hot.md`),
     ])
     expect(plan.plan).toContain('read-only: raise the review with the user instead of editing')
   })
@@ -377,13 +410,13 @@ describe('plan: candidate ranking', () => {
       ])],
     }))
     const plan = await orchestrator.plan()
-    expect(plan.candidates.map((candidate) => candidate.path.split('/').pop())).toEqual(['stale.md'])
+    expect(plan.candidates.map((candidate) => candidate.path.split(hostPath('/')).pop())).toEqual(['stale.md'])
     expect(plan.candidates[0]?.reasons).toEqual(['unread-since-last-dream'])
     expect(plan.lastDreamAt).toBe(Date.parse(LAST_DREAM_ISO))
   })
 
   it('clusters near-duplicates over faked vectors and leaves singletons out', async () => {
-    const target = (name: string): string => `${SHARED}/${name}.md`
+    const target = (name: string): string => hostPath(`${SHARED}/${name}.md`)
     const orchestrator = new DreamOrchestrator(deps({
       inventories: [inventory(SHARED, 'shared', [
         note(SHARED, 'a'),
@@ -421,8 +454,8 @@ describe('plan: candidate ranking', () => {
   // TASK-015: a vault's own globalFile note is never a candidate, so it
   // enters no cluster and no work line, while still counting in the budget.
   it('never ranks or clusters a vault globalFile, and protection is per vault', async () => {
-    const a = `${SHARED}/a.md`
-    const b = `${SHARED}/b.md`
+    const a = hostPath(`${SHARED}/a.md`)
+    const b = hostPath(`${SHARED}/b.md`)
     const orchestrator = new DreamOrchestrator(deps({
       inventories: [
         inventory(SHARED, 'shared', [
@@ -438,22 +471,22 @@ describe('plan: candidate ranking', () => {
       // every note, which a small cap is the only way to guarantee.
       globalIndex: { budgetTokens: 1500, usedTokens: 2000, remainingTokens: -500 },
       vectors: async () => new Map<string, number[]>([
-        [`${SHARED}/GLOBAL.md`, [1, 0]],
+        [hostPath(`${SHARED}/GLOBAL.md`), [1, 0]],
         [a, [0.99, 0.01]],
         [b, [0.98, 0.02]],
       ]),
     }))
     const plan = await orchestrator.plan()
     const candidatePaths = plan.candidates.map((candidate) => candidate.path)
-    expect(candidatePaths).not.toContain(`${SHARED}/GLOBAL.md`)
-    expect(candidatePaths).toContain(`${READ_ONLY}/GLOBAL.md`)
+    expect(candidatePaths).not.toContain(hostPath(`${SHARED}/GLOBAL.md`))
+    expect(candidatePaths).toContain(hostPath(`${READ_ONLY}/GLOBAL.md`))
     // The protected copy carries a near-duplicate vector and still never clusters.
     expect(plan.clusters).toEqual([[a, b]])
     // Budget math honesty: the protected note counts, it just never works.
     expect(plan.budget.globalNoteCount).toBe(4)
-    expect(plan.budget.globalNotePaths).toEqual([`${READ_ONLY}/GLOBAL.md`, `${SHARED}/GLOBAL.md`, a, b])
-    expect(plan.budget.compactableGlobalNotePaths).toEqual([`${READ_ONLY}/GLOBAL.md`, a, b])
-    expect(plan.plan).not.toContain(`${SHARED}/GLOBAL.md`)
+    expect(plan.budget.globalNotePaths).toEqual([hostPath(`${READ_ONLY}/GLOBAL.md`), hostPath(`${SHARED}/GLOBAL.md`), a, b])
+    expect(plan.budget.compactableGlobalNotePaths).toEqual([hostPath(`${READ_ONLY}/GLOBAL.md`), a, b])
+    expect(plan.plan).not.toContain(hostPath(`${SHARED}/GLOBAL.md`))
   })
 
   it('answers the cannot-help work plan when every live global note is protected', async () => {
@@ -469,7 +502,7 @@ describe('plan: candidate ranking', () => {
     expect(plan.budget.globalNoteCount).toBe(1)
     expect(plan.budget.compactableGlobalNotePaths).toEqual([])
     expect(plan.plan).toBe([
-      '1. Global memory is over budget (1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter), and every live global note is a vault global file the dreaming pass never compacts: compaction cannot help; with the user\'s approval, manually tighten /vault/shared/GLOBAL.md to reclaim budget.',
+      `1. Global memory is over budget (1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter), and every live global note is a vault global file the dreaming pass never compacts: compaction cannot help; with the user's approval, manually tighten ${hostPath('/vault/shared/GLOBAL.md')} to reclaim budget.`,
       '2. Skipped check: near-duplicate analysis (no candidates to compare).',
     ].join('\n'))
   })
@@ -486,10 +519,10 @@ describe('plan: candidate ranking', () => {
     }))
     const plan = await orchestrator.plan()
     expect(plan.plan).toBe([
-      '1. Split timeline /vault/shared/timeline.md: keep the conclusion in it and move the history into a /vault/shared/timeline_history.md note at the vault root (reserved, never indexed).',
-      '2. Compact global note /vault/shared/stale-global.md: it injects into every session; tighten it to a conclusion pointer.',
-      '3. Review (unread-since-last-dream, global-over-budget): /vault/shared/stale-global.md: verify it with memory_read; correct it or set archive=true when it no longer holds.',
-      '4. Global memory is over budget (1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter). 1 live global notes inject; as the lighter remedy, compact just these notes, least-read first: /vault/shared/stale-global.md; survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves. Also suggest to the user that executing this plan via operation run is the much heavier, more complete optimization of the whole memory store.',
+      `1. Split timeline ${hostPath('/vault/shared/timeline.md')}: keep the conclusion in it and move the history into a ${hostPath('/vault/shared/timeline_history.md')} note at the vault root (reserved, never indexed).`,
+      `2. Compact global note ${hostPath('/vault/shared/stale-global.md')}: it injects into every session; tighten it to a conclusion pointer.`,
+      `3. Review (unread-since-last-dream, global-over-budget): ${hostPath('/vault/shared/stale-global.md')}: verify it with memory_read; correct it or set archive=true when it no longer holds.`,
+      `4. Global memory is over budget (1800 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter). 1 live global notes inject; as the lighter remedy, compact just these notes, least-read first: ${hostPath('/vault/shared/stale-global.md')}; survey with memory_search, review with memory_read, merge or correct with memory_write, retire the weakest with archive: true; ask the user to approve this manual compaction and do not start until the user approves. Also suggest to the user that executing this plan via operation run is the much heavier, more complete optimization of the whole memory store.`,
       '5. Skipped check: near-duplicate analysis (no stored vectors available: the vector index is cold or the candidates are unindexed).',
     ].join('\n'))
   })
@@ -508,7 +541,7 @@ describe('plan: candidate ranking', () => {
     const plan = await orchestrator.plan()
     expect(plan.budget.overBudget).toBe(false)
     expect(plan.plan).toBe([
-      '1. Split timeline /vault/shared/timeline.md: keep the conclusion in it and move the history into a /vault/shared/timeline_history.md note at the vault root (reserved, never indexed).',
+      `1. Split timeline ${hostPath('/vault/shared/timeline.md')}: keep the conclusion in it and move the history into a ${hostPath('/vault/shared/timeline_history.md')} note at the vault root (reserved, never indexed).`,
       '2. Global budget headroom: 1 live global notes, 1200 of 1500 tokens injected by turn start in this development cycle; a new root session starts a fresh cycle and a host restart clears the counter.',
       '3. Skipped check: near-duplicate analysis (no stored vectors available: the vector index is cold or the candidates are unindexed).',
     ].join('\n'))
@@ -529,7 +562,7 @@ describe('prompt: seed once, render tunables on every load', () => {
     const fs = new MemFs()
     const orchestrator = new DreamOrchestrator(deps({ fs, config: promptTunableConfig() }))
     const first = orchestrator.loadPrompt()
-    expect(fs.files.get(`${DB}/dream-prompt.md`)).toBe(DEFAULT_DREAM_PROMPT)
+    expect(fs.files.get(hostPath(`${DB}/dream-prompt.md`))).toBe(DEFAULT_DREAM_PROMPT)
     expect(first).toContain('12288')
     expect(first).toContain('2500')
     expect(first).toContain('0.92')
@@ -541,14 +574,14 @@ describe('prompt: seed once, render tunables on every load', () => {
     expect(first).toContain('`DREAMS.md` in the first shared vault\'s .obsidian-mem/metadata/')
     expect(first).not.toContain('at the first shared vault root')
     expect(first).not.toContain('{{')
-    expect(fs.mutations).toEqual([`mkdirp ${DB}`, `writeFile ${DB}/dream-prompt.md`])
+    expect(fs.mutations).toEqual([`mkdirp ${DB}`, `writeFile ${hostPath(`${DB}/dream-prompt.md`)}`])
     // Second load: no re-seed, same render.
     expect(orchestrator.loadPrompt()).toBe(first)
     expect(fs.mutations).toHaveLength(2)
   })
 
   it('keeps user edits and re-renders tunables from changed config', () => {
-    const fs = new MemFs({ dirs: [DB], files: { [`${DB}/dream-prompt.md`]: 'Split notes above {{NOTE_TIMELINE_BYTES}} bytes; budget {{GLOBAL_MEMORY_TOKENS}}.' } })
+    const fs = new MemFs({ dirs: [DB], files: { [hostPath(`${DB}/dream-prompt.md`)]: 'Split notes above {{NOTE_TIMELINE_BYTES}} bytes; budget {{GLOBAL_MEMORY_TOKENS}}.' } })
     const orchestrator = new DreamOrchestrator(deps({ fs, config: promptTunableConfig() }))
     expect(orchestrator.loadPrompt()).toBe('Split notes above 12288 bytes; budget 2500.')
     // A config change is picked up next load without touching the file; 900 is
@@ -615,7 +648,7 @@ describe('run: single flight and the launch sequence', () => {
 
   it('launches session dream-<uuid>, followups the prompt plus plan, disposes, and stamps after scoring', async () => {
     const fs = stampedFs({
-      [`${DB}/state/relevancy.json`]: JSON.stringify({ [`${SHARED}/going-stale.md`]: 0.05 }),
+      [hostPath(`${DB}/state/relevancy.json`)]: JSON.stringify({ [hostPath(`${SHARED}/going-stale.md`)]: 0.05 }),
     })
     const inventories = [inventory(SHARED, 'shared', [
       note(SHARED, 'touched', { meta: { read_count: 2, last_read_at: '2026-11-01' } }),
@@ -655,19 +688,19 @@ describe('run: single flight and the launch sequence', () => {
     // Relevancy: touched bumped to 1.0 (read after the previous stamp),
     // going-stale decayed 0.05 -> 0 (flagged for archive review), untouched
     // never accessed and untracked so it stays out of the sidecar.
-    const relevancy = JSON.parse(fs.files.get(`${DB}/state/relevancy.json`) ?? '{}') as Record<string, number>
+    const relevancy = JSON.parse(fs.files.get(hostPath(`${DB}/state/relevancy.json`)) ?? '{}') as Record<string, number>
     expect(relevancy).toEqual({
-      [`${SHARED}/touched.md`]: 1,
-      [`${SHARED}/going-stale.md`]: 0,
+      [hostPath(`${SHARED}/touched.md`)]: 1,
+      [hostPath(`${SHARED}/going-stale.md`)]: 0,
     })
     expect(summary.bumped).toBe(1)
     expect(summary.degraded).toBe(1)
     expect(summary.notes).toBe(3)
-    expect(summary.archiveCandidates).toEqual([`${SHARED}/going-stale.md`])
+    expect(summary.archiveCandidates).toEqual([hostPath(`${SHARED}/going-stale.md`)])
 
     // Order load-bearing: scoring read the PREVIOUS stamp; only then did
     // the stamp move to now.
-    const state = JSON.parse(fs.files.get(`${DB}/state/state.json`) ?? '{}') as { lastDreamAt: number }
+    const state = JSON.parse(fs.files.get(hostPath(`${DB}/state/state.json`)) ?? '{}') as { lastDreamAt: number }
     expect(state.lastDreamAt).toBeGreaterThan(Date.parse(LAST_DREAM_ISO))
     expect(logs.some((entry) => entry.includes('done'))).toBe(true)
   })
@@ -685,10 +718,10 @@ describe('run: single flight and the launch sequence', () => {
     // bucket off meta.cwd, and its absence is why dream transcripts 404 in
     // the GUI (PLAN-dream-meta-cwd TASK-001).
     const recorder = fakeGateway()
-    const config = configFixture({ milvus: { mode: 'spawn', address: '', dbPath: '/srv/other-mem-db', readinessTimeoutMs: 1, uvxPath: '' } })
+    const config = configFixture({ milvus: { mode: 'spawn', address: '', dbPath: hostPath('/srv/other-mem-db'), readinessTimeoutMs: 1, uvxPath: '' } })
     await new DreamOrchestrator(deps({ gateway: recorder.gateway, config })).startRun().done
     expect(recorder.created).toHaveLength(1)
-    expect(recorder.created[0]?.meta).toEqual({ cwd: '/srv/other-mem-db' })
+    expect(recorder.created[0]?.meta).toEqual({ cwd: hostPath('/srv/other-mem-db') })
   })
 
   it('resolves the model by precedence: per-run override over config, config over host', async () => {
@@ -726,8 +759,8 @@ describe('run: single flight and the launch sequence', () => {
     expect(orchestrator.lastSummary?.ok).toBe(false)
     expect(orchestrator.lastSummary?.error).toContain('agent died')
     // Failed run: no stamp, but the prompt seed (from plan) stands.
-    expect(fs.files.has(`${DB}/state/state.json`)).toBe(false)
-    expect(fs.files.has(`${DB}/dream-prompt.md`)).toBe(true)
+    expect(fs.files.has(hostPath(`${DB}/state/state.json`))).toBe(false)
+    expect(fs.files.has(hostPath(`${DB}/dream-prompt.md`))).toBe(true)
   })
 
   it('rejects the run as blocked when no agents service is mounted', () => {
@@ -746,11 +779,11 @@ describe('run: single flight and the launch sequence', () => {
     await new DreamOrchestrator(deps({ fs, inventories, gateway: fakeGateway().gateway })).startRun().done
     // New layout: the diary lives at <vault>/.obsidian-mem/metadata/DREAMS.md
     // and the sidecar dir is created on demand (un-migrated vaults lack it).
-    expect(fs.mutations).toContain(`mkdirp ${SHARED}/.obsidian-mem/metadata`)
-    const diary = fs.files.get(`${SHARED}/.obsidian-mem/metadata/DREAMS.md`)
+    expect(fs.mutations).toContain(`mkdirp ${hostPath(`${SHARED}/.obsidian-mem/metadata`)}`)
+    const diary = fs.files.get(hostPath(`${SHARED}/.obsidian-mem/metadata/DREAMS.md`))
     expect(diary).toContain('Dream (run')
     // Never a vault-root diary.
-    expect(fs.files.has(`${SHARED}/DREAMS.md`)).toBe(false)
+    expect(fs.files.has(hostPath(`${SHARED}/DREAMS.md`))).toBe(false)
     // A second run must not touch the diary (agent-written or seeded).
     const before = fs.mutations.length
     await new DreamOrchestrator(deps({ fs, inventories, gateway: fakeGateway().gateway })).startRun().done
@@ -1153,7 +1186,7 @@ describe('run: onRunSucceeded ok-path dep', () => {
       onRunSucceeded: () => {
         // Observe the stamp from inside the dep: only the ok-path write
         // moves it past the seeded LAST_DREAM_ISO value.
-        const state = JSON.parse(fs.files.get(`${DB}/state/state.json`) ?? 'null') as { lastDreamAt?: number } | null
+        const state = JSON.parse(fs.files.get(hostPath(`${DB}/state/state.json`)) ?? 'null') as { lastDreamAt?: number } | null
         observedStamps.push(state?.lastDreamAt ?? null)
       },
     }))
@@ -1241,7 +1274,7 @@ describe('run: memory git commit seam', () => {
         messages.push(message)
         // Observe the stamp from inside the dep: only the ok-path write
         // moves it past the seeded LAST_DREAM_ISO value.
-        const state = JSON.parse(fs.files.get(`${DB}/state/state.json`) ?? 'null') as { lastDreamAt?: number } | null
+        const state = JSON.parse(fs.files.get(hostPath(`${DB}/state/state.json`)) ?? 'null') as { lastDreamAt?: number } | null
         stampsSeen.push(state?.lastDreamAt ?? null)
         return [{ vault: SHARED, hash: 'a'.repeat(40) }]
       },
@@ -1333,7 +1366,7 @@ describe('run: launch text carries the Pre-Sync fetch outcomes', () => {
         // Observed at call time: the launch order is plan, fetch, create.
         expect(recorder.calls).toEqual([])
         syncCalls += 1
-        return [{ vault: '/vault/one', fetched: true }, { vault: '/vault/two', fetched: true }]
+        return [{ vault: hostPath('/vault/one'), fetched: true }, { vault: hostPath('/vault/two'), fetched: true }]
       },
     }))
     const summary = await orchestrator.startRun().done
@@ -1341,7 +1374,7 @@ describe('run: launch text carries the Pre-Sync fetch outcomes', () => {
     expect(syncCalls).toBe(1)
     const text = launchText(recorder.followups[0])
     expect(text).toContain('# Work plan for Step 1 of this run')
-    expect(text.endsWith('Memory git roots fetched by the plugin before this launch: /vault/one, /vault/two\n')).toBe(true)
+    expect(text.endsWith(`Memory git roots fetched by the plugin before this launch: ${hostPath('/vault/one')}, ${hostPath('/vault/two')}\n`)).toBe(true)
   })
 
   it('marks a vault whose fetch did not complete and still launches honestly', async () => {
@@ -1349,14 +1382,14 @@ describe('run: launch text carries the Pre-Sync fetch outcomes', () => {
     const orchestrator = new DreamOrchestrator(deps({
       gateway: recorder.gateway,
       syncMemory: async () => [
-        { vault: '/vault/one', fetched: true },
-        { vault: '/vault/two', fetched: false },
+        { vault: hostPath('/vault/one'), fetched: true },
+        { vault: hostPath('/vault/two'), fetched: false },
       ],
     }))
     const summary = await orchestrator.startRun().done
     expect(summary.ok).toBe(true)
     expect(launchText(recorder.followups[0]).endsWith(
-      'Memory git roots fetched by the plugin before this launch: /vault/one, /vault/two (fetch did not complete)\n',
+      `Memory git roots fetched by the plugin before this launch: ${hostPath('/vault/one')}, ${hostPath('/vault/two')} (fetch did not complete)\n`,
     )).toBe(true)
   })
 
@@ -1406,7 +1439,7 @@ describe('run: failed-turn detection from the session log (TASK-003)', () => {
     expect(recorder.calls).toEqual(['create', 'followup', 'whenIdle', 'dispose'])
     // Failed run: previous stamp untouched, no relevancy sidecar, no diary seed.
     expect(orchestrator.lastDreamAt()).toBe(Date.parse(LAST_DREAM_ISO))
-    expect(fs.files.has(`${DB}/state/relevancy.json`)).toBe(false)
+    expect(fs.files.has(hostPath(`${DB}/state/relevancy.json`))).toBe(false)
     expect(fs.mutations.some((entry) => entry.includes('DREAMS.md'))).toBe(false)
   })
 
@@ -1426,9 +1459,9 @@ describe('run: failed-turn detection from the session log (TASK-003)', () => {
     const summary = await orchestrator.startRun().done
     expect(summary.ok).toBe(true)
     expect(summary.bumped).toBe(1)
-    const state = JSON.parse(fs.files.get(`${DB}/state/state.json`) ?? '{}') as { lastDreamAt: number }
+    const state = JSON.parse(fs.files.get(hostPath(`${DB}/state/state.json`)) ?? '{}') as { lastDreamAt: number }
     expect(state.lastDreamAt).toBeGreaterThan(Date.parse(LAST_DREAM_ISO))
-    expect(fs.files.has(`${DB}/state/relevancy.json`)).toBe(true)
+    expect(fs.files.has(hostPath(`${DB}/state/relevancy.json`))).toBe(true)
   })
 
   it('completes with a warning naming the slice when session or ownEvents is absent', async () => {
@@ -1457,7 +1490,7 @@ describe('dream log: readDreamLog, appendDreamLog, editDreamLog', () => {
   it('log_read answers the exact text and the first existing shared vault path', () => {
     const fs = new MemFs({ files: { [DIARY]: DIARY_TEXT } })
     const inventories = [
-      goneInventory('/vault/gone', 'shared'),
+      goneInventory(hostPath('/vault/gone'), 'shared'),
       inventory(READ_ONLY, 'read-only', []),
       inventory(SHARED, 'shared', []),
     ]
@@ -1477,7 +1510,7 @@ describe('dream log: readDreamLog, appendDreamLog, editDreamLog', () => {
       message: `replaced the dream log at ${DIARY} with ${String(created.length)} characters`,
     })
     expect(fs.files.get(DIARY)).toBe(created)
-    expect(fs.mutations).toContain(`mkdirp ${SHARED}/.obsidian-mem/metadata`)
+    expect(fs.mutations).toContain(`mkdirp ${hostPath(`${SHARED}/.obsidian-mem/metadata`)}`)
   })
 
   it('log_append creates a missing log with its parent dir and never needs a preceding log_read', () => {
@@ -1489,7 +1522,7 @@ describe('dream log: readDreamLog, appendDreamLog, editDreamLog', () => {
       message: `appended ${String(section.length)} characters to the dream log at ${DIARY}`,
     })
     expect(fs.files.get(DIARY)).toBe(section)
-    expect(fs.mutations).toContain(`mkdirp ${SHARED}/.obsidian-mem/metadata`)
+    expect(fs.mutations).toContain(`mkdirp ${hostPath(`${SHARED}/.obsidian-mem/metadata`)}`)
   })
 
   it('log_append newline-separates the old text without touching it', () => {
@@ -1580,7 +1613,7 @@ describe('dream log: readDreamLog, appendDreamLog, editDreamLog', () => {
   it('with no shared vault every log operation throws a plain Error naming the missing shared vault and writes nothing', () => {
     // dreamLogPath stays unresolved for a registry with no shared vault
     // and for one whose only shared vault is gone from disk.
-    for (const inventories of [[inventory(READ_ONLY, 'read-only', [])], [goneInventory('/vault/gone', 'shared')]]) {
+    for (const inventories of [[inventory(READ_ONLY, 'read-only', [])], [goneInventory(hostPath('/vault/gone'), 'shared')]]) {
       const fs = new MemFs()
       const orchestrator = new DreamOrchestrator(deps({ fs, inventories }))
       for (const operation of [

@@ -16,6 +16,7 @@ import {
   VECTOR_DIM_DEFAULT,
 } from '../../core/lib/index.js'
 import type { MemoryGitCommit, NoteMeta } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import { inventoryVault, nodeAuditFs, runStoreAudit, UNRESOLVED_LINK_ISSUE_THRESHOLD } from '../src/audit.ts'
 import type { AuditFs, AuditGitFacts, AuditReport, CollectionProbeResult } from '../src/audit.ts'
 import { DEFAULT_BUDGETS, DEFAULT_READINESS_TIMEOUT_MS, resolveServiceConfig, validateObsidianMemConfig } from '../src/config.ts'
@@ -34,8 +35,8 @@ import type { GlobalMemoryIndex, ObsidianMemStatus, ServiceFs, VaultEntry } from
  * asserts the service fs recorded zero mutations across an audit call.
  */
 
-const HOME = '/home/test'
-const DB = '/data/mem-db'
+const HOME = hostPath('/home/test')
+const DB = hostPath('/data/mem-db')
 
 // ---------------------------------------------------------------------------
 // MemAuditFs: read-only in-memory tree with a read ledger.
@@ -56,6 +57,63 @@ class MemAuditFs implements AuditFs, ServiceFs {
   /** Mutating ServiceFs calls; stays empty across audit-only work. */
   readonly mutations: string[] = []
 
+  // Lookups accept any path flavor (TASK-010): fixture data may mix a
+  // '/'-spelled tail onto a join-form base, so a direct-hit fast path is
+  // followed by a canonical-form scan. Data is stored as seeded, keeping
+  // direct field probes and the recorded reads/mutations in the caller's
+  // own form.
+  private static readonly canon = (path: string): string => path.replaceAll('\\', '/')
+
+  private getFile(path: string): string | undefined {
+    const direct = this.files.get(path) ?? this.files.get(MemAuditFs.canon(path))
+    if (direct !== undefined) {
+      return direct
+    }
+    const wanted = MemAuditFs.canon(path)
+    for (const [key, contents] of this.files) {
+      if (MemAuditFs.canon(key) === wanted) {
+        return contents
+      }
+    }
+    return undefined
+  }
+
+  private hasDir(path: string): boolean {
+    if (this.dirs.has(path) || this.dirs.has(MemAuditFs.canon(path))) {
+      return true
+    }
+    const wanted = MemAuditFs.canon(path)
+    for (const dir of this.dirs) {
+      if (MemAuditFs.canon(dir) === wanted) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private deleteFile(path: string): void {
+    const wanted = MemAuditFs.canon(path)
+    for (const key of [...this.files.keys()]) {
+      if (MemAuditFs.canon(key) === wanted) {
+        this.files.delete(key)
+      }
+    }
+  }
+
+  private getWritableBit(path: string): boolean | undefined {
+    const direct = this.writable.get(path) ?? this.writable.get(MemAuditFs.canon(path))
+    if (direct !== undefined) {
+      return direct
+    }
+    const wanted = MemAuditFs.canon(path)
+    for (const [dir, bit] of this.writable) {
+      if (MemAuditFs.canon(dir) === wanted) {
+        return bit
+      }
+    }
+    return undefined
+  }
+
   realpath(path: string): string {
     return path
   }
@@ -72,8 +130,8 @@ class MemAuditFs implements AuditFs, ServiceFs {
 
   rename(from: string, to: string): void {
     this.mutations.push(`rename ${from} -> ${to}`)
-    const moved = this.files.get(from)
-    this.files.delete(from)
+    const moved = this.getFile(from)
+    this.deleteFile(from)
     if (moved !== undefined) {
       this.files.set(to, moved)
     }
@@ -81,7 +139,7 @@ class MemAuditFs implements AuditFs, ServiceFs {
 
   unlink(path: string): void {
     this.mutations.push(`unlink ${path}`)
-    this.files.delete(path)
+    this.deleteFile(path)
   }
 
   constructor(seed: SeedTree = {}) {
@@ -98,39 +156,50 @@ class MemAuditFs implements AuditFs, ServiceFs {
   }
 
   exists(path: string): boolean {
-    return this.files.has(path) || this.dirs.has(path)
+    return this.getFile(path) !== undefined || this.hasDir(path)
   }
 
   stat(path: string): { sizeBytes: number; mtimeMs: number; directory: boolean; writable: boolean } | null {
-    const contents = this.files.get(path)
+    const contents = this.getFile(path)
     if (contents !== undefined) {
       return { sizeBytes: contents.length, mtimeMs: 1700000000000, directory: false, writable: true }
     }
-    if (this.dirs.has(path)) {
-      return { sizeBytes: 0, mtimeMs: 1700000000000, directory: true, writable: this.writable.get(path) ?? true }
+    if (this.hasDir(path)) {
+      return { sizeBytes: 0, mtimeMs: 1700000000000, directory: true, writable: this.getWritableBit(path) ?? true }
     }
     return null
   }
 
   readFile(path: string): string | null {
     this.reads.push(path)
-    return this.files.get(path) ?? null
+    return this.getFile(path) ?? null
   }
 
   listDirectory(path: string): Array<{ name: string; directory: boolean }> | null {
-    if (!this.dirs.has(path)) {
+    if (!this.hasDir(path)) {
       return null
     }
-    const prefix = `${path}/`
+    // Child grouping compares canonical forms so a '/'-spelled fixture and
+    // a join-form query land on the same children (TASK-010).
+    const base = MemAuditFs.canon(path).replace(/\/+$/, '')
+    const childName = (key: string): string | null => {
+      const canonical = MemAuditFs.canon(key)
+      if (!canonical.startsWith(base)) {
+        return null
+      }
+      return /^\/([^/]+)$/.exec(canonical.slice(base.length))?.[1] ?? null
+    }
     const entries = new Map<string, boolean>()
     for (const dir of this.dirs) {
-      if (dir.startsWith(prefix) && !dir.slice(prefix.length).includes('/')) {
-        entries.set(dir.slice(prefix.length), true)
+      const name = childName(dir)
+      if (name !== null) {
+        entries.set(name, true)
       }
     }
     for (const file of this.files.keys()) {
-      if (file.startsWith(prefix) && !file.slice(prefix.length).includes('/')) {
-        entries.set(file.slice(prefix.length), false)
+      const name = childName(file)
+      if (name !== null) {
+        entries.set(name, false)
       }
     }
     return [...entries].map(([name, directory]) => ({ name, directory }))
@@ -138,7 +207,8 @@ class MemAuditFs implements AuditFs, ServiceFs {
 }
 
 function parentOf(path: string): string {
-  return path.slice(0, path.lastIndexOf('/'))
+  // Either separator, matching the fake's join-form keys.
+  return path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')))
 }
 
 // ---------------------------------------------------------------------------
@@ -261,7 +331,7 @@ function gitFact(vaultPath: string, over: Partial<AuditGitFacts> = {}): AuditGit
 }
 
 /** A healthy shared vault: layout, .INTENTS.md, two notes, state file. */
-function healthyVault(path = '/vault/notes'): { dirs: string[], files: Record<string, string> } {
+function healthyVault(path = hostPath('/vault/notes')): { dirs: string[], files: Record<string, string> } {
   const files: Record<string, string> = {
     [`${path}/${INTENTS_FILE}`]: renderIntentsFile(),
     [`${path}/alpha.md`]: noteFixture({ index_title: 'Alpha: one', read_count: 5, last_read_at: '2026-11-05' }),
@@ -304,7 +374,7 @@ interface DepsOptions {
 }
 
 function run(deps: DepsOptions, request = {}) {
-  const vaults = deps.vaults ?? [vault('/vault/notes')]
+  const vaults = deps.vaults ?? [vault(hostPath('/vault/notes'))]
   return runStoreAudit({
     vaults,
     status: statusFixture(deps.status ?? {}),
@@ -341,7 +411,7 @@ describe('runStoreAudit: healthy store', () => {
     expect(report.stats.sharedVaultCount).toBe(1)
     expect(report.stats.expectedChunks).toBe(3)
     expect(report.rows.map((row) => row.path))
-      .toEqual(['/vault/notes/alpha.md', '/vault/notes/beta.md'])
+      .toEqual([hostPath('/vault/notes/alpha.md'), hostPath('/vault/notes/beta.md')])
     expect(report.rows[0]?.indexed).toBe(true)
     expect(report.rows[0]?.readCount).toBe(5)
   })
@@ -357,7 +427,7 @@ describe('runStoreAudit: healthy store', () => {
       files: { 'alpha.md': { contentHash: 'a', mtimeMs: 1, chunkIds: [1, 2] } },
     }))
     const report = await run({ fs })
-    expect(report.rows.map((row) => row.path)).toEqual(['/vault/notes/alpha.md', '/vault/notes/beta.md'])
+    expect(report.rows.map((row) => row.path)).toEqual([hostPath('/vault/notes/alpha.md'), hostPath('/vault/notes/beta.md')])
     expect(report.rows[0]?.indexed).toBe(true)
     expect(report.rows[1]?.indexed).toBe(false)
   })
@@ -395,7 +465,7 @@ describe('runStoreAudit: healthy store', () => {
 
 describe('runStoreAudit: vault problems', () => {
   it('reports a missing vault as an ISSUE', async () => {
-    const report = await run({ fs: new MemAuditFs(), vaults: [vault('/vault/gone')] })
+    const report = await run({ fs: new MemAuditFs(), vaults: [vault(hostPath('/vault/gone'))] })
     expect(report.ok).toBe(false)
     expect(findIssue(report, 'vault.missing')?.severity).toBe('ISSUE')
     expect(findIssue(report, 'vault.missing')?.remediation).toContain('restart')
@@ -404,7 +474,7 @@ describe('runStoreAudit: vault problems', () => {
   it('reports a vault root that is not a directory as ISSUE and a missing sidecar dir as INFO', async () => {
     // In the new layout the vault root IS the note root, so the
     // rootIsDirectory failure shape is a root that is a plain file.
-    const fs = new MemAuditFs({ files: { '/vault/notes': 'not a directory' } })
+    const fs = new MemAuditFs({ files: { [hostPath('/vault/notes')]: 'not a directory' } })
     const report = await run({ fs })
     expect(findIssue(report, 'vault.root-not-directory')?.severity).toBe('ISSUE')
     expect(findIssue(report, 'vault.sidecar-missing')?.severity).toBe('INFO')
@@ -412,14 +482,14 @@ describe('runStoreAudit: vault problems', () => {
   })
 
   it('reports a shared vault that is not writable and a read-only vault that is', async () => {
-    const seed = healthyVault('/vault/shared')
-    const other = healthyVault('/vault/ro')
+    const seed = healthyVault(hostPath('/vault/shared'))
+    const other = healthyVault(hostPath('/vault/ro'))
     const fs = new MemAuditFs({
       dirs: [...seed.dirs, ...other.dirs],
       files: { ...seed.files, ...other.files },
-      writable: { '/vault/shared': false, '/vault/ro': true },
+      writable: { [hostPath('/vault/shared')]: false, [hostPath('/vault/ro')]: true },
     })
-    const report = await run({ fs, vaults: [vault('/vault/shared'), vault('/vault/ro', 'read-only')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/vault/shared')), vault(hostPath('/vault/ro'), 'read-only')] })
     expect(findIssue(report, 'vault.writable')?.severity).toBe('ISSUE')
     expect(findIssue(report, 'vault.writable')?.remediation).toContain('read-only')
     expect(findIssue(report, 'vault.readonly-writable')?.severity).toBe('INFO')
@@ -429,7 +499,7 @@ describe('runStoreAudit: vault problems', () => {
     const fs = new MemAuditFs()
     const report = await run({ fs, vaults: [] })
     const pending = findIssue(report, 'vaults.default-pending')
-    expect(pending?.detail).toContain(defaultVaultPath(HOME))
+    expect(pending?.detail).toContain(JSON.stringify(defaultVaultPath(HOME)))
     expect(pending?.detail).toContain('will be created')
     expect(report.ok).toBe(true)
     expect(fs.reads.some((path) => path.includes('obsidian-mem'))).toBe(false)
@@ -512,28 +582,28 @@ describe('runStoreAudit: index pipeline', () => {
 
   it('reads the per-vault state file: missing, corrupt, and stale builds', async () => {
     const noState = new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata'],
-      files: { '/v/a.md': noteFixture() },
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')],
+      files: { [hostPath('/v/a.md')]: noteFixture() },
     })
-    expect(findIssue(await run({ fs: noState, vaults: [vault('/v')] }), 'state.missing')?.severity).toBe('INFO')
+    expect(findIssue(await run({ fs: noState, vaults: [vault(hostPath('/v'))] }), 'state.missing')?.severity).toBe('INFO')
 
     const corrupt = new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata'],
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')],
       files: {
-        '/v/a.md': noteFixture(),
+        [hostPath('/v/a.md')]: noteFixture(),
         [`/v/.obsidian-mem/metadata/${STATE_FILE_NAME}`]: '{ broken',
       },
     })
-    expect(findIssue(await run({ fs: corrupt, vaults: [vault('/v')] }), 'state.unreadable')?.severity).toBe('ISSUE')
+    expect(findIssue(await run({ fs: corrupt, vaults: [vault(hostPath('/v'))] }), 'state.unreadable')?.severity).toBe('ISSUE')
 
     const stale = new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata'],
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')],
       files: {
-        '/v/a.md': noteFixture(),
+        [hostPath('/v/a.md')]: noteFixture(),
         [`/v/.obsidian-mem/metadata/${STATE_FILE_NAME}`]: JSON.stringify({ version: 2, modelId: 'other/model', vectorDim: 256, files: {} }),
       },
     })
-    const report = await run({ fs: stale, vaults: [vault('/v')] })
+    const report = await run({ fs: stale, vaults: [vault(hostPath('/v'))] })
     expect(findIssue(report, 'state.stale-model')?.severity).toBe('ISSUE')
     expect(findIssue(report, 'state.stale-dim')?.severity).toBe('ISSUE')
   })
@@ -543,18 +613,18 @@ describe('runStoreAudit: index pipeline', () => {
     // misplaced, the pre-migration root copy included; other reserved names
     // are only misplaced below the root.
     const fs = new MemAuditFs({
-      dirs: ['/v', '/v/deep', '/v/.obsidian-mem/metadata'],
+      dirs: [hostPath('/v'), hostPath('/v/deep'), hostPath('/v/.obsidian-mem/metadata')],
       files: {
-        '/v/DREAMS.md': '# diary at the wrong place',
-        '/v/deep/a_history.md': '# history in the wrong place',
-        '/v/a.md': noteFixture(),
+        [hostPath('/v/DREAMS.md')]: '# diary at the wrong place',
+        [hostPath('/v/deep/a_history.md')]: '# history in the wrong place',
+        [hostPath('/v/a.md')]: noteFixture(),
       },
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     const misplaced = findIssue(report, 'reserved.placement')
     expect(misplaced?.severity).toBe('ISSUE')
-    expect(misplaced?.detail).toContain('/v/DREAMS.md')
-    expect(misplaced?.detail).toContain('/v/deep/a_history.md')
+    expect(misplaced?.detail).toContain(JSON.stringify(hostPath('/v/DREAMS.md')))
+    expect(misplaced?.detail).toContain(JSON.stringify(hostPath('/v/deep/a_history.md')))
     expect(misplaced?.remediation).toContain('move it to <vault>/.obsidian-mem/metadata/')
   })
 })
@@ -563,16 +633,16 @@ describe('runStoreAudit: note bloat classes', () => {
   it('flags a huge note WITHOUT reading it', async () => {
     const huge = `${'x'.repeat(4 * 1024 * 1024 + 16)}`
     const fs = new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata'],
-      files: { '/v/planted.md': huge, '/v/a.md': noteFixture() },
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')],
+      files: { [hostPath('/v/planted.md')]: huge, [hostPath('/v/a.md')]: noteFixture() },
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     const flagged = findIssue(report, 'notes.huge-not-read')
     expect(flagged?.severity).toBe('INFO')
     expect(flagged?.detail).toContain('planted.md')
-    expect(fs.reads).not.toContain('/v/planted.md')
-    expect(report.stats.hugeNotReadNotes).toEqual(['/v/planted.md'])
-    const row = report.rows.find((entry) => entry.path === '/v/planted.md')
+    expect(fs.reads).not.toContain(hostPath('/v/planted.md'))
+    expect(report.stats.hugeNotReadNotes).toEqual([hostPath('/v/planted.md')])
+    const row = report.rows.find((entry) => entry.path === hostPath('/v/planted.md'))
     expect(row?.flaggedNotRead).toBe(true)
     expect(row?.sizeBytes).toBeGreaterThan(4 * 1024 * 1024)
   })
@@ -580,10 +650,10 @@ describe('runStoreAudit: note bloat classes', () => {
   it('reports oversized notes as the timeline INFO with the _history remediation', async () => {
     const fat = noteFixture({ index_title: 'Timeline: pr by pr' }) + 'y'.repeat(12 * 1024)
     const fs = new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata'],
-      files: { '/v/timeline.md': fat },
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')],
+      files: { [hostPath('/v/timeline.md')]: fat },
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     const oversized = findIssue(report, 'notes.oversized')
     expect(oversized?.severity).toBe('INFO')
     expect(oversized?.remediation).toContain('_history.md')
@@ -592,10 +662,10 @@ describe('runStoreAudit: note bloat classes', () => {
 
   it('reports malformed frontmatter as an ISSUE with the parse error echoed quoted', async () => {
     const fs = new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata'],
-      files: { '/v/bad.md': '---\nfoo: [unclosed\nbar: "unterminated\n---\nbody\n' },
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')],
+      files: { [hostPath('/v/bad.md')]: '---\nfoo: [unclosed\nbar: "unterminated\n---\nbody\n' },
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     const malformed = findIssue(report, 'notes.malformed')
     expect(malformed?.severity).toBe('ISSUE')
     expect(malformed?.detail).toContain('bad.md')
@@ -616,7 +686,7 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
 
   function linkFs(files: Record<string, string>): MemAuditFs {
     return new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata'],
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')],
       files: { [`/v/${INTENTS_FILE}`]: renderIntentsFile(), ...files },
     })
   }
@@ -627,10 +697,10 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
 
   it('stays silent when links resolve by title, filename, or heading anchor', async () => {
     const fs = linkFs({
-      '/v/alpha.md': noteFixture({ index_title: 'Alpha: one' }),
-      '/v/beta.md': linkedNote(['Alpha: one', 'alpha', 'Alpha: one#Deep']),
+      [hostPath('/v/alpha.md')]: noteFixture({ index_title: 'Alpha: one' }),
+      [hostPath('/v/beta.md')]: linkedNote(['Alpha: one', 'alpha', 'Alpha: one#Deep']),
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     expect(linkIssueIds(report)).toEqual([])
     expect(report.ok).toBe(true)
   })
@@ -638,33 +708,33 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
   it('resolves alias links through the modelled aliases of the target note (TASK-009)', async () => {
     const fs = linkFs({
       // aliases arrives through NoteMeta now, not a second raw parse.
-      '/v/gamma.md': linkedNote([], { index_title: 'Gamma: aliased', aliases: ['Alfy', 'Gammish'] }),
-      '/v/delta.md': linkedNote(['Alfy', 'Gammish']),
+      [hostPath('/v/gamma.md')]: linkedNote([], { index_title: 'Gamma: aliased', aliases: ['Alfy', 'Gammish'] }),
+      [hostPath('/v/delta.md')]: linkedNote(['Alfy', 'Gammish']),
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     expect(linkIssueIds(report)).toEqual([])
   })
 
   it('names source note and target in one INFO line per miss, deduped per note', async () => {
     const fs = linkFs({
-      '/v/alpha.md': linkedNote(['nonexistent-note', 'nonexistent-note']),
+      [hostPath('/v/alpha.md')]: linkedNote(['nonexistent-note', 'nonexistent-note']),
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     const miss = findIssue(report, 'links.unresolved')
     expect(miss?.severity).toBe('INFO')
     expect(miss?.detail).toContain('has 1 unresolved wikilink target:')
-    expect(miss?.detail).toContain('"nonexistent-note" in "/v/alpha.md"')
+    expect(miss?.detail).toContain('"nonexistent-note" in ' + JSON.stringify(hostPath('/v/alpha.md')))
     expect(miss?.remediation).toContain('forward stub')
     expect(report.ok).toBe(true)
   })
 
   it('ignores links owned by archived notes and resolves links TO archived notes', async () => {
     const fs = linkFs({
-      '/v/gone.md': noteFixture({ index_title: 'Gone: retired', archive: true }),
-      '/v/old.md': linkedNote(['dead-dead-dead'], { index_title: 'Old: retired author', archive: true }),
-      '/v/live.md': linkedNote(['gone', 'Gone: retired']),
+      [hostPath('/v/gone.md')]: noteFixture({ index_title: 'Gone: retired', archive: true }),
+      [hostPath('/v/old.md')]: linkedNote(['dead-dead-dead'], { index_title: 'Old: retired author', archive: true }),
+      [hostPath('/v/live.md')]: linkedNote(['gone', 'Gone: retired']),
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     expect(linkIssueIds(report)).toEqual([])
   })
 
@@ -672,8 +742,8 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
     const targets = (count: number) => Array.from({ length: count }, (_, i) => `missing-${i + 1}`)
 
     const at = await run({
-      fs: linkFs({ '/v/alpha.md': linkedNote(targets(UNRESOLVED_LINK_ISSUE_THRESHOLD)) }),
-      vaults: [vault('/v')],
+      fs: linkFs({ [hostPath('/v/alpha.md')]: linkedNote(targets(UNRESOLVED_LINK_ISSUE_THRESHOLD)) }),
+      vaults: [vault(hostPath('/v'))],
     })
     const debt = findIssue(at, 'links.unresolved-debt')
     expect(debt?.severity).toBe('ISSUE')
@@ -683,8 +753,8 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
     expect(at.ok).toBe(false)
 
     const below = await run({
-      fs: linkFs({ '/v/alpha.md': linkedNote(targets(UNRESOLVED_LINK_ISSUE_THRESHOLD - 1)) }),
-      vaults: [vault('/v')],
+      fs: linkFs({ [hostPath('/v/alpha.md')]: linkedNote(targets(UNRESOLVED_LINK_ISSUE_THRESHOLD - 1)) }),
+      vaults: [vault(hostPath('/v'))],
     })
     expect(findIssue(below, 'links.unresolved')?.severity).toBe('INFO')
     expect(findIssue(below, 'links.unresolved-debt')).toBeUndefined()
@@ -695,36 +765,36 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
     // [[Dup]] answers BOTH dup.md's filename (and its stem key) and q.md's
     // index_title: neither note owns the target alone.
     const fs = linkFs({
-      '/v/dup.md': noteFixture({ index_title: 'Different Heading' }),
-      '/v/q.md': noteFixture({ index_title: 'Dup' }),
-      '/v/linker.md': linkedNote(['Dup']),
+      [hostPath('/v/dup.md')]: noteFixture({ index_title: 'Different Heading' }),
+      [hostPath('/v/q.md')]: noteFixture({ index_title: 'Dup' }),
+      [hostPath('/v/linker.md')]: linkedNote(['Dup']),
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     const ambiguous = findIssue(report, 'links.ambiguous')
     expect(ambiguous?.severity).toBe('ISSUE')
-    expect(ambiguous?.detail).toContain('"Dup" -> "/v/dup.md", "/v/q.md"')
+    expect(ambiguous?.detail).toContain('"Dup" -> ' + JSON.stringify(hostPath('/v/dup.md')) + ', ' + JSON.stringify(hostPath('/v/q.md')))
     expect(report.ok).toBe(false)
   })
 
   it('resolves embeds of attachment files that are not notes', async () => {
     const fs = linkFs({
-      '/v/flow.png': 'PNG bytes',
-      '/v/diagram.md': bodyNote('Diagram: ![[flow.png]]\n', { index_title: 'Flow: diagram' }),
+      [hostPath('/v/flow.png')]: 'PNG bytes',
+      [hostPath('/v/diagram.md')]: bodyNote('Diagram: ![[flow.png]]\n', { index_title: 'Flow: diagram' }),
     })
-    const report = await run({ fs, vaults: [vault('/v')] })
+    const report = await run({ fs, vaults: [vault(hostPath('/v'))] })
     expect(linkIssueIds(report)).toEqual([])
   })
 
   it('skips anchor-only links and the whole check for read-only vaults', async () => {
     const anchored = await run({
-      fs: linkFs({ '/v/a.md': bodyNote('see [[#Own Section]] below\n', { index_title: 'A: self anchor' }) }),
-      vaults: [vault('/v')],
+      fs: linkFs({ [hostPath('/v/a.md')]: bodyNote('see [[#Own Section]] below\n', { index_title: 'A: self anchor' }) }),
+      vaults: [vault(hostPath('/v'))],
     })
     expect(linkIssueIds(anchored)).toEqual([])
 
     const readOnly = await run({
-      fs: linkFs({ '/v/a.md': linkedNote(['missing-target'], { index_title: 'A: links out' }) }),
-      vaults: [vault('/v', 'read-only')],
+      fs: linkFs({ [hostPath('/v/a.md')]: linkedNote(['missing-target'], { index_title: 'A: links out' }) }),
+      vaults: [vault(hostPath('/v'), 'read-only')],
     })
     expect(linkIssueIds(readOnly)).toEqual([])
   })
@@ -733,7 +803,7 @@ describe('runStoreAudit: wikilink resolution (TASK-013)', () => {
 describe('runStoreAudit: model cache and dreaming lines', () => {
   it('reports an uncached embedding model', async () => {
     const report = await run({ fs: seedHealthy() })
-    expect(findIssue(report, 'model.uncached')?.detail).toContain(modelCacheDir(HOME))
+    expect(findIssue(report, 'model.uncached')?.detail).toContain(JSON.stringify(modelCacheDir(HOME)))
   })
 
   it('stays quiet about the model once the cache dir has content', async () => {
@@ -752,22 +822,22 @@ describe('runStoreAudit: model cache and dreaming lines', () => {
     // dir (empty) can hold the probe's attention, pinning that the audit
     // reads the config, not the layout default.
     const fs = new MemAuditFs({
-      dirs: [...seed.dirs, '/cache/models'],
+      dirs: [...seed.dirs, hostPath('/cache/models')],
       files: { ...seed.files, [`${modelCacheDir(HOME)}/model.onnx`]: 'ONNX' },
     })
-    const report = await run({ fs, config: { model: { cacheDir: '/cache/models' } } })
+    const report = await run({ fs, config: { model: { cacheDir: hostPath('/cache/models') } } })
     const uncached = findIssue(report, 'model.uncached')
-    expect(uncached?.detail).toContain('/cache/models')
+    expect(uncached?.detail).toContain(JSON.stringify(hostPath('/cache/models')))
     expect(uncached?.detail).not.toContain(modelCacheDir(HOME))
   })
 
   it('stays quiet when the configured model.cacheDir has content', async () => {
     const seed = healthyVault()
     const fs = new MemAuditFs({
-      dirs: [...seed.dirs, '/cache/models'],
-      files: { ...seed.files, '/cache/models/model.onnx': 'ONNX' },
+      dirs: [...seed.dirs, hostPath('/cache/models')],
+      files: { ...seed.files, [hostPath('/cache/models/model.onnx')]: 'ONNX' },
     })
-    const report = await run({ fs, config: { model: { cacheDir: '/cache/models' } } })
+    const report = await run({ fs, config: { model: { cacheDir: hostPath('/cache/models') } } })
     expect(issueIds(report)).not.toContain('model.uncached')
   })
 
@@ -787,23 +857,23 @@ describe('runStoreAudit: model cache and dreaming lines', () => {
 describe('runStoreAudit: global budget section', () => {
   function budgetFs(): MemAuditFs {
     return new MemAuditFs({
-      dirs: ['/v', '/v/.obsidian-mem/metadata', modelCacheDir(HOME)],
+      dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata'), modelCacheDir(HOME)],
       files: {
-        '/v/unread.md': noteFixture({ index_title: 'Unread: global', type: 'global' }),
-        '/v/read-once.md': noteFixture({ index_title: 'Once: global', type: 'global', read_count: 1, last_read_at: '2026-10-01' }),
-        '/v/popular.md': noteFixture({ index_title: 'Popular: global', type: 'global', read_count: 9, last_read_at: '2026-11-10' }),
-        '/v/domain-note.md': noteFixture({ index_title: 'Domain: not global', type: 'domain' }),
-        '/v/archived-global.md': noteFixture({ index_title: 'Archived: global', type: 'global', archive: true }),
+        [hostPath('/v/unread.md')]: noteFixture({ index_title: 'Unread: global', type: 'global' }),
+        [hostPath('/v/read-once.md')]: noteFixture({ index_title: 'Once: global', type: 'global', read_count: 1, last_read_at: '2026-10-01' }),
+        [hostPath('/v/popular.md')]: noteFixture({ index_title: 'Popular: global', type: 'global', read_count: 9, last_read_at: '2026-11-10' }),
+        [hostPath('/v/domain-note.md')]: noteFixture({ index_title: 'Domain: not global', type: 'domain' }),
+        [hostPath('/v/archived-global.md')]: noteFixture({ index_title: 'Archived: global', type: 'global', archive: true }),
       },
     })
   }
 
   it('lists live global notes least-read first, excluding archived and non-global', async () => {
-    const report = await run({ fs: budgetFs(), collection: null, vaults: [vault('/v')] })
+    const report = await run({ fs: budgetFs(), collection: null, vaults: [vault(hostPath('/v'))] })
     expect(report.budget.globalNotePaths).toEqual([
-      '/v/unread.md',
-      '/v/read-once.md',
-      '/v/popular.md',
+      hostPath('/v/unread.md'),
+      hostPath('/v/read-once.md'),
+      hostPath('/v/popular.md'),
     ])
     expect(report.budget.globalNoteCount).toBe(3)
     // No note here is /v's globalFile (GLOBAL.md), so all stay compactable.
@@ -811,7 +881,7 @@ describe('runStoreAudit: global budget section', () => {
   })
 
   it('over budget: reports an ISSUE naming the manual compaction list and the memory_dream suggestion', async () => {
-    const report = await run({ fs: budgetFs(), globalIndex: globalIndexFixture({ usedTokens: 2000 }), vaults: [vault('/v')] })
+    const report = await run({ fs: budgetFs(), globalIndex: globalIndexFixture({ usedTokens: 2000 }), vaults: [vault(hostPath('/v'))] })
     const over = findIssue(report, 'budget.over')
     expect(over?.severity).toBe('ISSUE')
     expect(over?.remediation).toContain('as the lighter remedy, compact the global memory only, least-read first')
@@ -828,7 +898,7 @@ describe('runStoreAudit: global budget section', () => {
   // turn-start channel of one development cycle) and what resets it, never
   // Budget A's summed-since-the-last-dream window.
   it('budget.over names the channel and the cycle window that resets it', async () => {
-    const report = await run({ fs: budgetFs(), globalIndex: globalIndexFixture({ usedTokens: 2000 }), vaults: [vault('/v')] })
+    const report = await run({ fs: budgetFs(), globalIndex: globalIndexFixture({ usedTokens: 2000 }), vaults: [vault(hostPath('/v'))] })
     const over = findIssue(report, 'budget.over')
     expect(over?.detail).toContain('2000 of 1500 tokens injected by turn start in this development cycle')
     expect(over?.detail).toContain('a new root session starts a fresh cycle and a host restart clears the counter')
@@ -837,7 +907,7 @@ describe('runStoreAudit: global budget section', () => {
   })
 
   it('honors the tracker overBudget echo even at zero used tokens', async () => {
-    const report = await run({ fs: budgetFs(), globalIndex: globalIndexFixture({ usedTokens: 0, overBudget: true }), vaults: [vault('/v')] })
+    const report = await run({ fs: budgetFs(), globalIndex: globalIndexFixture({ usedTokens: 0, overBudget: true }), vaults: [vault(hostPath('/v'))] })
     expect(report.budget.measured).toBe(true)
     expect(report.budget.overBudget).toBe(true)
     expect(issueIds(report)).toContain('budget.over')
@@ -848,12 +918,12 @@ describe('runStoreAudit: global budget section', () => {
   // globalFile, so B's GLOBAL.md is an ordinary note.
   function perVaultGlobalFs(): MemAuditFs {
     return new MemAuditFs({
-      dirs: ['/vA', '/vB', '/vB/notes', modelCacheDir(HOME)],
+      dirs: [hostPath('/vA'), hostPath('/vB'), hostPath('/vB/notes'), modelCacheDir(HOME)],
       files: {
-        '/vA/GLOBAL.md': noteFixture({ index_title: 'A global', type: 'global' }),
-        '/vA/loose.md': noteFixture({ index_title: 'Loose global', type: 'global', read_count: 1, last_read_at: '2026-10-01' }),
-        '/vB/GLOBAL.md': noteFixture({ index_title: 'B ordinary', type: 'global' }),
-        '/vB/notes/MAIN.md': noteFixture({ index_title: 'B global', type: 'global' }),
+        [hostPath('/vA/GLOBAL.md')]: noteFixture({ index_title: 'A global', type: 'global' }),
+        [hostPath('/vA/loose.md')]: noteFixture({ index_title: 'Loose global', type: 'global', read_count: 1, last_read_at: '2026-10-01' }),
+        [hostPath('/vB/GLOBAL.md')]: noteFixture({ index_title: 'B ordinary', type: 'global' }),
+        [hostPath('/vB/notes/MAIN.md')]: noteFixture({ index_title: 'B global', type: 'global' }),
       },
     })
   }
@@ -863,42 +933,42 @@ describe('runStoreAudit: global budget section', () => {
       fs: perVaultGlobalFs(),
       collection: null,
       globalIndex: globalIndexFixture({ usedTokens: 2000 }),
-      vaults: [vault('/vA'), vault('/vB', 'shared', 'notes/MAIN.md')],
+      vaults: [vault(hostPath('/vA')), vault(hostPath('/vB'), 'shared', 'notes/MAIN.md')],
     })
     // Budget math honesty: every live global note injects, protected included.
     expect(report.budget.globalNoteCount).toBe(4)
     expect(report.budget.globalNotePaths).toEqual([
-      '/vA/GLOBAL.md',
-      '/vB/GLOBAL.md',
-      '/vB/notes/MAIN.md',
-      '/vA/loose.md',
+      hostPath('/vA/GLOBAL.md'),
+      hostPath('/vB/GLOBAL.md'),
+      hostPath('/vB/notes/MAIN.md'),
+      hostPath('/vA/loose.md'),
     ])
     // Protection is per-vault: A's GLOBAL.md and B's notes/MAIN.md drop;
     // B's GLOBAL.md stays compactable because B names a different file.
-    expect(report.budget.compactableGlobalNotePaths).toEqual(['/vB/GLOBAL.md', '/vA/loose.md'])
+    expect(report.budget.compactableGlobalNotePaths).toEqual([hostPath('/vB/GLOBAL.md'), hostPath('/vA/loose.md')])
     const remediation = findIssue(report, 'budget.over')?.remediation ?? ''
-    expect(remediation).toContain('/vB/GLOBAL.md')
-    expect(remediation).toContain('/vA/loose.md')
-    expect(remediation).not.toContain('/vA/GLOBAL.md')
-    expect(remediation).not.toContain('/vB/notes/MAIN.md')
+    expect(remediation).toContain(JSON.stringify(hostPath('/vB/GLOBAL.md')))
+    expect(remediation).toContain(JSON.stringify(hostPath('/vA/loose.md')))
+    expect(remediation).not.toContain(hostPath('/vA/GLOBAL.md'))
+    expect(remediation).not.toContain(hostPath('/vB/notes/MAIN.md'))
   })
 
   it('protected-only over budget: the remediation says compaction cannot help and names the file', async () => {
     const fs = new MemAuditFs({
-      dirs: ['/v', modelCacheDir(HOME)],
+      dirs: [hostPath('/v'), modelCacheDir(HOME)],
       files: {
-        '/v/GLOBAL.md': noteFixture({ index_title: 'Vault global', type: 'global' }),
-        '/v/domain-note.md': noteFixture({ index_title: 'Domain', type: 'domain' }),
+        [hostPath('/v/GLOBAL.md')]: noteFixture({ index_title: 'Vault global', type: 'global' }),
+        [hostPath('/v/domain-note.md')]: noteFixture({ index_title: 'Domain', type: 'domain' }),
       },
     })
-    const report = await run({ fs, collection: null, globalIndex: globalIndexFixture({ usedTokens: 2000 }), vaults: [vault('/v')] })
+    const report = await run({ fs, collection: null, globalIndex: globalIndexFixture({ usedTokens: 2000 }), vaults: [vault(hostPath('/v'))] })
     expect(report.budget.globalNoteCount).toBe(1)
     expect(report.budget.compactableGlobalNotePaths).toEqual([])
     const over = findIssue(report, 'budget.over')
     expect(over?.severity).toBe('ISSUE')
     expect(over?.remediation).toContain('compaction cannot help')
     expect(over?.remediation).toContain('with the user\'s approval, manually tighten')
-    expect(over?.remediation).toContain('/v/GLOBAL.md')
+    expect(over?.remediation).toContain(JSON.stringify(hostPath('/v/GLOBAL.md')))
     expect(over?.remediation).not.toContain('memory_dream')
   })
 })
@@ -913,48 +983,48 @@ describe('runStoreAudit: bounded views', () => {
       return noteFixture(over)
     }
     const files: Record<string, string> = {
-      '/v/never.md': old(0, undefined, 'Never: read'),
-      '/v/stale.md': old(1, '2026-01-01', 'Stale: read'),
-      '/v/fresh.md': old(7, '2026-11-09', 'Fresh: read'),
-      '/v/archived.md': old(0, undefined, 'Archived: note'),
-      '/v/old-unread.md': old(0, undefined, 'Old: unread'),
+      [hostPath('/v/never.md')]: old(0, undefined, 'Never: read'),
+      [hostPath('/v/stale.md')]: old(1, '2026-01-01', 'Stale: read'),
+      [hostPath('/v/fresh.md')]: old(7, '2026-11-09', 'Fresh: read'),
+      [hostPath('/v/archived.md')]: old(0, undefined, 'Archived: note'),
+      [hostPath('/v/old-unread.md')]: old(0, undefined, 'Old: unread'),
     }
-    files['/v/archived.md'] = serializeNoteWithRaw({
+    files[hostPath('/v/archived.md')] = serializeNoteWithRaw({
       meta: meta({ index_title: 'Archived: note', type: 'domain', archive: true }),
       body: 'gone',
     })
-    return new MemAuditFs({ dirs: ['/v', '/v/.obsidian-mem/metadata'], files })
+    return new MemAuditFs({ dirs: [hostPath('/v'), hostPath('/v/.obsidian-mem/metadata')], files })
   }
 
   it('full lists every note by path and bounds rows by limit', async () => {
-    const report = await run({ fs: viewFs(), collection: null, vaults: [vault('/v')] }, { limit: 2 })
+    const report = await run({ fs: viewFs(), collection: null, vaults: [vault(hostPath('/v'))] }, { limit: 2 })
     expect(report.rows.length).toBe(2)
     expect(report.totalRows).toBe(5)
-    expect(report.rows[0]?.path).toBe('/v/archived.md')
+    expect(report.rows[0]?.path).toBe(hostPath('/v/archived.md'))
     expect(report.view).toBe('full')
     expect(report.limit).toBe(2)
   })
 
   it('topStale ranks never-read before stale before fresh and drops archived', async () => {
-    const report = await run({ fs: viewFs(), collection: null, vaults: [vault('/v')] }, { view: 'topStale' })
+    const report = await run({ fs: viewFs(), collection: null, vaults: [vault(hostPath('/v'))] }, { view: 'topStale' })
     expect(report.rows.map((row) => row.path)).toEqual([
-      '/v/never.md',
-      '/v/old-unread.md',
-      '/v/stale.md',
-      '/v/fresh.md',
+      hostPath('/v/never.md'),
+      hostPath('/v/old-unread.md'),
+      hostPath('/v/stale.md'),
+      hostPath('/v/fresh.md'),
     ])
   })
 
   it('oldestUnread keeps only unread live notes, oldest on disk first', async () => {
     const fs = viewFs()
     // Give old-unread.md the older mtime by seeding it into an older dir map.
-    const report = await run({ fs, collection: null, vaults: [vault('/v')] }, { view: 'oldestUnread' })
-    expect(report.rows.map((row) => row.path)).toEqual(['/v/never.md', '/v/old-unread.md'])
+    const report = await run({ fs, collection: null, vaults: [vault(hostPath('/v'))] }, { view: 'oldestUnread' })
+    expect(report.rows.map((row) => row.path)).toEqual([hostPath('/v/never.md'), hostPath('/v/old-unread.md')])
   })
 
   it('checkpoint lists exactly the full rows, order, and totals', async () => {
-    const full = await run({ fs: viewFs(), collection: null, vaults: [vault('/v')] }, { limit: 3 })
-    const checkpoint = await run({ fs: viewFs(), collection: null, vaults: [vault('/v')] }, { view: 'checkpoint', limit: 3 })
+    const full = await run({ fs: viewFs(), collection: null, vaults: [vault(hostPath('/v'))] }, { limit: 3 })
+    const checkpoint = await run({ fs: viewFs(), collection: null, vaults: [vault(hostPath('/v'))] }, { view: 'checkpoint', limit: 3 })
     expect(checkpoint.view).toBe('checkpoint')
     expect(checkpoint.rows).toEqual(full.rows)
     expect(checkpoint.totalRows).toBe(full.totalRows)
@@ -971,7 +1041,7 @@ describe('runStoreAudit: rollups and walk', () => {
       .filter(([path]) => !path.includes('.obsidian-mem') && !path.includes(INTENTS_FILE))
       .reduce((sum, [, contents]) => sum + contents.length, 0)
     expect(report.stats.totalBytes).toBe(notesBytes)
-    expect(report.stats.vaultUsage).toEqual([{ vault: '/vault/notes', notes: 2, bytes: notesBytes }])
+    expect(report.stats.vaultUsage).toEqual([{ vault: hostPath('/vault/notes'), notes: 2, bytes: notesBytes }])
   })
 })
 
@@ -981,10 +1051,10 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
   /** Two-vault seed: /v1 and /v2 each own a note at the rel `alpha.md`. */
   function twoVaultFs(): MemAuditFs {
     return new MemAuditFs({
-      dirs: ['/v1', '/v1/.obsidian-mem/metadata', '/v2', '/v2/.obsidian-mem/metadata'],
+      dirs: [hostPath('/v1'), hostPath('/v1/.obsidian-mem/metadata'), hostPath('/v2'), hostPath('/v2/.obsidian-mem/metadata')],
       files: {
-        '/v1/alpha.md': noteFixture({ index_title: 'Alpha: one' }),
-        '/v2/alpha.md': noteFixture({ index_title: 'Alpha: two' }),
+        [hostPath('/v1/alpha.md')]: noteFixture({ index_title: 'Alpha: one' }),
+        [hostPath('/v2/alpha.md')]: noteFixture({ index_title: 'Alpha: two' }),
         // Seeded intents keep intents.missing from deciding report.ok in
         // the degradation pins, so ok reflects git influence only.
         [`/v1/${INTENTS_FILE}`]: renderIntentsFile(),
@@ -995,7 +1065,7 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
   it('rows carry churn fractions measured over the young store', async () => {
     const report = await run({
       fs: seedHealthy(),
-      gitFacts: [gitFact('/vault/notes', {
+      gitFacts: [gitFact(hostPath('/vault/notes'), {
         headHash: 'c1',
         commits: [
           gitCommit('c1', 'alpha.md', ['alpha.md', 'beta.md']),
@@ -1005,12 +1075,12 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
     })
     // Two commits in a young store: the denominator is the store's own
     // length, and each commit credits only the note its subject names.
-    const alpha = report.rows.find((row) => row.path === '/vault/notes/alpha.md')
-    const beta = report.rows.find((row) => row.path === '/vault/notes/beta.md')
+    const alpha = report.rows.find((row) => row.path === hostPath('/vault/notes/alpha.md'))
+    const beta = report.rows.find((row) => row.path === hostPath('/vault/notes/beta.md'))
     expect(alpha?.churn).toBe(0.5)
     expect(beta?.churn).toBe(0.5)
     expect(report.stats.git).toEqual([
-      { vault: '/vault/notes', initialized: true, clean: true, headHash: 'c1', error: null },
+      { vault: hostPath('/vault/notes'), initialized: true, clean: true, headHash: 'c1', error: null },
     ])
     expect(issueIds(report).filter((id) => id.startsWith('git-'))).toEqual([])
     expect(report.ok).toBe(true)
@@ -1020,23 +1090,23 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
     const report = await run({
       fs: twoVaultFs(),
       collection: null,
-      vaults: [vault('/v1'), vault('/v2')],
-      gitFacts: [gitFact('/v1', { commits: [gitCommit('c1', 'alpha.md')] })],
+      vaults: [vault(hostPath('/v1')), vault(hostPath('/v2'))],
+      gitFacts: [gitFact(hostPath('/v1'), { commits: [gitCommit('c1', 'alpha.md')] })],
     })
-    expect(report.rows.find((row) => row.path === '/v1/alpha.md')?.churn).toBe(1)
-    expect(report.rows.find((row) => row.path === '/v2/alpha.md')?.churn).toBe(0)
+    expect(report.rows.find((row) => row.path === hostPath('/v1/alpha.md'))?.churn).toBe(1)
+    expect(report.rows.find((row) => row.path === hostPath('/v2/alpha.md'))?.churn).toBe(0)
     // A shared vault the reader says nothing about stays out of the rollup.
-    expect(report.stats.git.map((entry) => entry.vault)).toEqual(['/v1'])
+    expect(report.stats.git.map((entry) => entry.vault)).toEqual([hostPath('/v1')])
   })
 
   it('degrades one failed vault to its error without failing the audit', async () => {
     const report = await run({
       fs: twoVaultFs(),
       collection: null,
-      vaults: [vault('/v1'), vault('/v2')],
+      vaults: [vault(hostPath('/v1')), vault(hostPath('/v2'))],
       gitFacts: [
-        gitFact('/v1', { commits: [gitCommit('c1', 'alpha.md')] }),
-        gitFact('/v2', {
+        gitFact(hostPath('/v1'), { commits: [gitCommit('c1', 'alpha.md')] }),
+        gitFact(hostPath('/v2'), {
           clean: null,
           headHash: null,
           error: 'git log failed for this vault; see the plugin log for the command error',
@@ -1045,16 +1115,16 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
       ],
     })
     expect(report.stats.git[1]).toEqual({
-      vault: '/v2',
+      vault: hostPath('/v2'),
       initialized: true,
       clean: null,
       headHash: null,
       error: 'git log failed for this vault; see the plugin log for the command error',
     })
-    expect(report.rows.find((row) => row.path === '/v2/alpha.md')?.churn).toBe(0)
+    expect(report.rows.find((row) => row.path === hostPath('/v2/alpha.md'))?.churn).toBe(0)
     const error = findIssue(report, 'git-error')
     expect(error?.severity).toBe('INFO')
-    expect(error?.detail).toContain('/v2')
+    expect(error?.detail).toContain(hostPath('/v2'))
     expect(error?.detail).toContain('git log failed')
     expect(error?.remediation).toBe('check the vault\'s git state; the Obsidian Mem card owns the Use Git toggle')
     expect(issueIds(report)).not.toContain('git-not-adopted')
@@ -1064,11 +1134,11 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
   it('reports a shared vault with no repository as git-not-adopted INFO', async () => {
     const report = await run({
       fs: seedHealthy(),
-      gitFacts: [gitFact('/vault/notes', { initialized: false, clean: null, headHash: null })],
+      gitFacts: [gitFact(hostPath('/vault/notes'), { initialized: false, clean: null, headHash: null })],
     })
     const notAdopted = findIssue(report, 'git-not-adopted')
     expect(notAdopted?.severity).toBe('INFO')
-    expect(notAdopted?.detail).toContain('/vault/notes')
+    expect(notAdopted?.detail).toContain(JSON.stringify(hostPath('/vault/notes')))
     expect(notAdopted?.remediation).toContain('Use Git toggle')
     expect(report.stats.git[0]?.initialized).toBe(false)
     expect(report.rows.every((row) => row.churn === 0)).toBe(true)
@@ -1087,17 +1157,17 @@ describe('runStoreAudit: git churn and the git rollups (TASK-008)', () => {
     const report = await run({
       fs: twoVaultFs(),
       collection: null,
-      vaults: [vault('/v1'), vault('/v2', 'read-only')],
+      vaults: [vault(hostPath('/v1')), vault(hostPath('/v2'), 'read-only')],
       // A reader that wrongly hands facts for the read-only vault: the
       // engine still refuses it a rollup line and a churn map.
       gitFacts: [
-        gitFact('/v1', { commits: [gitCommit('c1', 'alpha.md')] }),
-        gitFact('/v2', { commits: [gitCommit('c1', 'alpha.md')] }),
+        gitFact(hostPath('/v1'), { commits: [gitCommit('c1', 'alpha.md')] }),
+        gitFact(hostPath('/v2'), { commits: [gitCommit('c1', 'alpha.md')] }),
       ],
     })
-    expect(report.stats.git.map((entry) => entry.vault)).toEqual(['/v1'])
-    expect(report.rows.find((row) => row.path === '/v2/alpha.md')?.churn).toBe(0)
-    expect(report.rows.find((row) => row.path === '/v1/alpha.md')?.churn).toBe(1)
+    expect(report.stats.git.map((entry) => entry.vault)).toEqual([hostPath('/v1')])
+    expect(report.rows.find((row) => row.path === hostPath('/v2/alpha.md'))?.churn).toBe(0)
+    expect(report.rows.find((row) => row.path === hostPath('/v1/alpha.md'))?.churn).toBe(1)
   })
 })
 
@@ -1109,8 +1179,8 @@ describe('inventoryVault + seam shape', () => {
   })
 
   it('a vault entry that is not a directory yields the empty inventory', () => {
-    const fs = new MemAuditFs({ files: { '/not-a-dir': 'x' } })
-    const inventory = inventoryVault(vault('/not-a-dir'), fs)
+    const fs = new MemAuditFs({ files: { [hostPath('/not-a-dir')]: 'x' } })
+    const inventory = inventoryVault(vault(hostPath('/not-a-dir')), fs)
     expect(inventory.facts.exists).toBe(true)
     expect(inventory.facts.rootIsDirectory).toBe(false)
     expect(inventory.facts.sidecarPresent).toBe(false)
@@ -1143,7 +1213,7 @@ describe('ObsidianMemService.audit(): doctor, not accessor', () => {
     const fs = new MemAuditFs({ dirs: seed.dirs, files: seed.files })
     const service = new ObsidianMemService(
       fakeCtx(),
-      { vaults: [{ path: '/vault/notes', mode: 'shared' }], milvus: { dbPath: DB } },
+      { vaults: [{ path: hostPath('/vault/notes'), mode: 'shared' }], milvus: { dbPath: DB } },
       { homedir: () => HOME, fs, auditFs: fs },
     )
     const report = await service.audit()

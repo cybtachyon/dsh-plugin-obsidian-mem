@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
 import { GLOBAL_MEMORY_FILE_DEFAULT, MILVUS_ARRAY_CAPACITIES, MILVUS_FIELDS, MILVUS_SCALAR_MAX_LENGTHS } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import { fakeEmbedder } from '../src/embedder.ts'
 import type { Embedder } from '../src/embedder.ts'
 import {
@@ -44,22 +45,69 @@ class MemFs implements IndexerFs {
   readonly files = new Map<string, { content: string; mtimeMs: number }>()
   readonly renames: Array<{ from: string; to: string }> = []
 
+  // Lookups accept any path flavor (TASK-010): production reaches files in
+  // the runner's join form while seeded keys may keep the '/' spelling, so
+  // a direct hit is followed by a canonical-form scan. Storage is as written.
+  private static readonly canon = (path: string): string => path.replaceAll('\\', '/')
+
+  private findFile(path: string): { content: string; mtimeMs: number } | undefined {
+    const direct = this.files.get(path) ?? this.files.get(MemFs.canon(path))
+    if (direct !== undefined) {
+      return direct
+    }
+    const wanted = MemFs.canon(path)
+    for (const [key, file] of this.files) {
+      if (MemFs.canon(key) === wanted) {
+        return file
+      }
+    }
+    return undefined
+  }
+
+  private deleteFile(path: string): void {
+    const wanted = MemFs.canon(path)
+    for (const key of [...this.files.keys()]) {
+      if (MemFs.canon(key) === wanted) {
+        this.files.delete(key)
+      }
+    }
+  }
+
   add(absolutePath: string, content: string, mtimeMs = 1000): void {
-    this.files.set(absolutePath, { content, mtimeMs })
+    this.setFile(absolutePath, { content, mtimeMs })
+  }
+
+  // Like the real fs, one file per canonical path: storing replaces any
+  // other spelling of the same location.
+  private setFile(path: string, file: { content: string; mtimeMs: number }): void {
+    const wanted = MemFs.canon(path)
+    for (const key of [...this.files.keys()]) {
+      if (key !== path && MemFs.canon(key) === wanted) {
+        this.files.delete(key)
+      }
+    }
+    this.files.set(path, file)
+  }
+
+  entry(path: string): { content: string; mtimeMs: number } | undefined {
+    return this.findFile(path)
   }
 
   remove(absolutePath: string): void {
-    this.files.delete(absolutePath)
+    this.deleteFile(absolutePath)
   }
 
   listDirectory(path: string): IndexDirEntry[] | null {
-    const prefix = `${path}/`
+    // Grouping compares canonical forms so a '/'-spelled fixture and a
+    // join-form query land on the same children (TASK-010).
+    const base = MemFs.canon(path).replace(/\/+$/, '')
     const entries = new Map<string, IndexDirEntry>()
     for (const key of this.files.keys()) {
-      if (!key.startsWith(prefix)) {
+      const canonical = MemFs.canon(key)
+      if (!canonical.startsWith(base + '/')) {
         continue
       }
-      const rest = key.slice(prefix.length)
+      const rest = canonical.slice(base.length + 1)
       const slash = rest.indexOf('/')
       if (slash === -1) {
         entries.set(rest, { name: rest, directory: false })
@@ -72,24 +120,24 @@ class MemFs implements IndexerFs {
   }
 
   readFile(path: string): string | null {
-    return this.files.get(path)?.content ?? null
+    return this.findFile(path)?.content ?? null
   }
 
   writeFile(path: string, contents: string): void {
-    this.files.set(path, { content: contents, mtimeMs: 0 })
+    this.setFile(path, { content: contents, mtimeMs: 0 })
   }
 
   rename(from: string, to: string): void {
     this.renames.push({ from, to })
-    const file = this.files.get(from)
-    this.files.delete(from)
+    const file = this.findFile(from)
+    this.deleteFile(from)
     if (file !== undefined) {
-      this.files.set(to, file)
+      this.setFile(to, file)
     }
   }
 
   stat(path: string): { mtimeMs: number } | null {
-    const file = this.files.get(path)
+    const file = this.findFile(path)
     return file === undefined ? null : { mtimeMs: file.mtimeMs }
   }
 
@@ -97,8 +145,10 @@ class MemFs implements IndexerFs {
     // MemFs derives directories from file paths; nothing to create.
   }
 
-  state(vaultPath = '/vault'): unknown {
-    const raw = this.files.get(`${vaultPath}/.obsidian-mem/metadata/${STATE_FILE_NAME}`)?.content
+  state(vaultPath = hostPath('/vault')): unknown {
+    const key = `${vaultPath}/.obsidian-mem/metadata/${STATE_FILE_NAME}`
+    const raw = (this.files.get(key) ?? this.files.get(MemFs.canon(key)))?.content
+      ?? [...this.files.entries()].find(([k]) => MemFs.canon(k) === MemFs.canon(key))?.[1]?.content
     return raw === undefined ? null : JSON.parse(raw) as unknown
   }
 }
@@ -168,8 +218,8 @@ const BETA_NOTE = [
 ].join('\n')
 
 function seedVault(memFs: MemFs): void {
-  memFs.add('/vault/a.md', ALPHA_NOTE, 1111)
-  memFs.add('/vault/sub/b.md', BETA_NOTE, 2222)
+  memFs.add(hostPath('/vault/a.md'), ALPHA_NOTE, 1111)
+  memFs.add(hostPath('/vault/sub/b.md'), BETA_NOTE, 2222)
 }
 
 interface IndexerFixture {
@@ -192,7 +242,7 @@ function makeFixture(overrides: {
   const writer = stubWriter(overrides.writerOptions)
   const listeners: WatchListener[] = []
   const indexer = new VaultIndexer({
-    vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+    vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
     embedder: overrides.embedder ?? fakeEmbedder({ vectorDim: 8 }),
     writer: writer.writer,
     fs,
@@ -216,7 +266,7 @@ function makeFixtureShortPoll(pollIntervalMs: number): IndexerFixture {
   seedVault(fs)
   const writer = stubWriter()
   const indexer = new VaultIndexer({
-    vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+    vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
     embedder: fakeEmbedder({ vectorDim: 8 }),
     writer: writer.writer,
     fs,
@@ -247,16 +297,16 @@ afterEach(() => {
 describe('reindex first run', () => {
   it('indexes candidate notes, skips dotfiles/reserved/non-md, and writes state atomically', async () => {
     const { fs, writer, indexer } = makeFixture()
-    fs.add('/vault/.hidden.md', '# hidden\n', 1)
-    fs.add('/vault/DREAMS.md', '# dreams\n', 1)
-    fs.add('/vault/old_history.md', '# history\n', 1)
-    fs.add('/vault/notes.txt', 'not markdown\n', 1)
+    fs.add(hostPath('/vault/.hidden.md'), '# hidden\n', 1)
+    fs.add(hostPath('/vault/DREAMS.md'), '# dreams\n', 1)
+    fs.add(hostPath('/vault/old_history.md'), '# history\n', 1)
+    fs.add(hostPath('/vault/notes.txt'), 'not markdown\n', 1)
     // Dot dirs are out of the index wholesale: the plugin sidecars,
     // Obsidian's own config, and any other hidden directory.
-    fs.add('/vault/.obsidian-mem/metadata/sidecar.md', '# sidecar\n', 1)
-    fs.add('/vault/.obsidian/workspace.md', '# obsidian ui\n', 1)
-    fs.add('/vault/.hidden-dir/secret.md', '# hidden dir\n', 1)
-    fs.add('/vault/arch.md', [
+    fs.add(hostPath('/vault/.obsidian-mem/metadata/sidecar.md'), '# sidecar\n', 1)
+    fs.add(hostPath('/vault/.obsidian/workspace.md'), '# obsidian ui\n', 1)
+    fs.add(hostPath('/vault/.hidden-dir/secret.md'), '# hidden dir\n', 1)
+    fs.add(hostPath('/vault/arch.md'), [
       '---', 'archive: true', '---', '# Archived', '',
     ].join('\n'), 1)
 
@@ -271,7 +321,7 @@ describe('reindex first run', () => {
     expect(inserts[0]!.request.collection_name).toBe('obsidian_mem')
     expect(rows[0]).toMatchObject({
       [MILVUS_FIELDS.sourcePath]: 'a.md',
-      [MILVUS_FIELDS.vault]: '/vault',
+      [MILVUS_FIELDS.vault]: hostPath('/vault'),
       [MILVUS_FIELDS.scope]: 'domain',
       [MILVUS_FIELDS.updatedAt]: 1111,
     })
@@ -290,8 +340,8 @@ describe('reindex first run', () => {
     expect(Object.keys(state).some((key) => key.startsWith('.'))).toBe(false)
     expect(state['arch.md']!.chunkIds).toEqual([])
     expect(fs.renames).toContainEqual({
-      from: `/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}.tmp`,
-      to: `/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}`,
+      from: hostPath(`/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}.tmp`),
+      to: hostPath(`/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}`),
     })
     expect(indexer.progress.indexed).toBe(2)
   })
@@ -315,7 +365,7 @@ describe('state diff', () => {
     await indexer.reindex()
     const oldIds = filesOf(fs.state())['a.md']!.chunkIds
     const before = writer.calls.length
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nNew insight about **billing**.\n`, 3333)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nNew insight about **billing**.\n`, 3333)
 
     await indexer.reindex()
 
@@ -331,7 +381,7 @@ describe('state diff', () => {
     const { fs, writer, indexer } = makeFixture()
     await indexer.reindex()
     const betaIds = filesOf(fs.state())['sub/b.md']!.chunkIds
-    fs.remove('/vault/sub/b.md')
+    fs.remove(hostPath('/vault/sub/b.md'))
     const before = writer.calls.length
 
     await indexer.reindex()
@@ -346,7 +396,7 @@ describe('state diff', () => {
     const { fs, writer, indexer } = makeFixture()
     await indexer.reindex()
     const alphaIds = filesOf(fs.state())['a.md']!.chunkIds
-    fs.add('/vault/a.md', ALPHA_NOTE.replace('archive: false', 'archive: true'), 4444)
+    fs.add(hostPath('/vault/a.md'), ALPHA_NOTE.replace('archive: false', 'archive: true'), 4444)
     const before = writer.calls.length
 
     await indexer.reindex()
@@ -382,7 +432,7 @@ describe('offline and migration', () => {
     const before = writer.calls.length
 
     const swapped = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ modelId: 'other-model', vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -403,10 +453,10 @@ describe('write follow-up hook', () => {
   it('indexFile re-indexes one changed file by relative or absolute path', async () => {
     const { fs, writer, indexer } = makeFixture()
     await indexer.reindex()
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nUpdated\n`, 5555)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nUpdated\n`, 5555)
     const before = writer.calls.length
 
-    await indexer.indexFile('/vault/a.md')
+    await indexer.indexFile(hostPath('/vault/a.md'))
 
     const newCalls = writer.calls.slice(before)
     expect(newCalls.map((call) => call.method)).toEqual(['delete', 'insert'])
@@ -432,7 +482,7 @@ describe('watcher triggers', () => {
     await settle()
     const baseline = writer.calls.length
 
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nWatcher edit\n`, 6666)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nWatcher edit\n`, 6666)
     const listener = listeners[0]!
     listener('a.md')
     listener('a.md')
@@ -495,7 +545,7 @@ describe('watcher triggers', () => {
     await settle()
     const baseline = writer.calls.length
 
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nMissed by the watcher\n`, 7777)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nMissed by the watcher\n`, 7777)
 
     vi.advanceTimersByTime(30_000)
     vi.advanceTimersByTime(1_500)
@@ -640,7 +690,7 @@ describe('LLM refinement', () => {
     }
     const big = `# Big\n\n${'word '.repeat(3000)}\n`
     const { fs, indexer } = makeFixture({ llm: llmConfig, fetch: fetchImpl, env: { MEM_LLM_KEY: 'k' } })
-    fs.add('/vault/big.md', big, 1)
+    fs.add(hostPath('/vault/big.md'), big, 1)
 
     await indexer.reindex()
 
@@ -678,8 +728,8 @@ describe('LLM refinement', () => {
       fetch: fetchImpl,
       env: { MEM_LLM_KEY: 'sk-test' },
     })
-    fs.add('/vault/c.md', '# Gamma\n\n**gamma** signal.\n', 3)
-    fs.add('/vault/d.md', '# Delta\n\n**delta** signal.\n', 4)
+    fs.add(hostPath('/vault/c.md'), '# Gamma\n\n**gamma** signal.\n', 3)
+    fs.add(hostPath('/vault/d.md'), '# Delta\n\n**delta** signal.\n', 4)
 
     await indexer.reindex()
 
@@ -790,7 +840,7 @@ describe('caps and manager', () => {
       { length: MAX_CHUNKS_PER_FILE + 10 },
       (_, index) => `## Section ${index}\n\nBody ${index}.\n`,
     ).join('\n')
-    fs.add('/vault/many.md', manySections, 9)
+    fs.add(hostPath('/vault/many.md'), manySections, 9)
 
     await indexer.reindex()
 
@@ -812,7 +862,7 @@ describe('caps and manager', () => {
     }
     const writer = stubWriter()
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -834,13 +884,13 @@ describe('caps and manager', () => {
 
   it('IndexerManager reindexes every vault and aggregates progress', async () => {
     const fs = new MemFs()
-    fs.add('/vaults/one/a.md', ALPHA_NOTE, 1)
-    fs.add('/vaults/two/b.md', BETA_NOTE, 2)
+    fs.add(hostPath('/vaults/one/a.md'), ALPHA_NOTE, 1)
+    fs.add(hostPath('/vaults/two/b.md'), BETA_NOTE, 2)
     const writer = stubWriter()
     const manager = new IndexerManager({
       vaults: [
-        { path: '/vaults/one', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
-        { path: '/vaults/two', mode: 'read-only', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+        { path: hostPath('/vaults/one'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+        { path: hostPath('/vaults/two'), mode: 'read-only', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       ],
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
@@ -853,14 +903,14 @@ describe('caps and manager', () => {
     const sources = writer.calls
       .filter((call) => call.method === 'insert')
       .flatMap((call) => (call.request.data ?? []).map((row) => `${row[MILVUS_FIELDS.vault]}#${row[MILVUS_FIELDS.sourcePath]}`))
-    expect(sources).toContain('/vaults/one#a.md')
-    expect(sources).toContain('/vaults/two#b.md')
+    expect(sources).toContain(hostPath('/vaults/one#a.md'))
+    expect(sources).toContain(hostPath('/vaults/two#b.md'))
     expect(manager.progress().indexed).toBe(2)
-    expect(manager.vaultProgress('/vaults/two')).not.toBeNull()
+    expect(manager.vaultProgress(hostPath('/vaults/two'))).not.toBeNull()
 
-    fs.add('/vaults/one/a.md', `${ALPHA_NOTE}\nWrite-through\n`, 5)
-    expect(await manager.indexFile('/vaults/one', 'a.md')).toBe(true)
-    expect(await manager.indexFile('/vaults/none', 'a.md')).toBe(false)
+    fs.add(hostPath('/vaults/one/a.md'), `${ALPHA_NOTE}\nWrite-through\n`, 5)
+    expect(await manager.indexFile(hostPath('/vaults/one'), 'a.md')).toBe(true)
+    expect(await manager.indexFile(hostPath('/vaults/none'), 'a.md')).toBe(false)
   })
 
   // TASK-025 carry-over #3: the service only ever drives the manager's
@@ -869,15 +919,15 @@ describe('caps and manager', () => {
   it('start arms every vault watcher and scan; stop closes watchers and drops queued dirt', async () => {
     vi.useFakeTimers()
     const fs = new MemFs()
-    fs.add('/vaults/one/a.md', ALPHA_NOTE, 1)
-    fs.add('/vaults/two/b.md', BETA_NOTE, 2)
+    fs.add(hostPath('/vaults/one/a.md'), ALPHA_NOTE, 1)
+    fs.add(hostPath('/vaults/two/b.md'), BETA_NOTE, 2)
     const writer = stubWriter()
     const listeners: WatchListener[] = []
     let closedWatches = 0
     const manager = new IndexerManager({
       vaults: [
-        { path: '/vaults/one', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
-        { path: '/vaults/two', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+        { path: hostPath('/vaults/one'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+        { path: hostPath('/vaults/two'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       ],
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
@@ -895,12 +945,12 @@ describe('caps and manager', () => {
     expect(listeners).toHaveLength(2)
     expect(closedWatches).toBe(0)
     expect(manager.progress().indexed).toBe(2)
-    expect(manager.vaultProgress('/vaults/two')!.indexed).toBe(1)
+    expect(manager.vaultProgress(hostPath('/vaults/two'))!.indexed).toBe(1)
 
     // Dirty two files, then stop before the debounce window closes: the
     // queued work must be dropped, and events after stop must be ignored.
-    fs.add('/vaults/one/a.md', `${ALPHA_NOTE}\nedit\n`, 7)
-    fs.add('/vaults/two/b.md', `${BETA_NOTE}\nedit\n`, 8)
+    fs.add(hostPath('/vaults/one/a.md'), `${ALPHA_NOTE}\nedit\n`, 7)
+    fs.add(hostPath('/vaults/two/b.md'), `${BETA_NOTE}\nedit\n`, 8)
     listeners[0]!('a.md')
     listeners[1]!('b.md')
     const before = writer.calls.length
@@ -924,7 +974,7 @@ describe('stat sweep configuration', () => {
     await settle()
     const baseline = writer.calls.length
 
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nEdited while the watcher slept\n`, 8888)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nEdited while the watcher slept\n`, 8888)
 
     // The default 30 s window would still be asleep at 5 s plus the debounce.
     vi.advanceTimersByTime(5_000 + 1_500)
@@ -941,7 +991,7 @@ describe('stat sweep configuration', () => {
     await settle()
     const baseline = writer.calls.length
 
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nEdit nobody reports\n`, 9999)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nEdit nobody reports\n`, 9999)
 
     vi.advanceTimersByTime(120_000)
     await settle()
@@ -955,10 +1005,10 @@ describe('insert clamps to the schema column widths', () => {
   it('truncates stored scalars to the core MILVUS_SCALAR_MAX_LENGTHS', async () => {
     const longHeader = 'H'.repeat(MILVUS_SCALAR_MAX_LENGTHS.sectionHeader + 400)
     const fs = new MemFs()
-    fs.add('/vault/long.md', `---\ntype: global\n---\n# ${longHeader}\n\nbody text\n`, 1)
+    fs.add(hostPath('/vault/long.md'), `---\ntype: global\n---\n# ${longHeader}\n\nbody text\n`, 1)
     const writer = stubWriter()
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -982,7 +1032,7 @@ describe('insert clamps to the schema column widths', () => {
         .toBeLessThanOrEqual(MILVUS_SCALAR_MAX_LENGTHS.vault)
     }
     // The chunkId input and the vault column agree on the same stored path.
-    expect(rows[0]![MILVUS_FIELDS.vault]).toBe('/vault')
+    expect(rows[0]![MILVUS_FIELDS.vault]).toBe(hostPath('/vault'))
   })
 })
 
@@ -1020,10 +1070,10 @@ describe('harvest seam (EXPERIMENT, candidate (b))', () => {
 
   async function wakeKeywordsFor(harvest: boolean | undefined): Promise<string[]> {
     const fs = new MemFs()
-    fs.add('/vault/nightly-rotation-log.md', bodyOnlyTokenNote(), 1)
+    fs.add(hostPath('/vault/nightly-rotation-log.md'), bodyOnlyTokenNote(), 1)
     const writer = stubWriter()
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -1100,7 +1150,7 @@ describe('run-loop failure accounting', () => {
     }
     const logs: string[] = []
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: flaky,
       writer: writer.writer,
       fs,
@@ -1142,7 +1192,7 @@ describe('run-loop failure accounting', () => {
       },
     }
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer,
       fs: memFs,
@@ -1150,7 +1200,7 @@ describe('run-loop failure accounting', () => {
     })
     await indexer.reindex()
     const betaIds = filesOf(memFs.state())['sub/b.md']!.chunkIds
-    memFs.remove('/vault/sub/b.md')
+    memFs.remove(hostPath('/vault/sub/b.md'))
 
     const first = await indexer.reindex()
 
@@ -1186,7 +1236,7 @@ describe('run-loop failure accounting', () => {
       },
     }
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer,
       fs: memFs,
@@ -1194,7 +1244,7 @@ describe('run-loop failure accounting', () => {
     })
     await indexer.reindex()
     const alphaIds = filesOf(memFs.state())['a.md']!.chunkIds
-    memFs.add('/vault/a.md', ALPHA_NOTE.replace('archive: false', 'archive: true'), 4444)
+    memFs.add(hostPath('/vault/a.md'), ALPHA_NOTE.replace('archive: false', 'archive: true'), 4444)
 
     const summary = await indexer.reindex()
 
@@ -1214,7 +1264,7 @@ describe('run-loop failure accounting', () => {
     seedVault(memFs)
     const writer = stubWriter()
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: embedderWrapper({ shortBy: true }),
       writer: writer.writer,
       fs: memFs,
@@ -1232,10 +1282,10 @@ describe('run-loop failure accounting', () => {
   it('surfaces a background reindex failure from start() as a counted error, not a crash', async () => {
     const logs: string[] = []
     const fs = new FailOnWriteFs()
-    fs.add('/vault/a.md', ALPHA_NOTE, 1)
+    fs.add(hostPath('/vault/a.md'), ALPHA_NOTE, 1)
     const writer = stubWriter()
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -1262,7 +1312,7 @@ describe('run-loop failure accounting', () => {
     // for.
     const writer = stubWriter()
     const indexer = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -1284,7 +1334,7 @@ describe('run-loop failure accounting', () => {
     indexer.start()
     await settle()
 
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nWatcher edit\n`, 6666)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nWatcher edit\n`, 6666)
     listeners[0]!('a.md')
     vi.advanceTimersByTime(1_500)
     await settle()
@@ -1300,7 +1350,7 @@ describe('run-loop failure accounting', () => {
     await settle()
     const baseline = writer.calls.length
 
-    fs.add('/vault/a.md', `${ALPHA_NOTE}\nUnattributed change\n`, 7777)
+    fs.add(hostPath('/vault/a.md'), `${ALPHA_NOTE}\nUnattributed change\n`, 7777)
     listeners[0]!(null)
     vi.advanceTimersByTime(1_500)
     await settle()
@@ -1328,12 +1378,12 @@ describe('state file and path guards', () => {
     // Downgrade the stamp on disk: same hashes, old schema version. A
     // freshly built indexer (the service restart shape) must treat every
     // file as unproven, not content-diff its way to a no-op.
-    const state = fs.files.get(`/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}`)!
+    const state = fs.entry(`/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}`)!
     const parsed = JSON.parse(state.content) as { version: number }
     state.content = JSON.stringify({ ...parsed, version: 0 })
     const before = writer.calls.length
     const restarted = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -1344,7 +1394,7 @@ describe('state file and path guards', () => {
 
     expect(summary.indexed).toBe(2)
     expect(writer.calls.length).toBeGreaterThan(before)
-    expect((JSON.parse(fs.files.get(`/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}`)!.content) as { version: number }).version)
+    expect((JSON.parse(fs.entry(`/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}`)!.content) as { version: number }).version)
       .toBe(INDEX_STATE_VERSION)
   })
 
@@ -1354,7 +1404,7 @@ describe('state file and path guards', () => {
   // re-embed the same notes under root-relative keys.
   it('version 1 state purges stale markdown-prefixed keys and re-embeds root-relative', async () => {
     const fs = new MemFs()
-    fs.add('/vault/x.md', ALPHA_NOTE, 1111)
+    fs.add(hostPath('/vault/x.md'), ALPHA_NOTE, 1111)
     fs.add(`/vault/.obsidian-mem/metadata/${STATE_FILE_NAME}`, `${JSON.stringify({
       version: 1,
       modelId: 'fake-deterministic-embedder',
@@ -1365,7 +1415,7 @@ describe('state file and path guards', () => {
     }, null, 2)}\n`, 5)
     const writer = stubWriter()
     const migrated = new VaultIndexer({
-      vault: { path: '/vault', mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
+      vault: { path: hostPath('/vault'), mode: 'shared', globalFile: GLOBAL_MEMORY_FILE_DEFAULT },
       embedder: fakeEmbedder({ vectorDim: 8 }),
       writer: writer.writer,
       fs,
@@ -1394,7 +1444,7 @@ describe('state file and path guards', () => {
     await indexer.reindex()
     const stateBefore = JSON.stringify(fs.state())
 
-    await indexer.indexFile('/vault/.INTENTS.md')
+    await indexer.indexFile(hostPath('/vault/.INTENTS.md'))
     await indexer.indexFile('DREAMS.md')
     await indexer.indexFile('topic_history.md')
 

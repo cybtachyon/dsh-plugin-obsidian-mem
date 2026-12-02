@@ -26,18 +26,26 @@ const emptyFs: AuditFs = {
  * TreeFs models one vault for the walk: dirEntries maps a directory path to
  * its entries, contents maps a file path to its bytes; stat sizes by
  * content length, so read-cap fixtures size through their text.
+ * Lookups run through posixKey because the walk builds its paths with
+ * node:path join, which is backslash-flavored on win32 runners (TASK-010);
+ * the fixture data always stays '/'-spelled.
  */
+function posixKey(path: string): string {
+  const absolute = path.startsWith('/') || path.startsWith('\\')
+  return (absolute ? '/' : '') + path.split(/[\\/]+/).filter((part) => part !== '').join('/')
+}
+
 function treeFs(
   dirEntries: Record<string, Array<{ name: string, directory: boolean }>>,
   contents: Record<string, string>,
 ): AuditFs {
   return {
-    exists: (path) => path in contents,
-    stat: (path) => path in contents
-      ? { sizeBytes: contents[path]!.length, mtimeMs: 0, directory: false, writable: true }
+    exists: (path) => posixKey(path) in contents,
+    stat: (path) => posixKey(path) in contents
+      ? { sizeBytes: contents[posixKey(path)]!.length, mtimeMs: 0, directory: false, writable: true }
       : null,
-    readFile: (path) => contents[path] ?? null,
-    listDirectory: (dir) => dirEntries[dir] ?? null,
+    readFile: (path) => contents[posixKey(path)] ?? null,
+    listDirectory: (dir) => dirEntries[posixKey(dir)] ?? null,
   }
 }
 

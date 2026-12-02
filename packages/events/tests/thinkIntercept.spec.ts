@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { VaultEntry } from '../../service/lib/index.js'
 import { GLOBAL_MEMORY_FILE_DEFAULT, TOOL_MEMORY_WRITE } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import { IndexOfflineError } from '../../service/lib/search.js'
 import type { AssistantStreamFrameMirror, HookLogger } from '../src/host.ts'
 import { mountLifecycle } from '../src/index.ts'
@@ -43,21 +44,21 @@ import {
 const QUIET_LOGGER: HookLogger = { info: () => {}, warn: () => {}, debug: () => {} }
 
 const SHARED_VAULT: VaultEntry = {
-  path: '/vault/shared',
+  path: hostPath('/vault/shared'),
   mode: 'shared',
   globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
   source: 'card',
 }
 
 const READONLY_VAULT: VaultEntry = {
-  path: '/vault/ro',
+  path: hostPath('/vault/ro'),
   mode: 'read-only',
   globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
   source: 'settings',
 }
 
 const UNREADABLE_VAULT: VaultEntry = {
-  path: '/vault/unreadable',
+  path: hostPath('/vault/unreadable'),
   mode: 'read-only',
   globalFile: GLOBAL_MEMORY_FILE_DEFAULT,
   source: 'settings',
@@ -308,7 +309,7 @@ describe('think vocabulary union', () => {
 
   it('unions the marker-header intent words recorded across every vault', () => {
     const files: Record<string, string> = {
-      '/vault/shared/.INTENTS.md': [
+      [hostPath('/vault/shared/.INTENTS.md')]: [
         '# Memory intents',
         '',
         '## debug',
@@ -323,7 +324,7 @@ describe('think vocabulary union', () => {
         '',
         '- triage list',
       ].join('\n'),
-      '/vault/ro/.INTENTS.md': [
+      [hostPath('/vault/ro/.INTENTS.md')]: [
         '## troubleshoot',
         '',
         '- `locale/*.json` paths never contribute tokens',
@@ -360,7 +361,7 @@ describe('think vocabulary union', () => {
       registry,
       logger: QUIET_LOGGER,
       intentsFs: {
-        readFile: (path) => path === '/vault/shared/.INTENTS.md'
+        readFile: (path) => path === hostPath('/vault/shared/.INTENTS.md')
           ? [
               '# Memory intents',
               '',
@@ -373,7 +374,7 @@ describe('think vocabulary union', () => {
               'People, tools, and services a memory involves.',
               '',
             ].join('\n')
-          : path === '/vault/ro/.INTENTS.md'
+          : path === hostPath('/vault/ro/.INTENTS.md')
             ? ['## troubleshoot', '', '- `locale/*.json` of a plugin package'].join('\n')
             : null,
       },

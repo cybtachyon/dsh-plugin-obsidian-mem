@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import type { VaultEntry } from '../../service/lib/index.js'
 import { GLOBAL_MEMORY_FILE_DEFAULT } from '../../core/lib/index.js'
+import { hostPath } from '../../core/tests/host-path.ts'
 import { IndexOfflineError } from '../../service/lib/search.js'
 import {
   dirSignalsOf,
@@ -37,7 +38,7 @@ afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()!()
 })
 
-const VAULT_PATH = '/home/test/vault'
+const VAULT_PATH = hostPath('/home/test/vault')
 const THROTTLE_MS = 15_000
 
 interface HarnessOptions {
@@ -69,7 +70,7 @@ function readHarness(options: HarnessOptions = {}) {
     now: () => clock,
     newMessageId: () => `msg-${messageCount++}`,
   })
-  const agent = fakeAgent({ id: 'agent-1', cwd: '/work/project' })
+  const agent = fakeAgent({ id: 'agent-1', cwd: hostPath('/work/project') })
   ctx.emit('agent/created', agent.asCreated())
   const readResult = toolResult(false, [
     '1\timport React from "react"',
@@ -86,7 +87,7 @@ function readHarness(options: HarnessOptions = {}) {
     const actor = call.agent === undefined ? agent : call.agent
     const exec: ToolExecutionMirror = {
       name: call.name ?? 'read',
-      arguments: call.arguments ?? { file_path: '/work/project/src/App.tsx' },
+      arguments: call.arguments ?? { file_path: hostPath('/work/project/src/App.tsx') },
       ...(actor === false ? {} : { agent: actor }),
     }
     ctx.emit('tools/result', exec, result)
@@ -138,7 +139,7 @@ describe('tools/result filter matrix', () => {
 
   it('never fires for files inside a registered vault (the loop guard)', async () => {
     const { agent, memory, read } = readHarness({ exactResults: [sectionA] })
-    read({ arguments: { file_path: `${VAULT_PATH}/react.md` } })
+    read({ arguments: { file_path: hostPath(`${VAULT_PATH}/react.md`) } })
     await settled()
     expect(memory.exactRequests).toHaveLength(0)
     expect(agent.injected).toHaveLength(0)
@@ -146,20 +147,20 @@ describe('tools/result filter matrix', () => {
 
   it('skips dream-lineage sessions entirely (TASK-005); normal sessions still inject', async () => {
     const { agent, ctx, memory, read, registry } = readHarness({ exactResults: [sectionA] })
-    const dream = fakeAgent({ id: 'dream-run-1', cwd: '/work/project' })
+    const dream = fakeAgent({ id: 'dream-run-1', cwd: hostPath('/work/project') })
     ctx.emit('agent/created', dream.asCreated())
     expect(registry.isDreamLineage('dream-run-1')).toBe(true)
-    read({ agent: dream, arguments: { file_path: '/work/project/src/App.tsx' } })
+    read({ agent: dream, arguments: { file_path: hostPath('/work/project/src/App.tsx') } })
     await settled()
     // No search, no injection, no budget or bookkeeping consumed.
     expect(memory.exactRequests).toHaveLength(0)
     expect(dream.injected).toHaveLength(0)
     expect(registry.ensure('dream-run-1').readInjections).toBe(0)
     expect(registry.wakeTermsFor('dream-run-1').size).toBe(0)
-    expect(registry.readDirCovered('dream-run-1', '/work/project/src')).toBe(false)
+    expect(registry.readDirCovered('dream-run-1', hostPath('/work/project/src'))).toBe(false)
     expect(registry.recallTokensUsed('dream-run-1')).toBe(0)
     // The same mount's non-lineaged session is unaffected.
-    read({ arguments: { file_path: '/work/project/src/App.tsx' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/App.tsx') } })
     await settled()
     expect(memory.exactRequests).toHaveLength(1)
     expect(agent.injected).toHaveLength(2) // the notice, then one recall
@@ -178,9 +179,9 @@ describe('tools/result filter matrix', () => {
     const { agent, ctx, memory, read } = readHarness({
       exactError: new IndexOfflineError('memory index is offline'),
     })
-    read({ arguments: { file_path: '/work/project/src/A.ts' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/A.ts') } })
     await settled()
-    read({ arguments: { file_path: '/work/project/src/B.ts' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/B.ts') } })
     await settled()
     expect(agent.injected).toHaveLength(0)
     expect(ctx.warnings.filter((w) => w.includes('index offline'))).toHaveLength(1)
@@ -202,19 +203,19 @@ describe('tools/result filter matrix', () => {
 
   it('throttles a second injection inside the 15 s window', async () => {
     const { memory, read } = readHarness({ exactResults: [sectionA] })
-    read({ arguments: { file_path: '/work/project/src/A.tsx' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/A.tsx') } })
     await settled()
-    read({ arguments: { file_path: '/work/project/docs/B.md' } })
+    read({ arguments: { file_path: hostPath('/work/project/docs/B.md') } })
     await settled()
     expect(memory.exactRequests).toHaveLength(1)
   })
 
   it('skips a directory an injection already covered, once the window passes', async () => {
     const { advance, memory, read } = readHarness({ exactResults: [sectionA] })
-    read({ arguments: { file_path: '/work/project/src/A.tsx' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/A.tsx') } })
     await settled()
     advance(THROTTLE_MS + 1)
-    read({ arguments: { file_path: '/work/project/src/Other.tsx' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/Other.tsx') } })
     await settled()
     expect(memory.exactRequests).toHaveLength(1)
   })
@@ -225,7 +226,7 @@ describe('tools/result filter matrix', () => {
       registry.noteReadInjection('agent-1', `/work/other-${i}`)
       advance(THROTTLE_MS + 1)
     }
-    read({ arguments: { file_path: '/work/project/src/Fresh.tsx' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/Fresh.tsx') } })
     await settled()
     expect(memory.exactRequests).toHaveLength(0)
   })
@@ -234,7 +235,7 @@ describe('tools/result filter matrix', () => {
     const { memory, read } = readHarness()
     read({ arguments: { file_path: 'src/App.tsx' } })
     await settled()
-    expect(memory.exactRequests[0]!.filePath).toBe('/work/project/src/App.tsx')
+    expect(memory.exactRequests[0]!.filePath).toBe(hostPath('/work/project/src/App.tsx'))
   })
 })
 
@@ -244,7 +245,7 @@ describe('request wiring and injected envelope', () => {
     read()
     await settled()
     const request = memory.exactRequests[0]!
-    expect(request.filePath).toBe('/work/project/src/App.tsx')
+    expect(request.filePath).toBe(hostPath('/work/project/src/App.tsx'))
     expect(request.ext).toBe('.tsx')
     expect(request.k).toBe(2)
     expect(request.sectionTokens).toBe(350)
@@ -262,12 +263,12 @@ describe('request wiring and injected envelope', () => {
     expect(agent.injected[0]!.content[0]!.text).toContain('default memory vault')
     const blocks = agent.injected[1]!.content
     expect(blocks).toHaveLength(2)
-    expect(blocks[0]!.text).toContain('your read of /work/project/src/App.tsx')
+    expect(blocks[0]!.text).toContain(hostPath('your read of /work/project/src/App.tsx'))
     expect(blocks[1]!.text).toBe(
       '<recalled_memory source="react.md">\ncomponents stay pure here\n</recalled_memory>',
     )
     expect(registry.injectedSources('agent-1').has(sourceKeyFor(sectionA))).toBe(true)
-    expect(registry.readDirCovered('agent-1', '/work/project/src')).toBe(true)
+    expect(registry.readDirCovered('agent-1', hostPath('/work/project/src'))).toBe(true)
     expect(registry.recallTokensUsed('agent-1')).toBeGreaterThan(0)
   })
 
@@ -289,7 +290,7 @@ describe('request wiring and injected envelope', () => {
     expect(agent.injected).toHaveLength(2) // the notice, then one recall
     const blocks = agent.injected[1]!.content
     expect(blocks).toHaveLength(2) // locality + sectionB only
-    expect(blocks[0]!.text).toContain('your read of /work/project/src/App.tsx')
+    expect(blocks[0]!.text).toContain(hostPath('your read of /work/project/src/App.tsx'))
     expect(blocks[1]!.text).toBe(
       '<recalled_memory source="vite.md">\nbuilds go through vite here\n</recalled_memory>',
     )
@@ -299,7 +300,7 @@ describe('request wiring and injected envelope', () => {
     const { agent, advance, memory, read } = readHarness({
       exactError: new IndexOfflineError('memory index is offline'),
     })
-    read({ arguments: { file_path: '/work/project/src/A.tsx' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/A.tsx') } })
     await settled()
     expect(agent.injected).toHaveLength(0)
     // The index comes back; the notice rode the registry's pending slot
@@ -309,16 +310,16 @@ describe('request wiring and injected envelope', () => {
       memory.exactRequests.push(request)
       return answer
     }
-    read({ arguments: { file_path: '/work/project/docs/B.md' } })
+    read({ arguments: { file_path: hostPath('/work/project/docs/B.md') } })
     await settled()
     expect(agent.injected.map((message) => message.content[0]!.text)).toEqual([
       expect.stringContaining('default memory vault'),
-      expect.stringContaining('your read of /work/project/docs/B.md'),
+      expect.stringContaining(hostPath('your read of /work/project/docs/B.md')),
     ])
     // Exactly once: a later successful injection adds recall, never a repeat.
     answer = [sectionB]
     advance(THROTTLE_MS + 1)
-    read({ arguments: { file_path: '/work/tree2/C.md' } })
+    read({ arguments: { file_path: hostPath('/work/tree2/C.md') } })
     await settled()
     const noticeMessages = agent.injected.filter((message) =>
       message.content.some((block) => block.text !== undefined && block.text.includes('default memory vault')),
@@ -329,10 +330,10 @@ describe('request wiring and injected envelope', () => {
 
   it('fires again after the window from a different directory', async () => {
     const { advance, memory, read } = readHarness({ exactResults: [sectionA] })
-    read({ arguments: { file_path: '/work/project/src/A.tsx' } })
+    read({ arguments: { file_path: hostPath('/work/project/src/A.tsx') } })
     await settled()
     advance(THROTTLE_MS + 1)
-    read({ arguments: { file_path: '/work/project/docs/B.md' } })
+    read({ arguments: { file_path: hostPath('/work/project/docs/B.md') } })
     await settled()
     expect(memory.exactRequests).toHaveLength(2)
   })
@@ -349,25 +350,25 @@ describe('extraction fixtures', () => {
   })
 
   it('dirSignalsOf keeps identifier-ish segments, deepest last, capped', () => {
-    expect(dirSignalsOf('/work/project/src/App.tsx')).toEqual(['work', 'project', 'src'])
-    expect(dirSignalsOf('/home/u/.dsh/deep/dir/notes/a.md')).toEqual(
+    expect(dirSignalsOf(hostPath('/work/project/src/App.tsx'))).toEqual(['work', 'project', 'src'])
+    expect(dirSignalsOf(hostPath('/home/u/.dsh/deep/dir/notes/a.md'))).toEqual(
       ['home', 'u', 'deep', 'dir', 'notes'],
     )
-    expect(dirSignalsOf('relative/path.md')).toEqual(['relative'])
+    expect(dirSignalsOf(hostPath('relative/path.md'))).toEqual(['relative'])
   })
 })
 
 describe('fileTokensOf (TASK-010)', () => {
   it('takes stem parts, directory segments, and import bindings/specifiers', () => {
     expect(fileTokensOf(
-      '/work/project/src/App.tsx',
+      hostPath('/work/project/src/App.tsx'),
       'import React from "react"\nimport { helper } from "./helper"',
     )).toEqual(['app', 'work', 'project', 'src', 'react', 'helper'])
   })
 
   it('splits camel and snake identifiers and scoped specifiers', () => {
     expect(fileTokensOf(
-      '/home/u/dev/search-utils/QueryBuilder.ts',
+      hostPath('/home/u/dev/search-utils/QueryBuilder.ts'),
       'import { buildQuery } from "@acme/query_builder"',
     )).toEqual(['querybuilder', 'home', 'dev', 'search-utils', 'acme', 'query', 'builder', 'build'])
   })
@@ -375,7 +376,7 @@ describe('fileTokensOf (TASK-010)', () => {
   it('drops keywords and sub-two-char words; keeps single tokens out', () => {
     // 'a' (stem and file name) fails the wake-term shape; no snippet words
     // at all: only the directory signal survives.
-    expect(fileTokensOf('/v/notes/a.md', '')).toEqual(['notes'])
+    expect(fileTokensOf(hostPath('/v/notes/a.md'), '')).toEqual(['notes'])
   })
 
   it('caps the token list', () => {
@@ -383,7 +384,7 @@ describe('fileTokensOf (TASK-010)', () => {
       { length: 40 },
       (_unused, n) => `import { mod${n} } from "./pkg${n}"`,
     ).join('\n')
-    expect(fileTokensOf('/x/deep/File.ts', snippet).length).toBe(24)
+    expect(fileTokensOf(hostPath('/x/deep/File.ts'), snippet).length).toBe(24)
   })
 })
 
@@ -406,7 +407,7 @@ describe('dream launch-window gate (PLAN-dream-isolation TASK-006)', () => {
   it('leaves an unrelated session injecting while a run is busy', async () => {
     const { ctx, memory, read } = readHarness({ exactResults: [sectionA] })
     memory.setDreamRunBusy(true)
-    const other = fakeAgent({ id: 'agent-2', cwd: '/work/project' })
+    const other = fakeAgent({ id: 'agent-2', cwd: hostPath('/work/project') })
     ctx.emit('agent/created', other.asCreated())
     read({ agent: other })
     await settled()

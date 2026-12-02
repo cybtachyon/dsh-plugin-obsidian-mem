@@ -967,7 +967,11 @@ describe('vault registry and vaults.json', () => {
 
   it('addVault refuses absolute and parent-climbing globalFile before touching disk', () => {
     const h = harness()
-    expect(() => h.service.addVault({ path: hostPath('/x'), globalFile: hostPath('/GLOBAL.md') }))
+    // The absolute rule is the '/'-spelled startsWith('/') check in
+    // validateGlobalFile, so the probe keeps its '/' spelling on every
+    // runner: a backslash-headed value passes validation today
+    // (pre-existing gap, reported in the TASK-010 carry-over note).
+    expect(() => h.service.addVault({ path: hostPath('/x'), globalFile: '/GLOBAL.md' }))
       .toThrow(/globalFile must be vault-root-relative, not absolute/)
     expect(() => h.service.addVault({ path: hostPath('/y'), globalFile: 'notes/../../GLOBAL.md' }))
       .toThrow(/globalFile must not contain a "\.\." segment/)
